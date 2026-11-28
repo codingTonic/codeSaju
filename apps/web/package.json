@@ -12,11 +12,13 @@
   },
   "dependencies": {
     "@paseo/db": "workspace:*",
+    "@paseo/saju-core": "workspace:*",
     "next": "16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@paseo/golden": "workspace:*",
     "@tailwindcss/postcss": "4.3.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

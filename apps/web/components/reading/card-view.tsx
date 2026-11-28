@@ -1,0 +1,65 @@
+import type { Element } from "@paseo/saju-core";
+import type { CardView as Card } from "@/lib/cards";
+import { ElementBar } from "./element-bar";
+
+/** ① 카드 한 장 (4:5, 공유 이미지 비율). 본문(해요체)과 배지·근거(명사형)를 칸으로 나눈다. */
+export function CardView({
+  card,
+  index,
+  elementCounts,
+  primary,
+}: {
+  card: Card;
+  index: number;
+  elementCounts: Record<Element, number>;
+  primary?: boolean;
+}) {
+  return (
+    <article className="flex aspect-[4/5] flex-col rounded-[28px] border border-line bg-surface p-5">
+      <p className="text-xs text-muted">
+        {index + 1} · {card.title}
+      </p>
+      <h3 className="mt-3 text-[26px] leading-tight font-bold tracking-tight">{card.headline}</h3>
+      <div className="mt-3 space-y-1.5 text-[15px] leading-relaxed">
+        {card.body.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+      </div>
+      {card.key === "elements" && (
+        <div className="mt-4">
+          <ElementBar counts={elementCounts} />
+        </div>
+      )}
+      {card.badges.length > 0 && (
+        <ul className="mt-4 space-y-1.5 text-sm">
+          {card.badges.map((badge) => (
+            <li key={badge.label} className="flex items-center justify-between gap-2">
+              <span className="text-muted">{badge.label}</span>
+              <span className="rounded-full border border-line px-2.5 py-0.5 text-xs font-semibold">
+                {badge.text}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-auto space-y-1 pt-4">
+        {card.notes.map((note) => (
+          <p key={note} className="text-[11px] text-muted">
+            ※ {note}
+          </p>
+        ))}
+        <div className="flex items-end justify-between gap-3">
+          <p className="text-xs text-muted">근거 · {card.evidence}</p>
+          {primary && (
+            <button
+              type="button"
+              className="shrink-0 rounded-full bg-accent px-4 py-2.5 text-sm font-semibold text-on-accent"
+            >
+              영상 만들기
+            </button>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}

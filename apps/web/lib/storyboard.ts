@@ -1,0 +1,270 @@
+// ② 숏폼 장면 계획. 장면·배역·그림은 계산이 정하고, AI는 장면마다 자막만 쓴다. docs/content/design.md 3장.
+// AI에 주는 재료(material)는 쉬운 말 · 한자 0자 · 숫자는 자막 허용 연도만. 도움 카드(띠·해·달)는 화면이 그린다.
+import { attachParticle, type Element } from "@paseo/saju-core";
+import { CONCERN_LABELS, type Concern, type ConcernKind } from "./concern";
+import { goodElement, type NowDecade, nowDecade, referenceYear, windowFacts } from "./facts";
+import type { FullReading } from "./sample-reading";
+import { elementWord, joinWords, TONE_WORDS } from "./words";
+
+export type SceneId =
+  | "hook"
+  | "nature"
+  | "burden"
+  | "concern"
+  | "meeting"
+  | "crossroads"
+  | "meadow"
+  | "doors"
+  | "ritual";
+
+export type Mood = "시작" | "고비" | "평안";
+
+export interface CaptionRule {
+  /** 자막 줄 수 [최소, 최대] */
+  lines: [number, number];
+  /** 장면 자막 전체 글자 수 상한(공백 포함, 코드포인트) */
+  maxChars: number;
+  /** 한 줄 글자 수 [최소, 최대] */
+  lineChars: [number, number];
+  /** 자막에 꼭 들어갈 낱말(세 문의 절기 이름 등) */
+  mustInclude: string[];
+}
+
+export interface ScenePlan {
+  id: SceneId;
+  name: string;
+  seconds: number;
+  mood: Mood;
+  /** 계산이 정한 그림·배역(화면 설명용, AI에 보내지 않음) */
+  visual: string;
+  /** AI 자막 호출에 주는 쉬운 말 재료 */
+  material: string[];
+  caption: CaptionRule;
+}
+
+/** 만나는 기운 장면 위에 화면이 겹쳐 그리는 도움 카드. AI 자막 재료에는 넣지 않는다(W07). */
+export interface HelpCard {
+  element: Element;
+  word: string;
+  zodiac: string[];
+  months: string;
+  years: number[];
+}
+
+export interface Storyboard {
+  scenes: ScenePlan[];
+  /** 장면 사이 전환 하나의 길이(초) */
+  transitionSeconds: number;
+  /** 장면 + 전환 합계(초). 상한 60, 목표 58 이하 */
+  totalSeconds: number;
+  helpCard: HelpCard | null;
+  /** 자막에 써도 되는 네 자리 연도(오름차순) */
+  captionYears: number[];
+  /** 고민 장면 자막 규칙(고민 종류가 있을 때만) */
+  concernRule: string | null;
+}
+
+export const VIDEO_MAX_SECONDS = 60;
+export const VIDEO_TARGET_SECONDS = 58;
+export const TRANSITION_SECONDS = 0.5;
+export const CAPTION_LINE_CHARS: [number, number] = [12, 22];
+export const CAPTION_SCENE_MAX_CHARS = 44;
+
+const CONCERN_SCENES: Record<ConcernKind, { name: string; visual: string }> = {
+  love: { name: "마주 보는 두 마음", visual: "마주 선 두 그림자와 그 사이의 거리" },
+  work: { name: "나의 작업대", visual: "캐릭터의 작업대와 손에 든 도구 하나" },
+  money: { name: "주머니와 저울", visual: "새는 곳을 막은 주머니와 기울기를 고르는 저울" },
+  people: { name: "길동무와 짐", visual: "함께 걷는 길동무와 나눠 든 짐" },
+  other: { name: "거울 연못", visual: "캐릭터가 비친 잔잔한 연못" },
+};
+
+const SEASON_OF_ELEMENT: Record<Element, string> = {
+  목: "봄",
+  화: "여름",
+  토: "계절이 바뀌는 무렵",
+  금: "가을",
+  수: "겨울",
+};
+
+function rule(seconds: number, lines: [number, number], mustInclude: string[] = []): CaptionRule {
+  // 모바일 읽기 속도(초당 여섯 자 안팎)에 맞춰 장면 길이로 상한을 줄인다.
+  const maxChars = Math.min(CAPTION_SCENE_MAX_CHARS, Math.floor(seconds * 6.3));
+  return { lines, maxChars, lineChars: CAPTION_LINE_CHARS, mustInclude };
+}
+
+function yearsText(d: { startYear: number; endYear: number } | null): string {
+  return d ? `${d.startYear}~${d.endYear}년` : "";
+}
+
+/** 고단한 대운이 갈림길 장면의 대운과 같으면 연도를 되풀이하지 않는다(층 안 반복 규칙). */
+function hardshipWhen(hardship: { startYear: number; endYear: number }, now: NowDecade): string {
+  if (now.kind !== "after" && now.decade.startYear === hardship.startYear) {
+    return now.kind === "now" ? "지금 열 해" : "곧 시작될 첫 열 해";
+  }
+  return yearsText(hardship);
+}
+
+/** 자막 허용 연도: 올해 + 지금(또는 첫) 대운 + 고단한·평안한 대운의 시작·끝. 도움 카드의 해는 넣지 않는다. */
+export function captionYears(reading: FullReading): number[] {
+  const { cast } = reading;
+  const years = new Set<number>([referenceYear(reading)]);
+  const now = nowDecade(reading);
+  if (now.kind !== "after") years.add(now.decade.startYear).add(now.decade.endYear);
+  for (const d of [cast?.hardship ?? null, cast?.peace ?? null]) {
+    if (d) years.add(d.startYear).add(d.endYear);
+  }
+  return [...years].sort((a, b) => a - b);
+}
+
+function hookLine(reading: FullReading, concern: Concern): string {
+  if (concern) return `${CONCERN_LABELS[concern.kind]} 고민을 안고 온 오늘`;
+  const now = nowDecade(reading);
+  if (now.kind === "now") return `지금 열 해는 ${TONE_WORDS[now.decade.toneKey]}`;
+  if (now.kind === "first") return "곧 시작될 첫 열 해";
+  return "긴 흐름을 지나온 오늘";
+}
+
+/** 영상을 만들 수 없으면(배역 계산 실패) null — 카드는 그대로 남는다(T15). */
+export function buildStoryboard(reading: FullReading, concern: Concern = null): Storyboard | null {
+  const { cast, story } = reading;
+  if (!cast) return null;
+  const character = cast.character;
+  const good = goodElement(reading);
+  const now = nowDecade(reading);
+  const windows = windowFacts(reading);
+
+  const hook: ScenePlan = {
+    id: "hook",
+    name: "첫 장면",
+    seconds: 3,
+    mood: "시작",
+    visual: `${attachParticle(character, "이", "가")} 화면 가운데 등장, 첫 자막 한 줄`,
+    material: [`캐릭터: ${character}`, hookLine(reading, concern)],
+    caption: { ...rule(3, [1, 1]), maxChars: CAPTION_LINE_CHARS[1] },
+  };
+  const nature: ScenePlan = {
+    id: "nature",
+    name: "타고난 모습",
+    seconds: 7,
+    mood: "시작",
+    visual: `${story.season.label} 풍경 속 ${character}, 곁의 ${joinWords(cast.companions.map(elementWord))}`,
+    material: [
+      `태어난 계절: ${story.season.label}`,
+      `곁에서 힘이 되는 기운: ${joinWords(cast.companions.map(elementWord))}`,
+    ],
+    caption: rule(7, [1, 2]),
+  };
+  const burden: ScenePlan = {
+    id: "burden",
+    name: "무거운 짐",
+    seconds: 7,
+    mood: "고비",
+    visual: [`짐이 되는 ${elementWord(cast.burden)}`, yearsText(cast.hardship)].filter(Boolean).join(" · "),
+    material: [
+      `짐처럼 느껴질 수 있는 기운: ${elementWord(cast.burden)}`,
+      ...(cast.hardship ? [`가장 무거울 수 있는 시절: ${hardshipWhen(cast.hardship, now)}`] : []),
+    ],
+    caption: rule(7, [1, 2]),
+  };
+  const meeting: ScenePlan = {
+    id: "meeting",
+    name: "만나는 기운",
+    seconds: 7,
+    mood: "평안",
+    visual: `${elementWord(good.primary)} 기운이 다가옴 + 도움 카드 겹침`,
+    material: [
+      `만나면 좋은 기운: ${elementWord(good.primary)}`,
+      ...(good.secondary ? [`상황에 따라 도움이 되는 기운: ${elementWord(good.secondary)}`] : []),
+      ...(cast.helper ? [`도와주는 띠: ${joinWords(cast.helper.zodiac)}`] : []),
+      `그 기운이 짙은 계절: ${SEASON_OF_ELEMENT[good.primary]}`,
+    ],
+    caption: rule(7, [1, 2], [elementWord(good.primary)]),
+  };
+  const crossroads: ScenePlan = {
+    id: "crossroads",
+    name: "지금의 갈림길",
+    seconds: 7,
+    mood: "평안",
+    visual:
+      now.kind === "after"
+        ? "지나온 열한 갈래 길을 돌아보는 언덕"
+        : `${now.decade.ganZhiKo} 대운 갈림길 · ${yearsText(now.decade)}`,
+    material:
+      now.kind === "now"
+        ? [`지금 열 해: ${yearsText(now.decade)}`, `흐름: ${TONE_WORDS[now.decade.toneKey]}`]
+        : now.kind === "first"
+          ? [`곧 시작될 첫 열 해: ${yearsText(now.decade)}`, `흐름: ${TONE_WORDS[now.decade.toneKey]}`]
+          : ["열한 번의 큰 흐름을 모두 지나온 시기", "해마다 바뀌는 흐름을 살피는 때"],
+    caption: rule(7, [1, 2]),
+  };
+
+  const scenes: ScenePlan[] = [hook, nature, burden];
+  if (concern) {
+    const scene = CONCERN_SCENES[concern.kind];
+    scenes.push({
+      id: "concern",
+      name: scene.name,
+      seconds: 7,
+      mood: "고비",
+      visual: scene.visual,
+      material: [`고민 종류: ${CONCERN_LABELS[concern.kind]}`],
+      caption: rule(7, [1, 2]),
+    });
+  }
+  scenes.push(meeting, crossroads);
+  if (!concern) {
+    scenes.push({
+      id: "meadow",
+      name: cast.peace ? "평안한 들판" : "지금 할 일",
+      seconds: 7,
+      mood: "평안",
+      visual: cast.peace ? `넓은 들판 · ${yearsText(cast.peace)}` : "작은 길 위의 한 걸음",
+      material: cast.peace
+        ? [`가장 평안할 수 있는 시절: ${yearsText(cast.peace)}`]
+        : ["지금 열 해에서 할 일 하나"],
+      caption: rule(7, [1, 2]),
+    });
+  }
+  if (windows.length > 0) {
+    const seconds = windows.length === 3 ? 7 : windows.length === 2 ? 6 : 5;
+    const names = windows.map((w) => w.name);
+    scenes.push({
+      id: "doors",
+      name: windows.length === 3 ? "다가오는 세 문" : "다가오는 문",
+      seconds,
+      mood: "평안",
+      visual: `문 위의 절기 이름: ${names.join(" · ")}`,
+      material: windows.map((w) => `${w.name}: ${TONE_WORDS[w.toneKey]}`),
+      caption: rule(seconds, [1, 2], names),
+    });
+  }
+  scenes.push({
+    id: "ritual",
+    name: "오늘의 작은 의식",
+    seconds: 5,
+    mood: "평안",
+    visual: "맺음 카드 + '카드 보기' 버튼",
+    material: [`오늘 해 볼 일 하나(${elementWord(good.primary)} 기운과 닿는 일상 습관)`],
+    caption: rule(5, [1, 2]),
+  });
+
+  const sceneSeconds = scenes.reduce((sum, s) => sum + s.seconds, 0);
+  return {
+    scenes,
+    transitionSeconds: TRANSITION_SECONDS,
+    totalSeconds: sceneSeconds + TRANSITION_SECONDS * (scenes.length - 1),
+    helpCard: cast.helper
+      ? {
+          element: cast.helper.element,
+          word: elementWord(cast.helper.element),
+          zodiac: cast.helper.zodiac,
+          months: cast.helper.months,
+          years: cast.helper.years,
+        }
+      : null,
+    captionYears: captionYears(reading),
+    concernRule: concern
+      ? "고민 글 속 사람 이름·회사 이름·숫자는 자막에 옮기지 않아요. 고민 종류별 금지 표현(W14)을 자막에도 적용해요."
+      : null,
+  };
+}

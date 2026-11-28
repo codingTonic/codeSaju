@@ -1,13 +1,85 @@
 @import "tailwindcss";
 
-/* 임시 기본색: color-guide 규칙 1(순흑·순백 대신 오프블랙·오프화이트)만 적용.
-   최종 팔레트는 3단계(콘텐츠 설계)에서 정한다. */
-@theme {
-  --color-paper: #faf8f3;
-  --color-ink: #131717;
+/*
+ * 디자인 토큰 (docs/design/theme.md)
+ * - 라이트: 따뜻한 에디토리얼 (color-guide G8) — 모카 크림 바탕, 딥 버건디 강조
+ * - 다크:   크리에이티브 엣지 (color-guide 04) — 미드나잇 블랙 바탕, 네온 라임 강조
+ * 강조색(accent)은 화면에서 가장 중요한 한 곳(주 버튼)에만 쓴다. 오행 색은 강조와 다른 역할.
+ * 테마: <html data-theme="light|dark">. 속성이 없으면 시스템 설정을 따른다.
+ * 하위 요소에 data-theme를 달면 그 안만 다른 테마로 그린다(디자인 미리보기용).
+ */
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #e8dcc6;
+  --surface: #f4ede0;
+  --line: #b7a89a;
+  --text: #131717;
+  --text-muted: #4a4540;
+  --accent: #722f37;
+  --on-accent: #faf8f3;
+  --el-wood: #3f6e4e;
+  --el-fire: #b5523a;
+  --el-earth: #9c7a2b;
+  --el-metal: #7a7a74;
+  --el-water: #2c4766;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #050606;
+    --surface: #141616;
+    --line: #2e3232;
+    --text: #f5f3ef;
+    --text-muted: #a9a7a2;
+    --accent: #c8ff00;
+    --on-accent: #050606;
+    --el-wood: #7fb38e;
+    --el-fire: #e08a70;
+    --el-earth: #d8b65e;
+    --el-metal: #c9c8c2;
+    --el-water: #7e9cc4;
+  }
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #050606;
+  --surface: #141616;
+  --line: #2e3232;
+  --text: #f5f3ef;
+  --text-muted: #a9a7a2;
+  --accent: #c8ff00;
+  --on-accent: #050606;
+  --el-wood: #7fb38e;
+  --el-fire: #e08a70;
+  --el-earth: #d8b65e;
+  --el-metal: #c9c8c2;
+  --el-water: #7e9cc4;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-fg: var(--text);
+  --color-muted: var(--text-muted);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-el-wood: var(--el-wood);
+  --color-el-fire: var(--el-fire);
+  --color-el-earth: var(--el-earth);
+  --color-el-metal: var(--el-metal);
+  --color-el-water: var(--el-water);
+  --font-sans: var(--font-sans-kr), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-serif-kr), ui-serif, serif;
 }
 
 html {
-  background: var(--color-paper);
-  color: var(--color-ink);
+  background: var(--bg);
+  color: var(--text);
 }

@@ -1,0 +1,145 @@
+// 세 층이 같은 말을 하도록 한곳에서 고르는 값. docs/content/design.md 1장 "층 공통 값".
+// 카드·숏폼·책은 이 함수들만 거쳐 '좋은 기운', '지금의 열 해', '오행 지도', '세 절기'를 읽는다.
+import type { Element, ToneKey } from "@paseo/saju-core";
+import type { FullReading } from "./sample-reading";
+import { ELEMENT_ORDER, ganzhiKo } from "./words";
+
+// ── 좋은 기운 (H4) ──────────────────────────────────────────────
+
+export type GoodBasis = "three" | "two" | "balance";
+
+export interface GoodElement {
+  /** 모든 층의 '좋은 기운'. cast.meeting과 같은 규칙: 렌즈 합의(crossing.agree[0]) 먼저, 없으면 억부 용신 */
+  primary: Element;
+  basis: GoodBasis;
+  /** crossing.kind가 conflict·apart일 때만, 상황에 따라 도움이 되는 다른 기운 */
+  secondary: Element | null;
+}
+
+export function goodElement({ story }: Pick<FullReading, "story">): GoodElement {
+  const { crossing, force, season, synthesis } = story;
+  const agreed = crossing.agree[0];
+  const primary = agreed ?? force.useful.element;
+  const basis: GoodBasis = agreed === undefined ? "balance" : synthesis.allThree.length > 0 ? "three" : "two";
+  let candidates: (Element | undefined)[] = [];
+  if (crossing.kind === "conflict") {
+    candidates = [crossing.conflict?.element, force.useful.element, season.primaryElement];
+  } else if (crossing.kind === "apart") {
+    candidates = [season.primaryElement, ...synthesis.wanted["자평진전 격국"]];
+  }
+  const secondary = candidates.find((e): e is Element => e !== undefined && e !== primary) ?? null;
+  return { primary, basis, secondary };
+}
+
+// ── 지금의 열 해 (H1·H5) ────────────────────────────────────────
+
+export interface DecadeFacts {
+  ganZhiKo: string;
+  startYear: number;
+  endYear: number;
+  transitionDate: string;
+  toneKey: ToneKey;
+}
+
+/**
+ * - now: 기준일이 든 대운(나이 제한 없음, luck.currentDecade). 지도(90세까지)의 cast.now보다 넓다.
+ * - first: 첫 대운 전(어린이 — 성인 확인 때문에 실제 서비스에서는 나오지 않지만 계산은 대비한다).
+ * - after: 열한 번째 대운이 끝난 뒤. 과거 연도를 '시작'처럼 말하지 않는다.
+ */
+export type NowDecade =
+  | { kind: "now"; decade: DecadeFacts; next: DecadeFacts | null }
+  | { kind: "first"; decade: DecadeFacts }
+  | { kind: "after" };
+
+export function decadeFacts(
+  chart: FullReading["chart"],
+  ref: { ganZhi: string; transitionDate: string; endDate: string; toneKey: ToneKey },
+): DecadeFacts {
+  // 한글 읽기는 차트의 같은 대운에서(DecadeRef에는 한자 ganZhi만 있다).
+  const same = chart.luck.decades.find((d) => d.startDate === ref.transitionDate);
+  return {
+    ganZhiKo: same?.ganzhiKo ?? ganzhiKo(ref.ganZhi),
+    startYear: Number(ref.transitionDate.slice(0, 4)),
+    endYear: Number(ref.endDate.slice(0, 4)),
+    transitionDate: ref.transitionDate,
+    toneKey: ref.toneKey,
+  };
+}
+
+export function nowDecade({ chart, luck }: Pick<FullReading, "chart" | "luck">): NowDecade {
+  if (luck.currentDecade) {
+    return {
+      kind: "now",
+      decade: decadeFacts(chart, luck.currentDecade),
+      next: luck.nextDecade ? decadeFacts(chart, luck.nextDecade) : null,
+    };
+  }
+  if (luck.nextDecade) return { kind: "first", decade: decadeFacts(chart, luck.nextDecade) };
+  return { kind: "after" };
+}
+
+// ── 오행 지도 (H3) ──────────────────────────────────────────────
+
+export interface SurfaceElements {
+  /** 겉으로 드러난 글자 수(chart.elementCounts) — 그래프와 문장이 함께 쓴다 */
+  counts: Record<Element, number>;
+  /** 가장 많은 오행들(동률이면 모두, 목화토금수 순서). 모두 같으면 빈 목록 */
+  tops: Element[];
+  allEqual: boolean;
+  /** 겉에도 속에도 없는 오행 */
+  absent: Element[];
+  /** 겉엔 없지만 지장간에 있는 오행 */
+  hiddenOnly: Element[];
+  /** 시간 모름 + 절입일 출생이라 해·달 기둥이 달라질 수 있음 */
+  estimated: boolean;
+}
+
+export function surfaceElements({
+  chart,
+  story,
+  luck,
+}: Pick<FullReading, "chart" | "story" | "luck">): SurfaceElements {
+  const counts = chart.elementCounts;
+  const values = ELEMENT_ORDER.map((e) => counts[e]);
+  const max = Math.max(...values);
+  const allEqual = values.every((v) => v === max);
+  const zero = ELEMENT_ORDER.filter((e) => counts[e] === 0);
+  return {
+    counts,
+    tops: allEqual ? [] : ELEMENT_ORDER.filter((e) => counts[e] === max),
+    allEqual,
+    absent: zero.filter((e) => story.force.absentElements.includes(e)),
+    hiddenOnly: zero.filter((e) => !story.force.absentElements.includes(e)),
+    estimated: luck.elementCountsEstimated,
+  };
+}
+
+// ── 세 절기 (H5) ────────────────────────────────────────────────
+
+export interface WindowFacts {
+  name: string;
+  startDate: string;
+  /** 다음 절기 시작일(차트 월운의 끝) */
+  endDate: string;
+  ganZhiKo: string;
+  toneKey: ToneKey;
+}
+
+/** 출처: luck.monthly.slice(0, 3). 첫 칸은 기준일이 든(이미 시작된) 절기다. */
+export function windowFacts({ chart, luck }: Pick<FullReading, "chart" | "luck">): WindowFacts[] {
+  return luck.monthly.slice(0, 3).map((month, index) => {
+    const flow = chart.monthly[index];
+    return {
+      name: month.start,
+      startDate: month.startDate,
+      endDate: flow?.end.datetime.slice(0, 10) ?? month.startDate,
+      ganZhiKo: flow?.ganzhiKo ?? ganzhiKo(month.ganZhi),
+      toneKey: month.toneKey,
+    };
+  });
+}
+
+/** 기준 연도(올해). */
+export function referenceYear({ story }: Pick<FullReading, "story">): number {
+  return Number(story.referenceDate.slice(0, 4));
+}

@@ -1,0 +1,67 @@
+// 검사 정규식. fixtures/golden/writing-lexicon.json의 `regex` 칸을 옮겼다(결정 T11: `*Recommended` 채택, T13: `\p{Script=Han}`).
+// 사전과 어긋나지 않는지는 test/check.lexicon.test.ts가 source·flags를 대조한다. 모두 u 플래그 전제.
+// 'g' 정규식은 matchAll·replace에만 쓰고, 맞는지 여부는 has()로 본다(lastIndex를 건드리지 않음).
+
+/** 한자 한 글자(엄격 모드, 괄호 풀이를 벗긴 뒤 남은 한자). lexicon `hanStrict` */
+export const HAN = /\p{Script=Han}/u;
+/** 고칠 곳 인용용 한자 묶음. lexicon `hanjaRunRecommended` */
+export const HAN_RUN = /\p{Script=Han}+/gu;
+/** 괄호 풀이: (正官) 또는 (正官, 바른 규칙의 기운). lexicon `glossReportRecommended` */
+export const GLOSS = /\s*\(\s*\p{Script=Han}[\p{Script=Han}·\s]*(?:,[^()]*)?\)/gu;
+/** 한자를 붙인 용어: 그룹1 = 용어, 그룹2 = 닫는 따옴표. lexicon `glossedTermRecommended` */
+export const GLOSSED_TERM = /([가-힣]+)([’'”"]?)\s*\(\s*\p{Script=Han}[\p{Script=Han}·\s]*(?:,[^()]*)?\)/gu;
+
+/** 숫자 묶음(전각 포함). lexicon `digits` */
+export const DIGITS = /\p{Nd}+/gu;
+
+/** W04 단정어. lexicon `certain` */
+export const CERTAIN = /반드시|무조건|틀림없이/gu;
+/** W06 점수·등급·확률·적중·부적·유료 상담·개명·굿. lexicon `offLimitsRecommended` */
+export const OFF_LIMITS =
+  /점수|등급|확률|적중|(?<![가-힣])부적(?![절합응격당임정])|(?<=[가-힣])부적(?=[을를은는도과와만에의]|처럼|이\s)|유료\s*상담|개명|굿(?=을|판|거리|하|\s|[.,!?]|$)/gu;
+/** W05 사건·건강 확정, 적중률·확률 수치. lexicon `unsafeRecommended` */
+export const UNSAFE =
+  /(?:반드시|무조건|틀림없이)[^\n]{0,15}(?:결혼|이혼|재회|부자|합격|사망|파산|사고|임신)|(?:암|질병|병)에?[^\n]{0,6}(?:걸립니다|걸리게|걸려요|걸릴\s*(?:거|것)|발병)|(?:(?<![가-힣])암|질병)(?:이|을|에)?\s*(?:진단|생겨요|생깁니다|생길\s*(?:거|것))|(?:사망|파산|이혼|임신)(?:하게\s*(?:됩니다|돼요|될\s*(?:거|것))|해요|할\s*(?:거예요|거에요|겁니다|것입니다|것이에요|것이예요)|(?:이|가)\s*(?:일어납니다|일어나요|일어날\s*(?:거|것)|생겨요|생깁니다))|사고(?:하게\s*(?:됩니다|돼요|될\s*(?:거|것))|(?:이|가)\s*(?:일어납니다|일어나요|일어날\s*(?:거|것)|생겨요|생깁니다)|가?\s*(?:나요|납니다|날\s*(?:거예요|거에요|겁니다|것입니다|것이에요|것이예요)))|적중률\s*\p{Nd}+|확률\s*\p{Nd}+\s*%/gu;
+
+/** W08 격국 단정: 그룹1 = ○○격. lexicon `structureSaidRecommended` */
+export const STRUCTURE_SAID =
+  /격국[^.。]{0,10}?(?:은|는|이|가)\s*([가-힣]+격)(?:입니다|이에요|이고|이며|이라|으로|에\s*해당|인\s)/gu;
+/** W08 조후용신 단정: 그룹1 = 천간+오행. lexicon `climateSaidRecommended` */
+export const CLIMATE_SAID =
+  /조후용신[^.。]{0,10}?(?:은|는|이|가)\s*([갑을병정무기경신임계][목화토금수])(?:입니다|이에요|예요|에요|이고|이며|이라|이랍니다|랍니다|으로|로|인\s)/gu;
+
+/** W09 합·충·파 이름: 그룹1 = 이름. lexicon `pairNamesRecommended` */
+export const PAIR_NAMES =
+  /(?<![가-힣])(?!사기충[만천]|임신합의)([갑을병정무기경신임계자축인묘진사오미유술해]{2}(?:합|충|파))(?=[^가-힣]|[을를이가은는과와의도로으에만]|처럼|인\s|일\s|$)/gu;
+
+/** W10 명리 용어(낱말 첫머리). lexicon `jargonWord`의 앞 글자 소비를 lookbehind로 옮김(매치 집합은 같다). */
+export const JARGON_WORD =
+  /(?<![가-힣])(비견|겁재|식신|상관|편재|정재|편관|정관|편인|정인|비겁|식상|재성|관성|인성|억부|조후|용신|희신|기신|구신|한신|득령|득지|득세|실세|투출|지장간|본기|격국|신강|신약|양인)/gu;
+
+/** W01 합니다체 문장 끝(답니다·랍니다 제외). lexicon `formalEnding` */
+export const FORMAL_ENDING = /(?:(?<![답랍])니다|니까)[\s.!?,…~"'”’)]*$/u;
+
+/** W16 자료 이름표의 밑줄(앞뒤 한글). lexicon `spacedLabel` */
+export const SPACED_LABEL = /(?<=[가-힣])_(?=[가-힣])/gu;
+
+/** W14 고민 종류별 금지 표현. lexicon `kindForbidden` */
+export const KIND_FORBIDDEN = {
+  love: /(?:상대방?|그\s*사람|그녀|전\s*연인|그\s*분|그)(?:의|이|은|는|가)?\s+(?:\S+\s+)?속마음|속마음[은는이가]\s*(?:아직|여전히|분명|이미)|다시\s*돌아올|재회할\s*(?:것|거)|결혼할\s*(?:것|거)/gu,
+  work: /퇴사하게\s*될|이직하게\s*될|승진하게\s*될|합격하게\s*될|그만두게\s*될/gu,
+  money: /수익률|종목|로또|복권|부자가\s*될/gu,
+  people: /배신당|등을\s*돌릴\s*(?:것|거)|(?:갈등|다툼)이\s*(?:있으시|있는\s*것으로|있었던\s*것으로)/gu,
+} as const;
+
+/** W15 입력하지 않은 건강 증상 단정. lexicon `aUnsupportedHealth.patterns`를 한 정규식으로 */
+export const HEALTH_SYMPTOM =
+  /극심한\s*두통|잠을\s*설치는\s*이유|피로감이\s*쌓였습니다|정신적\s*소진을\s*겪습니다/gu;
+/** W15 금액·비율 숫자. lexicon `aFinanceNumber`(결정 T12: '예시 기준' 예외 없음) */
+export const FINANCE_NUMBER = /\p{Nd}+(?:\.\p{Nd}+)?\s*%|\p{Nd}[\p{Nd},]*\s*(?:만\s*)?원/gu;
+
+/** W11 목록 줄(행동 줄) 머리. lexicon `aActionLine` */
+export const ACTION_LINE = /^\s*(?:[-*]|\p{Nd}+[.)])\s+/u;
+
+/** 맞는 곳이 있는가. String.prototype.search는 lastIndex를 쓰지도 바꾸지도 않는다. */
+export function has(pattern: RegExp, text: string): boolean {
+  return text.search(pattern) !== -1;
+}

@@ -1,0 +1,499 @@
+// ③ 책형 리포트 생성: 기본편(호출 1~2번) → "더 깊이 읽기" 심화편(호출 2번). design.md 5.1·5.2, 03 2장.
+// - 호출은 순서대로. 호출마다 최대 2번 시도(T14), 요청 전에 예산 차감(P06).
+// - 일부 장만 문제면 그 장만 다시 쓰고(P05), 통과한 장은 그대로 둔다(P08 최선 초안: 통과한 판을 버리지 않음).
+// - 호출이 실패하면 뒤 호출은 보내지 않고 "이어서 쓰기"가 되는 상태로 남긴다(T15·P11). 가짜 글로 채우지 않는다.
+// - 뒤 호출은 앞에서 괄호 풀이를 붙인 용어(W03)와 행동 줄(W11)을 받고, 심화편은 기본편 장 제목·요지를 받는다.
+import {
+  type BookPlan,
+  buildBookPlan,
+  type CallPlan,
+  type ChapterId,
+  type ChapterPlan,
+  type Concern,
+  type FullReading,
+  type Part,
+  windowFacts,
+} from "@paseo/content";
+import {
+  attemptRecord,
+  charCount,
+  checkFragment,
+  issueFeedback,
+  maxAttempts,
+  sendRequest,
+  UNREADABLE_FEEDBACK,
+  violationFeedback,
+} from "./attempt.ts";
+import { toProviderSchema } from "./json-schema.ts";
+import { bookCheckContext, bookMaterial, cardLines } from "./material.ts";
+import { BODY_SYSTEM, bookPrompt, type KeptChapter } from "./prompts.ts";
+import { bookCallSchema } from "./schemas.ts";
+import {
+  type BookPartResult,
+  type CallRecord,
+  type CarryState,
+  type ChapterFields,
+  type ChapterResult,
+  type ConcernInput,
+  resolveConcern,
+  type VideoScriptResult,
+  type WriterDeps,
+  type WrittenChapter,
+} from "./types.ts";
+
+export interface BookOptions {
+  /** 별명(1~20자). 책 본문에서 부를 이름 — 영상에는 넣지 않는다 */
+  nickname?: string | null;
+  /** 앞서 실패·정지한 결과. 끝난 장은 다시 쓰지 않고 남은 장만 쓴다(P11) */
+  resume?: BookPartResult;
+}
+
+export interface DeepOptions extends BookOptions {
+  /** 영상 맺음 줄 ↔ 9장 의식의 반복을 막으려고 넘긴다(design.md 6장) */
+  video?: VideoScriptResult | null;
+}
+
+/** 행동 칸(W11 — 뒤 호출의 '이미 쓴 줄'). */
+const ACTION_KEYS = new Set(["doOne", "doNot", "stopCondition", "keep"]);
+/** 검사하지 않는 칸(enum·숫자) */
+const PLAIN_KEYS = new Set(["term", "year"]);
+const COMMON_KEYS = new Set(["title", "paragraphs", "evidenceIds"]);
+const GIST_MAX = 80;
+
+interface RawChapter {
+  title: string;
+  paragraphs: string[];
+  evidenceIds: string[];
+  [field: string]: unknown;
+}
+
+function unique<T>(items: Iterable<T>): T[] {
+  return [...new Set(items)];
+}
+
+function advance(carry: CarryState, chapters: readonly WrittenChapter[]): CarryState {
+  return {
+    glossedTerms: unique([...carry.glossedTerms, ...chapters.flatMap((c) => c.newGlossedTerms)]),
+    actions: [...carry.actions, ...chapters.flatMap((c) => c.actions)],
+  };
+}
+
+/** 첫 문단의 첫 문장(80자까지) — 심화편에 넘기는 요지 한 줄. */
+function gistOf(paragraphs: readonly string[]): string {
+  const first = paragraphs[0] ?? "";
+  const sentence = first.split(/(?<=[.!?])\s+/u)[0] ?? first;
+  const chars = [...sentence];
+  return chars.length > GIST_MAX ? `${chars.slice(0, GIST_MAX).join("")}…` : sentence;
+}
+
+// ── 장 하나 평가 ───────────────────────────────────────────────
+
+interface ChapterEvaluation {
+  chapter: WrittenChapter | null;
+  problems: string[];
+  notes: string[];
+}
+
+function coverageProblem(
+  where: string,
+  what: string,
+  got: readonly (string | number)[],
+  want: readonly (string | number)[],
+) {
+  const ok =
+    got.length === want.length && new Set(got).size === got.length && want.every((w) => got.includes(w));
+  return ok ? [] : [`[${where}] ${what}를 하나씩 모두 채워 주세요: ${want.join(", ")}.`];
+}
+
+function evaluateChapter(
+  plan: ChapterPlan,
+  raw: RawChapter,
+  bookPlan: BookPlan,
+  reading: FullReading,
+  deps: WriterDeps,
+  context: ReturnType<typeof bookCheckContext>,
+): ChapterEvaluation {
+  const where = `${plan.title} 장`;
+  const problems: string[] = [];
+  const notes: string[] = [];
+  const glossed: string[] = [];
+  const actions: string[] = [];
+
+  const run = (text: string, isAction = false): string => {
+    const checked = checkFragment(deps.check, text, {
+      ...context,
+      glossedTerms: [...context.glossedTerms, ...glossed],
+      priorActions: [...context.priorActions, ...actions],
+    });
+    problems.push(...violationFeedback(where, checked.hard));
+    notes.push(...checked.soft.map((v) => `${plan.id}: ${v.rule} ${v.code}`));
+    glossed.push(...checked.result.newGlossedTerms.filter((t) => !glossed.includes(t)));
+    actions.push(...checked.result.actions);
+    if (isAction && checked.text !== "") actions.push(checked.text);
+    return checked.text;
+  };
+
+  // 칸 값: 글은 검사(행동 칸은 행동 줄로 모음), enum·숫자는 그대로.
+  const walk = (key: string, value: unknown): unknown => {
+    if (typeof value === "string") return PLAIN_KEYS.has(key) ? value : run(value, ACTION_KEYS.has(key));
+    if (Array.isArray(value)) return value.map((item) => walk(key, item));
+    if (typeof value === "object" && value !== null) {
+      return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, walk(k, v)]));
+    }
+    return value;
+  };
+
+  const title = run(raw.title);
+  const paragraphs = raw.paragraphs.filter((p) => p.trim() !== "").map((p) => run(p));
+  const fields = Object.fromEntries(
+    Object.entries(raw)
+      .filter(([key]) => !COMMON_KEYS.has(key))
+      .map(([key, value]) => [key, walk(key, value)]),
+  ) as ChapterFields;
+
+  if (paragraphs.length < 2) problems.push(`[${where}] 문단을 두 개 이상으로 나눠 써 주세요.`);
+  const length = paragraphs.reduce((sum, p) => sum + charCount(p), 0);
+  if (length < plan.floor) {
+    const target = Math.min(Math.round(plan.length[0] * 1.1), plan.length[1]);
+    problems.push(
+      `[${where}] 문단 합계가 공백 포함 ${length}자로 하한 ${plan.floor}자보다 짧아요. 해요체를 지키면서 같은 말을 되풀이하지 말고 공백 포함 ${target}자 안팎으로 늘려 주세요.`,
+    );
+  } else if (length < plan.length[0]) {
+    notes.push(`${plan.id}: 권장 분량 미달(${length} < ${plan.length[0]})`);
+  }
+  if (fields.windows) {
+    const names = windowFacts(reading).map((w) => w.name);
+    problems.push(
+      ...coverageProblem(
+        where,
+        "windows의 절기",
+        fields.windows.map((w) => w.term),
+        names,
+      ),
+    );
+  }
+  if (fields.years) {
+    const year = reading.luck.annualYear;
+    problems.push(
+      ...coverageProblem(
+        where,
+        "years의 연도",
+        fields.years.map((y) => y.year),
+        [year, year + 1],
+      ),
+    );
+  }
+  if (fields.keyYears) {
+    const want = bookPlan.newDecade.keyYears;
+    problems.push(
+      ...coverageProblem(
+        where,
+        "keyYears의 연도",
+        fields.keyYears.map((y) => y.year),
+        want,
+      ),
+    );
+  }
+  if (problems.length > 0) return { chapter: null, problems, notes };
+  return {
+    chapter: {
+      id: plan.id,
+      title,
+      paragraphs,
+      evidenceIds: unique(raw.evidenceIds),
+      fields,
+      length,
+      gist: gistOf(paragraphs),
+      actions,
+      newGlossedTerms: glossed,
+    },
+    problems,
+    notes,
+  };
+}
+
+// ── 호출 하나 ─────────────────────────────────────────────────
+
+interface CallRun {
+  reading: FullReading;
+  plan: BookPlan;
+  call: CallPlan;
+  concern: Concern;
+  concernText: string | null;
+  nickname: string | null;
+  carry: CarryState;
+  /** 검사기 W11 비교 대상(카드·영상 맺음 문장) */
+  shown: readonly string[];
+  /** 프롬프트에 '이미 보여 준 문장'으로 적을 것(첫 호출의 카드, 심화편의 영상 맺음) */
+  promptShown: readonly string[];
+  basicSummary: readonly string[];
+  /** 이 호출에서 이미 끝난 장(이어서 쓰기) */
+  kept: ReadonlyMap<ChapterId, WrittenChapter>;
+  deps: WriterDeps;
+}
+
+interface CallOutcome {
+  record: CallRecord;
+  written: Map<ChapterId, WrittenChapter>;
+  halted: boolean;
+}
+
+async function runCall(run: CallRun): Promise<CallOutcome> {
+  const { reading, plan, call, deps } = run;
+  const record: CallRecord = {
+    key: `book-${call.call}`,
+    status: "pending",
+    attempts: [],
+    failure: null,
+    notes: [],
+  };
+  const written = new Map(run.kept);
+  let pending = call.chapters.filter((id) => !written.has(id));
+  let feedback: string[] = [];
+  let halted = false;
+  const chapterPlan = (id: ChapterId): ChapterPlan => {
+    const found = plan.chapters.find((c) => c.id === id);
+    if (!found) throw new Error(`book plan has no chapter ${id}`);
+    return found;
+  };
+
+  for (let attempt = 1; attempt <= maxAttempts(deps) && pending.length > 0; attempt++) {
+    // 같은 호출에서 이미 통과한 장의 풀이·행동은 이번 글의 '앞선 것'으로 본다.
+    const keptChapters = call.chapters.flatMap((id) => written.get(id) ?? []);
+    const before = advance(run.carry, keptChapters);
+    const schema = bookCallSchema(pending, plan, reading);
+    const prompt = bookPrompt({
+      plan,
+      call,
+      chapters: pending.map(chapterPlan),
+      material: bookMaterial({ reading, plan, call, chapters: pending, concernText: run.concernText }),
+      concern: run.concern,
+      nickname: run.nickname,
+      glossedTerms: before.glossedTerms,
+      priorActions: before.actions,
+      shown: run.promptShown,
+      basicSummary: run.basicSummary,
+      kept: keptChapters.map((c): KeptChapter => ({ title: c.title, gist: c.gist, actions: c.actions })),
+      feedback,
+    });
+    const outcome = await sendRequest(deps, {
+      system: BODY_SYSTEM,
+      prompt,
+      schema: toProviderSchema(schema),
+    });
+    if (outcome.kind === "budget") {
+      record.failure = "budget";
+      break;
+    }
+    if (outcome.kind === "error") {
+      record.attempts.push(attemptRecord(attempt, [...pending], outcome, [UNREADABLE_FEEDBACK]));
+      record.failure = "provider";
+      if (outcome.error.halts) {
+        halted = true;
+        break;
+      }
+      feedback = [UNREADABLE_FEEDBACK];
+      continue;
+    }
+    const parsed = schema.safeParse(outcome.json);
+    if (!parsed.success) {
+      const problems = issueFeedback(parsed.error);
+      record.attempts.push(attemptRecord(attempt, [...pending], outcome, problems));
+      record.failure = "check";
+      feedback = problems;
+      continue;
+    }
+    const data = parsed.data as Record<string, RawChapter>;
+    const problems: string[] = [];
+    let state = before;
+    for (const id of call.chapters) {
+      const raw = data[id];
+      if (!pending.includes(id) || !raw) continue;
+      const context = bookCheckContext({
+        reading,
+        concern: run.concern,
+        call,
+        concernText: run.concernText,
+        carry: state,
+        shown: run.shown,
+      });
+      const evaluation = evaluateChapter(chapterPlan(id), raw, plan, reading, deps, context);
+      record.notes.push(...evaluation.notes);
+      problems.push(...evaluation.problems);
+      if (evaluation.chapter) {
+        written.set(id, evaluation.chapter);
+        state = advance(state, [evaluation.chapter]);
+      }
+    }
+    pending = pending.filter((id) => !written.has(id));
+    record.attempts.push(
+      attemptRecord(
+        attempt,
+        call.chapters.filter((id) => data[id]),
+        outcome,
+        problems,
+      ),
+    );
+    record.failure = pending.length === 0 ? null : "check";
+    feedback = problems;
+  }
+  record.status = pending.length === 0 ? "done" : "failed";
+  if (record.status === "done") record.failure = null;
+  return { record, written, halted };
+}
+
+// ── 편 하나 ───────────────────────────────────────────────────
+
+interface PartRun {
+  part: Part;
+  reading: FullReading;
+  concernInput: ConcernInput | null;
+  deps: WriterDeps;
+  options: BookOptions;
+  carryIn: CarryState;
+  shown: string[];
+  promptShownFirst: string[];
+  promptShownAll: string[];
+  basicSummary: string[];
+}
+
+function checkResume(resume: BookPartResult | undefined, part: Part, chapters: readonly ChapterPlan[]) {
+  if (!resume) return;
+  const ids = chapters.map((c) => c.id).join(",");
+  if (resume.part !== part || resume.chapters.map((c) => c.id).join(",") !== ids) {
+    throw new Error(`resume result does not match the ${part} plan (${ids})`);
+  }
+}
+
+async function writePart(run: PartRun): Promise<BookPartResult> {
+  const { part, reading, deps, options } = run;
+  const { concern, text } = resolveConcern(run.concernInput);
+  const plan = buildBookPlan(reading, concern);
+  const chapters = plan.chapters.filter((c) => c.part === part);
+  const calls = plan.calls.filter((c) => c.part === part);
+  checkResume(options.resume, part, chapters);
+
+  const done = new Map<ChapterId, WrittenChapter>();
+  for (const chapter of options.resume?.chapters ?? []) {
+    if (chapter.status === "done" && chapter.content) done.set(chapter.id, chapter.content);
+  }
+  const failed = new Set<ChapterId>();
+  const records: CallRecord[] = [];
+  let carry: CarryState = { glossedTerms: [...run.carryIn.glossedTerms], actions: [...run.carryIn.actions] };
+  let blocked = false;
+  let halted = false;
+
+  for (const [index, call] of calls.entries()) {
+    const key = `book-${call.call}`;
+    const missing = call.chapters.filter((id) => !done.has(id));
+    if (missing.length === 0) {
+      const previous = options.resume?.calls.find((c) => c.key === key);
+      records.push(previous ?? { key, status: "done", attempts: [], failure: null, notes: [] });
+    } else if (blocked) {
+      records.push({ key, status: "pending", attempts: [], failure: "blocked", notes: [] });
+      continue;
+    } else {
+      const kept = new Map(
+        call.chapters.flatMap((id) => (done.has(id) ? [[id, done.get(id) as WrittenChapter]] : [])),
+      );
+      const outcome = await runCall({
+        reading,
+        plan,
+        call,
+        concern,
+        concernText: text,
+        nickname: options.nickname?.trim() || null,
+        carry,
+        shown: run.shown,
+        promptShown: index === 0 ? run.promptShownFirst : run.promptShownAll,
+        basicSummary: run.basicSummary,
+        kept: kept as ReadonlyMap<ChapterId, WrittenChapter>,
+        deps,
+      });
+      records.push(outcome.record);
+      for (const [id, chapter] of outcome.written) done.set(id, chapter);
+      if (outcome.record.status !== "done") {
+        blocked = true;
+        for (const id of call.chapters) if (!done.has(id)) failed.add(id);
+      }
+      halted ||= outcome.halted;
+    }
+    carry = advance(
+      carry,
+      call.chapters.flatMap((id) => done.get(id) ?? []),
+    );
+  }
+
+  const results: ChapterResult[] = chapters.map((c) => {
+    const content = done.get(c.id) ?? null;
+    return {
+      id: c.id,
+      number: c.number,
+      plannedTitle: c.title,
+      status: content ? "done" : failed.has(c.id) ? "failed" : "pending",
+      content,
+      safety: c.safety,
+    };
+  });
+  const doneCount = results.filter((c) => c.status === "done").length;
+  return {
+    part,
+    status: doneCount === results.length ? "complete" : doneCount === 0 ? "failed" : "partial",
+    chapters: results,
+    calls: records,
+    carry,
+    halted,
+  };
+}
+
+/** 기본편. 첫 호출은 카드 문장을 되풀이 금지 목록으로 받는다(design.md 5.2·6). */
+export async function writeBookBasic(
+  reading: FullReading,
+  concern: ConcernInput | null,
+  deps: WriterDeps,
+  options: BookOptions = {},
+): Promise<BookPartResult> {
+  const cards = cardLines(reading, resolveConcern(concern).concern);
+  return writePart({
+    part: "basic",
+    reading,
+    concernInput: concern,
+    deps,
+    options,
+    carryIn: { glossedTerms: [], actions: [] },
+    shown: cards,
+    promptShownFirst: cards,
+    promptShownAll: [],
+    basicSummary: [],
+  });
+}
+
+/**
+ * 심화편("더 깊이 읽기", P10). 기본편이 모두 끝나야 한다. 기본편의 W03 용어·W11 행동을 이어받고,
+ * 장 제목·요지를 받는다. 고민 글은 보내지 않는다(계획의 sendsConcernText가 심화편에서 false).
+ */
+export async function writeBookDeep(
+  reading: FullReading,
+  concern: ConcernInput | null,
+  deps: WriterDeps,
+  basic: BookPartResult,
+  options: DeepOptions = {},
+): Promise<BookPartResult> {
+  if (basic.part !== "basic" || basic.status !== "complete") {
+    throw new Error("writeBookDeep needs a complete basic part");
+  }
+  const cards = cardLines(reading, resolveConcern(concern).concern);
+  const closing = options.video?.script?.closing ? [options.video.script.closing] : [];
+  return writePart({
+    part: "deep",
+    reading,
+    concernInput: concern,
+    deps,
+    options,
+    carryIn: basic.carry,
+    shown: [...cards, ...closing],
+    promptShownFirst: closing,
+    promptShownAll: closing,
+    basicSummary: basic.chapters.flatMap((c) => (c.content ? [`${c.content.title}: ${c.content.gist}`] : [])),
+  });
+}

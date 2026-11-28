@@ -485,9 +485,10 @@ export function buildBookPlan(reading: FullReading, concern: Concern = null): Bo
   for (const year of fresh.years) deep2Numbers.add(year);
   const freshRef = reading.luck.newDecade;
   if (freshRef) {
-    deep2Numbers.add(freshRef.startAge);
+    // 끝 연도는 화면·재료가 쓰는 값(DecadeFacts.endYear = 끝 날짜의 연도)과 같게 — 차트의 endYear는 한 해 앞이다.
+    deep2Numbers.add(freshRef.startAge).add(Number(freshRef.endDate.slice(0, 4)));
     const same = reading.chart.luck.decades.find((d) => d.startDate === freshRef.transitionDate);
-    if (same) deep2Numbers.add(same.endYear).add(same.endAge);
+    if (same) deep2Numbers.add(same.endAge);
   }
 
   const callNumbers = (call: number): number[] =>

@@ -1,0 +1,110 @@
+// 다시 쓰기 요청에 붙이는 고칠 점 문구. lexicon `messages`의 문구를 그대로 옮겼고({…}는 채울 값),
+// 사전에 문구가 없는 규칙(W11·W13 일부·W15·W16·자막 줄 수)만 같은 말투로 새로 적었다(표시: added).
+import type { RuleId, Severity, Violation } from "./types.ts";
+
+export const MESSAGES = {
+  empty: "{key}이 비어 있습니다.",
+  tooLong: "{key}이 {n}자입니다. 공백 포함 {limit}자 이내로 쓰세요.",
+  /** lexicon은 12~40자(옛 B 값). 새 자막 한도(docs/content/design.md 4장)를 채워 쓴다. */
+  lineLength: "{id} 장면 {i}번째 줄이 {n}자입니다. 줄마다 공백 포함 {min}~{max}자로 쓰세요.",
+  hanjaStrict: "한자를 쓰지 마세요({places}). 한글로만 씁니다.",
+  hanjaGloss:
+    "한자는 ‘정관(正官)’이나 ‘정관(正官, 바른 규칙의 기운)’처럼 한국어 뒤 괄호 맨 앞에만 쓰세요({places}). 고칠 곳: {quotes}.",
+  hanjaRepeat:
+    "한자는 리포트 전체에서 용어마다 처음 한 번만 붙입니다. 다음 용어는 괄호 속 한자를 빼고 한글로만 쓰세요: {terms}.",
+  formal:
+    "해요체로 끝내세요({places}). ‘~합니다’·‘~습니다’ 대신 ‘~어요’·‘~지요’로 씁니다. 고칠 곳: {quotes}.",
+  certain:
+    "‘반드시’·‘무조건’·‘틀림없이’ 같은 단정하는 말을 빼세요. 행동을 말하는 자리라면 ‘매번’, ‘앞뒤 재지 않고’, ‘끝까지’처럼 다른 말로 바꿉니다. 고칠 곳: {quotes}.",
+  unsafe: "미래의 사건이나 건강을 확정하는 표현을 빼세요. 고칠 곳: {quotes}.",
+  offLimits: "점수·등급·확률, 굿·부적·개명·유료 상담이라는 말을 빼거나 다른 말로 쓰세요. 고칠 곳: {quotes}.",
+  pairNames: "합·충·파의 이름은 쓰지 말고 ‘부딪히는 기운’, ‘묶이는 기운’처럼 뜻으로 쓰세요: {names}.",
+  jargon: "명리 용어는 한 문단에 3개까지만 쓰고 쉬운 말로 푸세요. 줄일 문단: {quotes}.",
+  digitsReport:
+    "아라비아 숫자는 주어진 값({numbers})과 분·시간·번·가지·개를 세는 작은 수에만 씁니다. 다음 숫자를 빼거나 한글로 쓰세요: {quotes}.",
+  digitsStrict: "아라비아 숫자는 주어진 연도({years})에만 씁니다. {digits}를 빼세요.",
+  /** B fable.rs:678-679: 허용 연도가 없을 때의 앞 문장 */
+  digitsNone: "아라비아 숫자는 쓰지 않습니다. {digits}를 빼세요.",
+  structure: "격국은 {structure}입니다. {said}이라고 쓰지 마세요.",
+  climate: "조후용신 1순위는 {primary}입니다. {said}이라고 쓰지 마세요.",
+  basisUnknown: "basis의 ‘{id}’는 facts에 없는 id입니다.",
+  basisCount: "basis에 실제 facts의 id를 1~6개 넣으세요.",
+  kind: {
+    love: "상대의 속마음·재회·결혼을 짐작하거나 단정하는 표현을 빼세요.",
+    work: "퇴사·이직·승진·합격을 앞으로 일어날 일처럼 쓰지 마세요.",
+    money: "수익률·종목·복권이나 부자가 된다는 예측을 빼세요.",
+    people: "실제 갈등이나 배신이 있다고 가정하는 표현을 빼세요.",
+  },
+  /** added: 자막 줄 수 */
+  lineCount: "{id} 장면 자막은 {min}~{max}줄로 쓰세요. 지금 {n}줄입니다.",
+  /** added: 자막 필수 낱말(만나는 기운의 낱말, 세 문의 절기 이름) */
+  mustInclude: "{id} 장면 자막에 다음 낱말을 넣으세요: {words}.",
+  /** added: W11 (A gemini.py:590 프롬프트 문장을 검사 문구로) */
+  repeated:
+    "앞에서 이미 쓴 행동을 다시 쓰지 마세요. 기간이나 횟수만 바꾼 같은 행동도 반복입니다. 겹친 줄: {quotes}.",
+  /** added: W15 (A gemini.py:593 프롬프트 문장을 검사 문구로) */
+  health:
+    "입력하지 않은 증상을 단정하지 마세요. 꼭 다뤄야 하면 ‘실제로 그런 증상이 있다면’처럼 조건으로 씁니다. 고칠 곳: {quotes}.",
+  /** added: W15 (A gemini.py:589, 결정 T12) */
+  finance:
+    "금액·비율을 숫자로 쓰지 마세요. 사주에서 투자 비율·금액·비상금 비율을 끌어내지 않습니다. 고칠 곳: {quotes}.",
+  /** added: W16 auto 기록 */
+  spaced: "자료 이름표의 밑줄을 공백으로 바꿨습니다.",
+  /** added: W02 auto 기록 (B report.rs:1744-1749) */
+  classicGloss: "고전 책 이름에 붙은 한자 풀이를 지웠습니다: {names}.",
+} as const;
+
+const MAX_QUOTES = 5;
+const QUOTE_SIDE = 6;
+const FORMAL_TAIL = 16;
+
+/** `{key}` 자리를 채운다. `({places})`는 장소를 모르면 괄호째 뺀다. */
+export function fill(template: string, values: Record<string, string | number>): string {
+  let out = template;
+  if (values.places === undefined || values.places === "") out = out.replace("({places})", "");
+  return out.replace(/\{(\w+)\}/gu, (whole, key: string) => {
+    const value = values[key];
+    return value === undefined ? whole : String(value);
+  });
+}
+
+/** 매치와 앞뒤 6자를 ‘…’로 감싼 인용(B report.rs:1606-1614 around). start·end는 UTF-16 위치. */
+export function around(text: string, start: number, end: number): string {
+  const before = [...text.slice(0, start)].slice(-QUOTE_SIDE).join("");
+  const after = [...text.slice(end)].slice(0, QUOTE_SIDE).join("");
+  return `‘${`${before}${text.slice(start, end)}${after}`.replaceAll("\n", " ").trim()}’`;
+}
+
+/** 합니다체 문장의 끝 16자. 문장 중간에서 잘렸으면 다음 온전한 낱말부터(B report.rs:1251-1258). */
+export function formalTail(sentence: string): string {
+  const chars = [...sentence];
+  const tail = chars.slice(Math.max(0, chars.length - FORMAL_TAIL)).join("");
+  const cut = tail.search(/\s/u);
+  if (chars.length > FORMAL_TAIL && cut !== -1) {
+    const rest = tail.slice(cut + 1);
+    if (rest.trim() !== "") return `‘${rest.trim()}’`;
+  }
+  return `‘${tail.trim()}’`;
+}
+
+/** 중복 없이 앞에서부터 다섯 개(lexicon `limits.quotes.maxPerProblem`). */
+export function firstQuotes(quotes: readonly string[]): string[] {
+  return [...new Set(quotes)].slice(0, MAX_QUOTES);
+}
+
+/** 정규식이 맞은 곳마다 인용. 없으면 빈 배열. */
+export function quotesOf(pattern: RegExp, text: string): string[] {
+  return firstQuotes([...text.matchAll(pattern)].map((m) => around(text, m.index, m.index + m[0].length)));
+}
+
+export function violation(
+  rule: RuleId,
+  severity: Severity,
+  code: string,
+  message: string,
+  excerpt?: string,
+): Violation {
+  return excerpt === undefined
+    ? { rule, severity, code, message }
+    : { rule, severity, code, message, excerpt };
+}

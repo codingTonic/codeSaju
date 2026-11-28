@@ -1,0 +1,24 @@
+{
+  "name": "@paseo/writer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "sample": "tsx scripts/write-sample.ts"
+  },
+  "dependencies": {
+    "@google/genai": "3.6.1",
+    "@paseo/content": "workspace:*",
+    "@paseo/saju-core": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@paseo/golden": "workspace:*",
+    "tsx": "4.23.15"
+  }
+}

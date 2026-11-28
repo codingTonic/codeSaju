@@ -4,6 +4,7 @@ export * from "./cards.ts";
 export * from "./concern.ts";
 export * from "./facts.ts";
 export * from "./notices.ts";
+export * from "./plain.ts";
 export * from "./reading.ts";
 export * from "./storyboard.ts";
 export * from "./temperament.ts";

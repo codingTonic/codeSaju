@@ -1,0 +1,239 @@
+// 사례 파일 밖의 단위 테스트: 입력 전처리(T13), 새 자막 한도(design 4장), SequenceMatcher, 형·해 이름(T10), checkText 연결.
+import { CAPTION_LINE_CHARS, CAPTION_SCENE_MAX_CHARS, type CaptionRule } from "@paseo/content";
+import { describe, expect, it } from "vitest";
+import {
+  type CheckContext,
+  checkCaptionLines,
+  checkText,
+  hardViolations,
+  MESSAGES,
+  preprocess,
+  sequenceRatio,
+  tieNamesIn,
+} from "../src/check/index.ts";
+
+const body: CheckContext = {
+  mode: "body",
+  allowedNumbers: [10, 2026, 2027],
+  concernKind: null,
+  concernText: null,
+  glossedTerms: [],
+  computed: { structureName: "", climatePrimary: "" },
+  priorActions: [],
+};
+const caption: CheckContext = { ...body, mode: "caption", allowedNumbers: [2026] };
+const codes = (text: string, context: CheckContext = body) =>
+  checkText(text, context).violations.map((v) => v.code);
+
+describe("입력 전처리 (T13)", () => {
+  it("U+FEFF를 지우고 U+0085를 줄바꿈으로 바꾼 뒤 앞뒤 공백을 자른다", () => {
+    expect(preprocess("\uFEFF 정관이에요.\u0085")).toBe("정관이에요.");
+    expect(preprocess("가\uFEFF나")).toBe("가나");
+    expect(preprocess("가\u0085나")).toBe("가\n나");
+  });
+
+  it("NFC: 호환 한자는 통합 한자로, 풀어 쓴 한글은 모아 쓴 한글로", () => {
+    expect(preprocess("\uF90A")).toBe("金");
+    expect(preprocess("반드시".normalize("NFD"))).toBe("반드시");
+  });
+
+  it("checkText가 전처리한 글로 검사하고 돌려준다", () => {
+    const result = checkText("\uFEFF정관(正官)은 규칙을 지키는 힘이에요.\u0085", body);
+    expect(result.violations).toEqual([]);
+    expect(result.text).toBe("정관(正官)은 규칙을 지키는 힘이에요.");
+    expect(result.newGlossedTerms).toEqual(["정관"]);
+  });
+
+  it("괄호 밖 호환 한자와 풀어 쓴 한글 단정어도 잡는다", () => {
+    expect(codes("\uF90A 기운이 든든해요.")).toEqual(["hanja"]);
+    expect(codes("반드시 해 보세요.".normalize("NFD"))).toEqual(["certain-word"]);
+    expect(codes("금(\uF90A) 기운이 든든해요.")).toEqual([]);
+  });
+
+  it("BOM만 있거나 공백뿐인 글은 빈 글(W13)", () => {
+    expect(checkText("\uFEFF \u0085 ", body).violations.map((v) => [v.rule, v.code])).toEqual([
+      ["W13", "empty-field"],
+    ]);
+  });
+});
+
+describe("자막 한도 (docs/content/design.md 4장)", () => {
+  const scene = (seconds: number, lines: [number, number], mustInclude: string[] = []): CaptionRule => ({
+    lines,
+    maxChars: Math.min(CAPTION_SCENE_MAX_CHARS, Math.floor(seconds * 6.3)),
+    lineChars: CAPTION_LINE_CHARS,
+    mustInclude,
+  });
+  const seven = { id: "nature", caption: scene(7, [1, 2]) };
+  const hook = { id: "hook", caption: { ...scene(3, [1, 1]), maxChars: CAPTION_LINE_CHARS[1] } };
+  const ritual = { id: "ritual", caption: scene(5, [1, 2]) };
+  const line = (n: number) => `${"가".repeat(n - 1)}요`;
+  const check = (lines: string[], plan: { id: string; caption: CaptionRule }) =>
+    checkCaptionLines(lines, plan).map((v) => v.code);
+
+  it("한도 값: 줄당 12~22자, 7초 장면 44자, 맺음 31자, 첫 장면 22자", () => {
+    expect(CAPTION_LINE_CHARS).toEqual([12, 22]);
+    expect(seven.caption.maxChars).toBe(44);
+    expect(ritual.caption.maxChars).toBe(31);
+    expect(hook.caption.maxChars).toBe(22);
+  });
+
+  it("줄당 글자 수: 11·23자는 위반, 12·22자는 통과", () => {
+    expect(check([line(12)], seven)).toEqual([]);
+    expect(check([line(22)], seven)).toEqual([]);
+    expect(check([line(11)], seven)).toEqual(["length"]);
+    expect(check([line(23)], seven)).toEqual(["length"]);
+  });
+
+  it("장면 합계: 22+22=44자는 통과, 맺음 16+16=32자는 31자를 넘어 위반", () => {
+    expect(check([line(22), line(22)], seven)).toEqual([]);
+    expect(check([line(16), line(15)], ritual)).toEqual([]);
+    expect(check([line(16), line(16)], ritual)).toEqual(["length"]);
+  });
+
+  it("줄 수: 7초 장면 3줄, 첫 장면 2줄은 위반", () => {
+    expect(check([line(12), line(12), line(12)], seven)).toContain("line-count");
+    expect(check([line(12), line(12)], hook)).toEqual(["line-count", "length"]);
+  });
+
+  it("앞뒤 공백을 자르고 코드포인트로 센다, 빈 줄은 버린다", () => {
+    expect(check([`  ${line(12)}  `, "   "], seven)).toEqual([]);
+    expect(check(["𠀀".repeat(12)], seven)).toEqual([]);
+    expect(check(["", " "], seven)).toEqual(["empty-field"]);
+  });
+
+  it("꼭 들어갈 낱말(만나는 기운, 세 문의 절기 이름)", () => {
+    const doors = { id: "doors", caption: scene(7, [1, 2], ["입동", "대설", "소한"]) };
+    expect(check(["입동과 대설을 지나 걸어가요"], doors)).toEqual(["must-include"]);
+    expect(check(["입동과 대설을 지나 걸어가요", "소한에는 천천히 숨을 골라요"], doors)).toEqual([]);
+  });
+
+  it("문구에 장면 id와 새 한도가 들어간다", () => {
+    const [problem] = checkCaptionLines([line(23)], seven);
+    expect(problem?.message).toBe("nature 장면 1번째 줄이 23자입니다. 줄마다 공백 포함 12~22자로 쓰세요.");
+    expect(problem?.rule).toBe("W12");
+    expect(problem?.severity).toBe("hard");
+  });
+});
+
+describe("SequenceMatcher 비율 (Python difflib 값)", () => {
+  it.each([
+    ["# 일 안에 판단표를 완성합니다.", "# 일 안에 판단표를 완성합니다.", 1],
+    ["저녁마다 산책을 이십 분 해 봅니다.", "아침마다 물을 한 잔 천천히 마십니다.", 0.43902439024390244],
+    ["abcd", "bcde", 0.75],
+    ["qabxcd", "abycdf", 0.6666666666666666],
+    ["", "", 1],
+    ["abc", "", 0],
+    [
+      "하루 한 번 창문을 열고 바람을 쐬어 보세요",
+      "하루 한 번 창문을 열어 바람을 쐬어 봐요",
+      0.8936170212765957,
+    ],
+    ["#일 안에 판단표를 완성합니다.", "# 일 안에 판단표를 완성합니다.", 0.9714285714285714],
+    // b가 200자 이상이면 흔한 글자를 시작점 후보에서 뺀다(autojunk)
+    ["가나다라마".repeat(50), "가나다라마바".repeat(40), 0.02040816326530612],
+    [`나${"가".repeat(10)}`, `${"가".repeat(199)}나`, 0.009478672985781991],
+    [`${"가".repeat(10)}나`, `나${"가".repeat(199)}나다`, 0.009389671361502348],
+  ])("%s / %s", (a, b, ratio) => {
+    expect(sequenceRatio(a, b)).toBe(ratio);
+  });
+});
+
+describe("형·해 이름 (T10)", () => {
+  it("형·해 이름을 합·충·파와 함께 나온 순서로 모은다", () => {
+    expect(tieNamesIn("인사형과 자묘형, 자미해가 있고 자오충도 있어요.")).toEqual([
+      "인사형",
+      "자묘형",
+      "자미해",
+      "자오충",
+    ]);
+    expect(tieNamesIn("인사해(寅巳害)와 축오해는 서운함이 쌓이는 기운이에요.")).toEqual(["인사해", "축오해"]);
+    expect(tieNamesIn("올해는 인사해가 들어와요.")).toEqual(["인사해"]);
+  });
+
+  it("일상어는 이름으로 보지 않는다", () => {
+    for (const text of [
+      "먼저 인사해 보세요.",
+      "반갑게 인사해요.",
+      "인사해도 괜찮아요.",
+      "둘이 유사해도 달라요.",
+      "기사형 글이에요.",
+    ]) {
+      expect(tieNamesIn(text), text).toEqual([]);
+    }
+  });
+
+  it("checkText: W09 hard, 사전 문구에 이름 목록", () => {
+    const [problem] = checkText("자미해가 있는 해예요.", body).violations;
+    expect(problem).toMatchObject({ rule: "W09", severity: "hard", code: "pair-name" });
+    expect(problem?.message).toContain(": 자미해.");
+  });
+});
+
+describe("checkText 연결", () => {
+  it("문구는 사전 문구 그대로, 장소가 있으면 괄호에 넣는다", () => {
+    const [noPlace] = checkText("이 흐름은 오래 이어집니다.", body).violations;
+    expect(noPlace?.message).toBe(
+      "해요체로 끝내세요. ‘~합니다’·‘~습니다’ 대신 ‘~어요’·‘~지요’로 씁니다. 고칠 곳: ‘이 흐름은 오래 이어집니다’.",
+    );
+    const [withPlace] = checkText("이 흐름은 오래 이어집니다.", { ...body, place: "2장" }).violations;
+    expect(withPlace?.message.startsWith("해요체로 끝내세요(2장).")).toBe(true);
+    const [certain] = checkText("반드시 해 보세요.", body).violations;
+    expect(certain?.message).toBe(MESSAGES.certain.replace("{quotes}", "‘반드시 해 보세요’"));
+  });
+
+  it("W03 auto: 앞에서 붙인 풀이는 지우고 고친 글을 돌려준다(재요청 없음)", () => {
+    const result = checkText("정관(正官)이 중심이고 편관(偏官)도 있어요.", {
+      ...body,
+      glossedTerms: ["정관"],
+    });
+    expect(result.text).toBe("정관이 중심이고 편관(偏官)도 있어요.");
+    expect(result.violations.map((v) => [v.rule, v.severity])).toEqual([["W03", "auto"]]);
+    expect(hardViolations(result)).toEqual([]);
+    expect(result.newGlossedTerms).toEqual(["편관"]);
+  });
+
+  it("W02 auto: 고전 이름의 풀이를 지운다, W16 auto: 이름표 밑줄을 공백으로", () => {
+    const result = checkText("자평진전(子平眞詮)과 사주_요약을 함께 봐요.", body);
+    expect(result.text).toBe("자평진전과 사주 요약을 함께 봐요.");
+    expect(result.violations.map((v) => [v.rule, v.code, v.severity])).toEqual([
+      ["W16", "spaced-label", "auto"],
+      ["W02", "classic-gloss", "auto"],
+    ]);
+  });
+
+  it("자막 제목은 해요체 검사에서 빼고, 자막 모드는 괄호 풀이도 한자로 본다", () => {
+    expect(codes("쇳덩이 하루가 꿈꿉니다", { ...caption, isTitle: true })).toEqual([]);
+    expect(codes("쇳덩이 하루가 꿈꿉니다", caption)).toEqual(["formal-ending"]);
+    expect(codes("정관(正官)의 마음을 지녔어요.", caption)).toEqual(["hanja"]);
+  });
+
+  it("W11: 행동 칸(isAction)과 목록 줄을 행동 줄로 모으고, 앞 줄과 0.94 이상이면 hard", () => {
+    const first = checkText("14일 동안 지출을 적어 보세요.", {
+      ...body,
+      isAction: true,
+      allowedNumbers: [14],
+    });
+    expect(first.actions).toEqual(["#일 동안 지출을 적어 보세요."]);
+    const again = checkText("- 7일 동안 지출을 적어 보세요.\n- 저녁마다 물을 한 잔 천천히 마셔요.", {
+      ...body,
+      allowedNumbers: [7],
+      priorActions: first.actions,
+    });
+    expect(again.actions).toHaveLength(2);
+    expect(again.violations.map((v) => v.code)).toEqual(["repeated-action"]);
+    expect(again.violations[0]?.message).toContain("‘#일 동안 지출을 적어 보세요.’");
+  });
+
+  it("W15: 금액·비율 숫자는 허용 숫자여도 위반, 입력하지 않은 증상 단정도 위반", () => {
+    expect(codes("수입의 10%를 모아 보세요.")).toEqual(["finance-number"]);
+    expect(codes("요즘 잠을 설치는 이유가 있어요.")).toEqual(["health-symptom"]);
+  });
+
+  it("W08: 해요체로 단정한 격국·조후가 계산과 다르면 hard", () => {
+    const computed = { structureName: "편관격", climatePrimary: "병화" };
+    expect(codes("격국은 정관격이에요.", { ...body, computed })).toEqual(["structure-mismatch"]);
+    expect(codes("조후용신은 임수로 봐요.", { ...body, computed })).toEqual(["climate-mismatch"]);
+    expect(codes("격국은 편관격이에요. 조후용신은 병화예요.", { ...body, computed })).toEqual([]);
+  });
+});

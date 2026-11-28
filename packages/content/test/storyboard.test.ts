@@ -206,6 +206,11 @@ describe("book plan over every golden input", () => {
       expect(fresh.keyYears.length, id).toBeGreaterThanOrEqual(3);
       expect(fresh.keyYears.length, id).toBeLessThanOrEqual(4);
       const call = plan.calls.find((c) => c.chapters.includes("new-decade"));
+      // 재료가 보여 주는 새 대운 연도 범위(시작~끝 날짜의 연도)는 그 호출의 허용 숫자다
+      if (fresh.decade) {
+        expect(call?.allowedNumbers, id).toContain(fresh.decade.startYear);
+        expect(call?.allowedNumbers, id).toContain(fresh.decade.endYear);
+      }
       for (const year of fresh.keyYears) {
         expect(fresh.years, id).toContain(year);
         expect(call?.allowedNumbers, id).toContain(year);

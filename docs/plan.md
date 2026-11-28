@@ -23,13 +23,13 @@ packages/video       Remotion 장면 (코드로 그린 SVG)
 apps/web             Next.js (화면 + API), Tailwind, shadcn/ui, Motion, 모바일 우선
 apps/worker          렌더·AI 작업 (pg-boss 대기열, Postgres + Drizzle)
 ```
-테스트: Vitest(단위·정답 대조), Playwright(E2E). 로컬은 Docker Compose. 렌더 worker는 Chrome이 필요해 컨테이너로 배포.
+테스트: Vitest(단위·정답 대조), Playwright(E2E). 로컬 DB는 Homebrew Postgres 17(Docker 미설치, 2026-11-28 결정). 렌더 worker는 Chrome이 필요해 배포 시 컨테이너로(7단계에서 Dockerfile 작성).
 
 ## 단계
 | 단계 | 할 일 | 통과 기준 |
 |---|---|---|
 | 0. 규칙 추출 | 규칙 문서(`docs/rules/`), 원본 엔진으로 정답 데이터(`fixtures/golden/`), 글쓰기 검사 사례 | 문서·정답 완성, Gemini(Antigravity) 교차 검토 |
-| 1. 기반 | git, 모노레포, 린트·타입·CI, Next.js 뼈대, DB, Docker Compose | 빈 앱 실행, CI 통과 |
+| 1. 기반 | git, 모노레포, 린트·타입·CI, Next.js 뼈대, DB(로컬 Homebrew Postgres) | 빈 앱 실행, CI 명령 통과 |
 | 2. saju-core | 규칙을 TypeScript로 구현 | 정답 데이터와 100% 일치 |
 | 3. 콘텐츠 설계 | 카드·숏폼 장면·책 목차 새로 설계, 색은 color-guide 기준 | 사용자 확인 (시안·장면안) |
 | 4. AI 생성 | Gemini, 응답 형식, 글쓰기 검사, 재시도, AI 없는 모드 | 검사 사례 전부 통과 |

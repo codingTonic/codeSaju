@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+/* 임시 기본색: color-guide 규칙 1(순흑·순백 대신 오프블랙·오프화이트)만 적용.
+   최종 팔레트는 3단계(콘텐츠 설계)에서 정한다. */
+@theme {
+  --color-paper: #faf8f3;
+  --color-ink: #131717;
+}
+
+html {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}

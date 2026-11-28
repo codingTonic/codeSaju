@@ -30,3 +30,7 @@ fixtures/golden/calendar.jsonl
 fixtures/golden/story.jsonl
 fixtures/golden/luck.jsonl
 fixtures/golden/cast.jsonl
+
+# next / ts
+next-env.d.ts
+*.tsbuildinfo

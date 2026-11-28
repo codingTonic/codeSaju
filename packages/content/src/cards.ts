@@ -3,7 +3,7 @@
 import { attachParticle, type ForceVerdict } from "@paseo/saju-core";
 import { CONCERN_LABELS, type Concern } from "./concern";
 import { type GoodElement, goodElement, nowDecade, surfaceElements, windowFacts } from "./facts";
-import type { FullReading } from "./sample-reading";
+import type { FullReading } from "./reading";
 import { DIRECTIONS, temperamentLine } from "./temperament";
 import {
   andWords,

@@ -1,15 +1,20 @@
+import {
+  buildBookPlan,
+  buildCards,
+  buildNotices,
+  buildStoryboard,
+  CONCERN_KINDS,
+  CONCERN_LABELS,
+  type Concern,
+  type ConcernKind,
+} from "@paseo/content";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BookPlanView } from "@/components/reading/book-plan-view";
 import { CardView } from "@/components/reading/card-view";
 import { StoryboardView } from "@/components/reading/storyboard-view";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { buildBookPlan } from "@/lib/book-plan";
-import { buildCards } from "@/lib/cards";
-import { CONCERN_KINDS, CONCERN_LABELS, type Concern, type ConcernKind } from "@/lib/concern";
-import { buildNotices } from "@/lib/notices";
 import { sampleFullReading } from "@/lib/sample-reading";
-import { buildStoryboard } from "@/lib/storyboard";
 
 export const metadata: Metadata = {
   title: "콘텐츠 설계 시안",

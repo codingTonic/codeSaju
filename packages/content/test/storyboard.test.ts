@@ -1,16 +1,16 @@
 import { elementWord, toneGroupOfKey } from "@paseo/saju-core";
 import { describe, expect, it } from "vitest";
-import { buildBookPlan, type ChapterId, totalLength } from "@/lib/book-plan";
-import { buildCards } from "@/lib/cards";
-import type { Concern } from "@/lib/concern";
-import { goodElement, windowFacts } from "@/lib/facts";
+import { buildBookPlan, type ChapterId, totalLength } from "../src/book-plan.ts";
+import { buildCards } from "../src/cards.ts";
+import type { Concern } from "../src/concern.ts";
+import { goodElement, windowFacts } from "../src/facts.ts";
 import {
   buildStoryboard,
   CAPTION_LINE_CHARS,
   CAPTION_SCENE_MAX_CHARS,
   VIDEO_MAX_SECONDS,
   VIDEO_TARGET_SECONDS,
-} from "@/lib/storyboard";
+} from "../src/storyboard.ts";
 import {
   CONCERNS,
   goldenReadings,

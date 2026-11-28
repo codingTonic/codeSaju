@@ -1,6 +1,4 @@
-import { type BookPlan, totalLength } from "@/lib/book-plan";
-import { SAFETY_NOTES } from "@/lib/concern";
-import { AXIS_TOPICS } from "@/lib/words";
+import { AXIS_TOPICS, type BookPlan, SAFETY_NOTES, totalLength } from "@paseo/content";
 
 const range = ([min, max]: [number, number]) => `${min.toLocaleString()}~${max.toLocaleString()}`;
 

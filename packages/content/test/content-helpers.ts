@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { GOLDEN_DIR, readGolden, readInputs } from "@paseo/golden";
 import { pickParticle } from "@paseo/saju-core";
-import { CONCERN_KINDS, type Concern } from "@/lib/concern";
-import { computeReading, type FullReading } from "@/lib/sample-reading";
+import { CONCERN_KINDS, type Concern } from "../src/concern.ts";
+import { computeReading, type FullReading } from "../src/reading.ts";
 
 export const REFERENCE_DATE = "2026-11-28";
 

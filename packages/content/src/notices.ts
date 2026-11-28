@@ -1,6 +1,6 @@
 // 결과 화면 맨 위 공통 안내(카드·책 위에 고정). docs/content/design.md 1장 "계산 안내". 결정 P5.
 // 화면 고정 문구라 AI 글 검사(03) 대상은 아니지만 같은 말투(해요체·한자 0자)로 쓴다.
-import type { FullReading } from "./sample-reading";
+import type { FullReading } from "./reading";
 
 export type NoticeId =
   | "dst"

@@ -1,5 +1,5 @@
+import type { CardView as Card } from "@paseo/content";
 import type { Element } from "@paseo/saju-core";
-import type { CardView as Card } from "@/lib/cards";
 import { ElementBar } from "./element-bar";
 
 /** ① 카드 한 장 (4:5, 공유 이미지 비율). 본문(해요체)과 배지·근거(명사형)를 칸으로 나눈다. */

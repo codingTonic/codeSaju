@@ -8,7 +8,7 @@ import {
 } from "@paseo/saju-core";
 import { type Concern, type ConcernKind, type SafetyNote, safetyNotesFor } from "./concern";
 import { type DecadeFacts, decadeFacts, windowFacts } from "./facts";
-import type { FullReading } from "./sample-reading";
+import type { FullReading } from "./reading";
 import { AXIS_TOPICS, type Axis, axisOf } from "./words";
 
 export type ChapterId =

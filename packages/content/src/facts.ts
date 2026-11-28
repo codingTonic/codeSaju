@@ -1,7 +1,7 @@
 // 세 층이 같은 말을 하도록 한곳에서 고르는 값. docs/content/design.md 1장 "층 공통 값".
 // 카드·숏폼·책은 이 함수들만 거쳐 '좋은 기운', '지금의 열 해', '오행 지도', '세 절기'를 읽는다.
 import type { Element, ToneKey } from "@paseo/saju-core";
-import type { FullReading } from "./sample-reading";
+import type { FullReading } from "./reading";
 import { ELEMENT_ORDER, ganzhiKo } from "./words";
 
 // ── 좋은 기운 (H4) ──────────────────────────────────────────────

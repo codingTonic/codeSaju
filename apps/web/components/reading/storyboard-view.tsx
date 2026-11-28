@@ -1,4 +1,4 @@
-import type { Storyboard } from "@/lib/storyboard";
+import type { Storyboard } from "@paseo/content";
 
 /** ② 숏폼 장면 계획. 자막 재료(AI로 감)와 도움 카드(화면이 그림)를 나눠 보여 준다. */
 export function StoryboardView({ board }: { board: Storyboard }) {

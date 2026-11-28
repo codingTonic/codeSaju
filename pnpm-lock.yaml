@@ -200,6 +200,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@paseo/content':
+        specifier: workspace:*
+        version: link:../../packages/content
       '@paseo/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -244,6 +247,16 @@ importers:
       tsx:
         specifier: 4.23.15
         version: 4.23.15
+
+  packages/content:
+    dependencies:
+      '@paseo/saju-core':
+        specifier: workspace:*
+        version: link:../saju-core
+    devDependencies:
+      '@paseo/golden':
+        specifier: workspace:*
+        version: link:../golden
 
   packages/db:
     dependencies:

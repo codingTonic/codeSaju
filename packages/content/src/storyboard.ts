@@ -3,7 +3,7 @@
 import { attachParticle, type Element } from "@paseo/saju-core";
 import { CONCERN_LABELS, type Concern, type ConcernKind } from "./concern";
 import { goodElement, type NowDecade, nowDecade, referenceYear, windowFacts } from "./facts";
-import type { FullReading } from "./sample-reading";
+import type { FullReading } from "./reading";
 import { elementWord, joinWords, TONE_WORDS } from "./words";
 
 export type SceneId =

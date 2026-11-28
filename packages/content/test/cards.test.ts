@@ -1,11 +1,11 @@
 import { elementWord, type ForceVerdict } from "@paseo/saju-core";
 import { describe, expect, it } from "vitest";
-import { buildCards, CARD_COUNT } from "@/lib/cards";
-import { CONCERN_KINDS } from "@/lib/concern";
-import { goodElement, nowDecade, referenceYear } from "@/lib/facts";
-import { buildNotices } from "@/lib/notices";
-import { DIRECTIONS, TEMPERAMENTS } from "@/lib/temperament";
-import { TONE_BADGES, TONE_WORDS } from "@/lib/words";
+import { buildCards, CARD_COUNT } from "../src/cards.ts";
+import { CONCERN_KINDS } from "../src/concern.ts";
+import { goodElement, nowDecade, referenceYear } from "../src/facts.ts";
+import { buildNotices } from "../src/notices.ts";
+import { DIRECTIONS, TEMPERAMENTS } from "../src/temperament.ts";
+import { TONE_BADGES, TONE_WORDS } from "../src/words.ts";
 import {
   CONCERNS,
   goldenReadings,

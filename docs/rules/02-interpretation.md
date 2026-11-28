@@ -460,7 +460,7 @@ A `analysis.py`의 결정적 규칙(이번 정답 데이터 밖, 리포트층 �
 - `particle(word, 받침있음, 받침없음)` (fable.rs:229-235): 마지막 글자가 한글 음절이고 `(코드−0xAC00) mod 28 ≠ 0`이면 앞의 것. 빈 문자열·한글이 아닌 끝 글자는 받침 없음으로 본다.
 - 파이썬 스토리보드의 `particle` (B:story.py:55-66)은 한 가지가 더 있다: 붙일 조사가 **`으로`/`로`** 일 때는 받침이 없거나 **ㄹ받침(종성 번호 8)** 이면 `로`, 그 밖의 받침이면 `으로`(`물로`, `불로`, `나무로`, `책임으로`). 다른 조사(을/를, 이/가, 과/와)는 위와 같다. Rust `fable.rs`의 `particle`에는 이 예외가 없으므로 `으로/로`를 붙일 일이 있으면 story.py 규칙을 쓴다. (story.py 쪽은 낱말 끝 공백을 떼고 본다 — B:story.py:51-55.) 골든 없음(자막 문구는 내용이라 정답에 넣지 않았다) — 단위 테스트로 확인: `("물","으로","로") → 물로`, `("책임","으로","로") → 책임으로`, `("나무","으로","로") → 나무로`.
 - `allowed_years` (fable.rs:343-365, 글쓰기 검사는 03): hardship·peace·now의 startYear·endYear + 기준 연도 + 재료(JSON 문자열)에서 숫자 묶음 중 **ASCII 숫자 정확히 4글자**이고 1900–2199인 것. 정렬된 집합.
-  - 기준 연도 = `referenceDate`의 **앞 4바이트**를 부호 있는 정수로 읽은 값. 4바이트보다 짧거나(`"202"`) ASCII 숫자가 아니면(전각 `"２０２６…"`) 기준 연도 없음. TS에서는 `/^\d{4}-/`(ASCII) 검사 뒤 앞 4글자를 쓰면 된다.
+  - 기준 연도 = `referenceDate`의 **앞 4바이트**를 부호 있는 정수로 읽은 값. 4바이트보다 짧거나(`"202"`) ASCII 숫자가 아니면(전각 `"２０２６…"`) 기준 연도 없음. Rust `parse::<i32>`처럼 앞 4바이트에 부호를 허용한다: `"+2026-11-28"` → 202(`portEdges` 사례). TS 구현은 `src/interpretation/cast/allowed-years.ts`.
   - 재료의 전각 숫자 묶음(`２０２５`)은 연도가 아니다(Rust는 바이트 길이 4와 ASCII 파싱을 요구). JS의 `\d`는 ASCII뿐이라 `/\d+/g`로 찾고 길이 4를 보면 같은 결과다.
   - 참조 구현의 이전 판은 이 둘을 느슨하게 받았다(리뷰 M3). 지금은 Rust와 같고 `cast-rust-cases.json`의 `portEdges`가 확인한다.
 - 고민 종류별 장면 (report_fable.rs:22-43): love facing, work workbench, money scales, people companions, other pond; 장면 순서 birth, nature, letter, doors, crossroads, {종류 장면}, ritual. 열다섯 문항 영상은 birth, nature, companions, hardship, meeting, crossroads, meadow, ritual (fable.rs:34-43). 장면 구성은 3단계에서 새로 설계하므로 참고용.

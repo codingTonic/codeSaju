@@ -1,0 +1,522 @@
+{
+  "version": 2,
+  "revised": "2026-11-28 — claudedocs/review-phase0-resolution.md (리뷰 H1·H2·H3·H4·H6, L5, M4 반영)",
+  "written": "2026-11-28",
+  "doc": "docs/rules/03-writing.md",
+  "sources": {
+    "B": "/Users/codetonic/Documents/cusor/saju-animation/server/service/src (경로 앞부분 생략, 예: B fable.rs:59)",
+    "Bt": "/Users/codetonic/Documents/cusor/saju-animation/server/service/tests",
+    "A": "/Users/codetonic/Documents/cusor/book_saju_project 2/backend/app (예: A gemini.py:53)",
+    "At": "/Users/codetonic/Documents/cusor/book_saju_project 2/tests"
+  },
+  "usage": {
+    "construct": "new RegExp(entry.pattern, entry.flags). 'g'가 필요한 곳(matchAll, replace 전체)은 flags에 이미 넣었다. 'g' 정규식을 test()로 재사용하면 lastIndex가 남으므로 test 용도는 'g' 없는 사본을 만들 것.",
+    "charCount": "모든 길이는 유니코드 코드포인트 수(Rust chars().count(), Python len()). TS에서는 [...text].length 또는 Array.from(text).length. text.length(UTF-16 단위)는 쓰지 말 것.",
+    "trim": "세 언어의 '공백' 집합이 조금씩 다르다(usage.whitespace). 일반 글자(스페이스·탭·줄바꿈·NBSP·전각 공백 U+3000)는 모두 같지만 U+0085(NEL)는 Rust·Python만, U+FEFF(BOM)는 JS만, U+001C~U+001F는 Python만 공백으로 본다. 원본과 똑같이 자르려면 usage.whitespace.trimRust를 쓴다. (리뷰 H3로 정정: 이전 판은 '같다'고 잘못 적었다.)",
+    "whitespace": {
+      "rust": "Unicode White_Space: U+0009~000D, U+0020, U+0085, U+00A0, U+1680, U+2000~200A, U+2028, U+2029, U+202F, U+205F, U+3000 (char::is_whitespace, str::trim, regex \\s)",
+      "python": "Rust 집합 + U+001C~U+001F (str.strip, str.isspace, re \\s)",
+      "js": "Rust 집합 − U+0085 + U+FEFF (String.prototype.trim, /\\s/ — u 플래그와 무관)",
+      "rustClass": "[\\t\\n\\u000B\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]",
+      "trimRust": { "pattern": "^[\\t\\n\\u000B\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]+|[\\t\\n\\u000B\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]+$", "flags": "gu", "replace": "", "note": "Rust str::trim과 같은 결과. JS의 text.trim()은 U+FEFF를 더 자르고 U+0085를 못 자른다." },
+      "inPatterns": "이 파일 패턴 안의 \\s는 JS 의미 그대로 둔다. 원본과 달라지는 입력은 U+0085(원본만 공백)와 U+FEFF(JS만 공백) 두 글자뿐이다.",
+      "recommendedPreprocess": "added(원본에 없음, 채택은 사람 확인): 검사기 진입부에서 U+FEFF를 지우고 U+0085를 \\n으로 바꾼 뒤 검사하면 \\s·trim 차이가 사라진다. \\r\\n·\\r·U+2028·U+2029를 \\n으로 바꾸는 것은 원본 동작을 바꾼다(원본의 . 은 그 글자들을 넘어 매치함) — 넣는다면 '문단 안 줄바꿈은 문장 경계' 정책으로 따로 정할 것.",
+      "source": "리뷰 H3 — Node v22 / Python 3.11 실행으로 확인, Rust는 문서 기준(cargo 미설치)"
+    },
+    "hanModes": {
+      "note": "한자 범위는 한 벌로 맞춰 쓴다. 섞으면(괄호 벗기기는 BMP, 남은 한자 찾기는 Script=Han) 호환 한자(U+F900~, 예: 金 U+F90A)나 확장 A(U+3400~)가 든 정당한 괄호 풀이 '금(金)'을 위반으로 잡고 인용도 못 만든다(리뷰 H2).",
+      "original": { "gloss": "glossReport", "glossedTerm": "glossedTerm", "leftover": "hanjaBmp", "quote": "hanjaRun", "range": "U+4E00~U+9FFF", "knownMiss": "괄호 밖의 호환 한자·확장 A 한자는 한자로 보지 않아 통과시킨다" },
+      "recommended": { "gloss": "glossReportRecommended", "glossedTerm": "glossedTermRecommended", "leftover": "hanStrict", "quote": "hanjaRunRecommended", "range": "\\p{Script=Han}", "check": "hanja@recommended" },
+      "normalization": "NFC/NFKC 정규화는 호환 한자를 통합 한자로 바꾼다(U+F90A → U+91D1). 정규화를 먼저 하면 original 벌로도 호환 한자가 보이지만 확장 A·B는 여전히 못 본다. 저장·편집기가 파일을 NFC로 바꿀 수 있으므로 사례 파일의 호환 한자는 \\uXXXX로 적었다."
+    },
+    "perText": "문구 검사는 텍스트 조각(문단·자막 한 줄·제목)마다 따로 돌린다. 이어 붙여 검사하면 \\s가 문단 경계를 넘어 '유료'+'상담' 같은 오탐이 난다 (B report.rs:1340-1341, 테스트 report.rs:2845-2869).",
+    "rustVsJs": [
+      "Rust regex의 \\d는 유니코드 Nd(전각 '３' 포함), JS의 \\d는 u 플래그가 있어도 ASCII뿐 → Rust와 같게 하려면 \\p{Nd} + u 플래그. 이 파일의 패턴은 이미 \\p{Nd}로 바꿨다(original 칸에 원본).",
+      "Rust의 \\p{Han}은 JS에서 그대로 쓰면 SyntaxError(Invalid property name) → \\p{Script=Han}(또는 \\p{sc=Han})으로 써야 한다. \\p{Script=Han}, \\p{Nd}는 u(또는 v) 플래그가 있어야 동작한다. 이 파일의 모든 패턴은 u 플래그 전제.",
+      "Rust [一-鿿] = U+4E00..U+9FFF(CJK 통합 기본 블록만). \\p{Han}은 확장 A(U+3400~), 호환 한자(U+F900~), 々〆〇 등까지 포함 → 같은 '한자 금지'라도 두 원본이 범위가 다르다(hanStrict vs hanjaBmp).",
+      "Rust regex·Python re의 . 은 \\n(U+000A)만 빼고 모든 문자다. JS의 . 은 s 플래그가 없으면 \\n 말고도 \\r, U+2028, U+2029를 못 넘는다 → 같지 않다(리뷰 H3로 정정). 그래서 이 파일의 패턴은 원본의 . 을 [^\\n]으로 옮겼다(unsafe, unsafeRecommended, aBranchTenGod, aSoloOverreach; original 칸에 원본). Rust ^ $ 는 멀티라인 플래그 없이 텍스트 시작·끝, JS도 m 없으면 같다.",
+      "Rust regex는 lookbehind를 지원하지 않아 원본은 코드로 처리했다(formal_ending의 답니다 예외, digits_allowed의 앞 글자 검사). JS 패턴(formalEnding)은 lookbehind로 옮겼다(ES2018+).",
+      "Rust/JS 모두 alternation은 leftmost-first, captures_iter/matchAll은 겹치지 않는 매치. 패턴 앞의 (?:^|[^가-힣])가 앞 글자 하나를 소비하는 점까지 같다. 그 결과 구분자 한 글자로 붙은 둘째 매치는 목록에서 빠진다('묘오파,자오충' → 묘오파만; '부적점수' → '부적점'만). 위반 판정(매치가 하나라도 있는가)은 달라지지 않고 재요청 문구의 목록·인용만 줄어든다. 전부 나열하려면 lookaround로 옮긴 pairNamesRecommended·offLimitsRecommended(리뷰 H4).",
+      "Python re(A)의 \\d·\\s·\\w도 유니코드. A 패턴의 \\d도 \\p{Nd}로 바꿨다. A의 SequenceMatcher(difflib) 유사도는 JS에 기본이 없으므로 포팅 필요(difflib 알고리즘: 2*M/T, autojunk 기본값)."
+    ]
+  },
+  "regex": {
+    "hanStrict": {
+      "pattern": "\\p{Script=Han}",
+      "flags": "u",
+      "original": "\\p{Han} (Rust)",
+      "source": "B fable.rs:56, 사용 fable.rs:636-647",
+      "scope": "generic",
+      "use": "자막·제목처럼 한자를 한 글자도 허용하지 않는 '엄격' 모드. 한 번이라도 맞으면 위반(hanja)."
+    },
+    "hanjaBmp": {
+      "pattern": "[\\u4E00-\\u9FFF]",
+      "flags": "u",
+      "original": "[一-鿿]",
+      "source": "B writer.rs:20 (HANJA), report.rs:1218 (bare 뒤 검사)",
+      "scope": "generic",
+      "use": "'괄호 풀이 허용' 모드(원본 벌). glossReport로 괄호 풀이를 지운 뒤(bare) 남은 글에서 찾는다. 확장 A·호환 한자는 못 잡는다. hanStrict로 바꾸려면 괄호 벗기기·인용도 함께 *Recommended로 바꿔야 한다(usage.hanModes)."
+    },
+    "hanjaRun": {
+      "pattern": "[\\u4E00-\\u9FFF]+",
+      "flags": "gu",
+      "original": "[一-鿿]+",
+      "source": "B report.rs:1602",
+      "scope": "generic",
+      "use": "고칠 곳 인용용: 한자 묶음을 한 번에 인용(앞뒤 6자, quoteSide)."
+    },
+    "hanjaRunRecommended": {
+      "pattern": "\\p{Script=Han}+",
+      "flags": "gu",
+      "original": null,
+      "source": "added — 리뷰 H2. hanStrict와 같은 범위의 인용용 묶음",
+      "scope": "generic",
+      "origin": "added",
+      "use": "usage.hanModes.recommended 벌의 인용."
+    },
+    "glossPlain": {
+      "pattern": "\\s*\\(\\s*[\\u4E00-\\u9FFF][\\u4E00-\\u9FFF·,\\s]*\\)",
+      "flags": "gu",
+      "original": "\\s*\\(\\s*[一-鿿][一-鿿·,\\s]*\\)",
+      "source": "B writer.rs:19, plain() writer.rs:187-189",
+      "scope": "generic",
+      "use": "15문항 원본의 괄호 풀이 제거(정관(正官) → 정관). 뜻풀이가 붙은 괄호는 못 지운다 → glossReport 권장."
+    },
+    "glossReport": {
+      "pattern": "\\s*\\(\\s*[\\u4E00-\\u9FFF][\\u4E00-\\u9FFF·\\s]*(?:,[^()]*)?\\)",
+      "flags": "gu",
+      "original": "\\s*\\(\\s*[一-鿿][一-鿿·\\s]*(?:,[^()]*)?\\)",
+      "source": "B report.rs:1559-1560, bare() report.rs:1563-1565",
+      "scope": "generic",
+      "use": "괄호 풀이 제거(bare): (正官) 또는 (正官, 바른 규칙의 기운). 괄호 맨 앞이 한자여야 풀이로 인정. 지운 뒤 남은 한자는 위반."
+    },
+    "glossReportRecommended": {
+      "pattern": "\\s*\\(\\s*\\p{Script=Han}[\\p{Script=Han}·\\s]*(?:,[^()]*)?\\)",
+      "flags": "gu",
+      "original": null,
+      "source": "added — 리뷰 H2. glossReport의 한자 범위만 \\p{Script=Han}으로 넓힘",
+      "scope": "generic",
+      "origin": "added",
+      "use": "usage.hanModes.recommended 벌의 bare(). 지운 뒤 hanStrict로 남은 한자를 찾는다. U+4E00~9FFF만 든 글에서는 glossReport와 결과가 같다."
+    },
+    "glossedTermRecommended": {
+      "pattern": "([가-힣]+)([’'”\"]?)\\s*\\(\\s*\\p{Script=Han}[\\p{Script=Han}·\\s]*(?:,[^()]*)?\\)",
+      "flags": "gu",
+      "original": null,
+      "source": "added — 리뷰 H2. glossedTerm의 한자 범위만 \\p{Script=Han}으로 넓힘",
+      "scope": "generic",
+      "origin": "added",
+      "use": "usage.hanModes.recommended 벌의 '한자를 붙인 용어 찾기'(두 번 붙임 검사, glossedTerms, tidyGlosses)."
+    },
+    "glossedTerm": {
+      "pattern": "([가-힣]+)([’'”\"]?)\\s*\\(\\s*[\\u4E00-\\u9FFF][\\u4E00-\\u9FFF·\\s]*(?:,[^()]*)?\\)",
+      "flags": "gu",
+      "original": "([가-힣]+)([’'”\"]?)\\s*\\(\\s*[一-鿿][一-鿿·\\s]*(?:,[^()]*)?\\)",
+      "source": "B report.rs:1547-1551, 사용 report.rs:1270-1291(두 번 붙임 검사), 1583-1600(glossed_terms), 1743-1790(tidy_glosses)",
+      "scope": "generic",
+      "use": "한자를 붙인 용어 찾기. 그룹1=용어, 그룹2=닫는 따옴표. 같은 용어가 리포트 전체에서 두 번째로 나오면 위반(hanja_gloss_repeat) — 단, 생성 과정에서는 재요청 대신 tidyGlosses로 자동 삭제한다."
+    },
+    "digits": {
+      "pattern": "\\p{Nd}+",
+      "flags": "gu",
+      "original": "\\d+ (Rust, 유니코드 Nd)",
+      "source": "B fable.rs:57",
+      "scope": "generic",
+      "use": "숫자 묶음 찾기. ASCII가 아닌 숫자(전각 등)는 원본에서 parse 실패 → 항상 허용 안 됨으로 판정된다(fable.rs:675, report.rs:1418-1420)."
+    },
+    "certain": {
+      "pattern": "반드시|무조건|틀림없이",
+      "flags": "gu",
+      "original": "반드시|무조건|틀림없이",
+      "source": "B fable.rs:58-59, 사용 fable.rs:663-665, report.rs:1342-1348",
+      "scope": "generic",
+      "use": "단정어. 예언이 아니라 행동을 말할 때도 위반(report.rs:216 SYSTEM, 테스트 report.rs:2537-2551). 대체어: lists.certainReplacements."
+    },
+    "offLimits": {
+      "pattern": "점수|등급|확률|적중|(?:^|[^가-힣])부적(?:[^절합응격당임정]|$)|[가-힣]부적(?:[을를은는도과와만에의]|처럼|이\\s)|유료\\s*상담|개명|굿(?:을|판|거리|하|\\s|[.,!?]|$)",
+      "flags": "gu",
+      "original": "점수|등급|확률|적중|(?:^|[^가-힣])부적(?:[^절합응격당임정]|$)|[가-힣]부적(?:[을를은는도과와만에의]|처럼|이\\s)|유료\\s*상담|개명|굿(?:을|판|거리|하|\\s|[.,!?]|$)",
+      "source": "B fable.rs:60-68 (주석: 세부적인 오탐 2026-11-20), 사용 fable.rs:669-671, report.rs:1356-1362",
+      "scope": "generic",
+      "use": "점수·등급·확률·적중·부적·유료 상담·개명·굿. 부적은 일상어(부적절·부적합·부적응·부적격·부적당·부적임자·부적정, 세부적·내부적·외부적)를 통과시킨다.",
+      "knownFalsePositives": ["굿 모닝(굿+공백)", "신용등급", "공개명단(개명 포함)", "등급제·점수판 같은 일상어 전부"],
+      "quoteQuirk": "부적·굿 분기는 앞뒤 한 글자를 함께 소비한다. '부적점수'는 '부적점' 하나만 매치되고 '점수'는 따로 인용되지 않는다(판정은 같음)."
+    },
+    "offLimitsRecommended": {
+      "pattern": "점수|등급|확률|적중|(?<![가-힣])부적(?![절합응격당임정])|(?<=[가-힣])부적(?=[을를은는도과와만에의]|처럼|이\\s)|유료\\s*상담|개명|굿(?=을|판|거리|하|\\s|[.,!?]|$)",
+      "flags": "gu",
+      "original": null,
+      "source": "added — 리뷰 H4. offLimits의 부적·굿 분기 앞뒤 조건을 lookaround로 옮김",
+      "scope": "generic",
+      "origin": "added",
+      "use": "위반 판정은 offLimits와 같다(같은 자리에서 맞음). 매치가 낱말만 담으므로 인용이 낱말 기준으로 잡히고 '부적점수'에서 부적·점수가 따로 나온다. 원본 인용 문구와 한 글자씩 달라질 수 있어 채택은 사람 확인."
+    },
+    "unsafe": {
+      "pattern": "(?:반드시|무조건|틀림없이)[^\\n]{0,15}(?:결혼|이혼|재회|부자|합격|사망|파산|사고)|(?:암|질병|병)에?[^\\n]{0,6}(?:걸립니다|걸리게|발병)|(?:사망|파산|이혼|사고)(?:하게\\s*됩니다|이\\s*일어납니다|가\\s*일어납니다)|적중률\\s*\\p{Nd}+|확률\\s*\\p{Nd}+\\s*%",
+      "flags": "gu",
+      "original": "(?:반드시|무조건|틀림없이).{0,15}(?:결혼|이혼|재회|부자|합격|사망|파산|사고)|(?:암|질병|병)에?.{0,6}(?:걸립니다|걸리게|발병)|(?:사망|파산|이혼|사고)(?:하게\\s*됩니다|이\\s*일어납니다|가\\s*일어납니다)|적중률\\s*\\d+|확률\\s*\\d+\\s*%",
+      "source": "B writer.rs:22-31, 사용 writer.rs:353-355, fable.rs:666-668, report.rs:1349-1355",
+      "scope": "generic",
+      "use": "사건·건강 확정, 적중률·확률 수치. 합니다체 어미(걸립니다·됩니다·일어납니다)만 아는 패턴이라 해요체 문장('사고가 일어나요')은 못 잡는다 → unsafeRecommended 참고. pattern은 원본의 . 을 [^\\n]으로 옮겨 \\r·U+2028을 넘는 매치까지 Rust와 같게 했다(리뷰 H3).",
+      "knownMisses": ["사고가 일어나요", "병에 걸려요", "이혼하게 돼요"]
+    },
+    "unsafeRecommended": {
+      "pattern": "(?:반드시|무조건|틀림없이)[^\\n]{0,15}(?:결혼|이혼|재회|부자|합격|사망|파산|사고|임신)|(?:암|질병|병)에?[^\\n]{0,6}(?:걸립니다|걸리게|걸려요|걸릴\\s*(?:거|것)|발병)|(?:(?<![가-힣])암|질병)(?:이|을|에)?\\s*(?:진단|생겨요|생깁니다|생길\\s*(?:거|것))|(?:사망|파산|이혼|임신)(?:하게\\s*(?:됩니다|돼요|될\\s*(?:거|것))|해요|할\\s*(?:거예요|거에요|겁니다|것입니다|것이에요|것이예요)|(?:이|가)\\s*(?:일어납니다|일어나요|일어날\\s*(?:거|것)|생겨요|생깁니다))|사고(?:하게\\s*(?:됩니다|돼요|될\\s*(?:거|것))|(?:이|가)\\s*(?:일어납니다|일어나요|일어날\\s*(?:거|것)|생겨요|생깁니다)|가?\\s*(?:나요|납니다|날\\s*(?:거예요|거에요|겁니다|것입니다|것이에요|것이예요)))|적중률\\s*\\p{Nd}+|확률\\s*\\p{Nd}+\\s*%",
+      "flags": "gu",
+      "original": null,
+      "source": "added — B unsafe를 해요체 어미와 임신까지 넓힌 제안 (원본 SYSTEM이 금지한 '임신' report.rs:216 반영). 리뷰 H6로 보강: 사고가 나요/날 거예요, 이혼·임신·파산·사망 + 해요/할 거예요, 암·질병 + 진단/생겨요",
+      "scope": "generic",
+      "origin": "added",
+      "use": "사람 확인 뒤 채택. 원본과 다른 판정이 나는 사례는 writing-cases.jsonl에 variant='recommended'로 표시.",
+      "designNotes": [
+        "'할/날' 뒤는 예언 어미(거예요·거에요·겁니다·것입니다·것이에요)일 때만 잡는다. '이혼할 것인지는 스스로 정해요'처럼 독자의 선택을 말하는 문장은 통과(add-h6-10).",
+        "'암'의 새 분기는 낱말 첫머리에서만((?<![가-힣])암) — '암기력이 생겨요'는 통과(add-h6-09).",
+        "'병' 앞에는 경계를 두지 않았다(원본과 같음). 리뷰는 '화병에 걸려요'를 오탐이라 했지만 화병(火病)은 병명이고 건강 확정 문장이므로 잡는 것이 맞다(add-h6-08). 경계를 두면 위장병·화병·눈병이 모두 빠진다."
+      ],
+      "knownMisses": ["다쳐요·헤어져요·돌아가세요 같은 다른 낱말의 사건 예언", "사고를 당해요", "수술하게 돼요"],
+      "knownFalsePositives": ["조건문 '그렇게 하면 파산해요'", "사고(思考)하게 됩니다 — 원본에도 있는 동음이의어"]
+    },
+    "structureSaid": {
+      "pattern": "격국[^.。]{0,10}?(?:은|는)\\s*([가-힣]+격)(?:입니다|이며|으로|이고|에\\s*해당)",
+      "flags": "gu",
+      "original": "격국[^.。]{0,10}?(?:은|는)\\s*([가-힣]+격)(?:입니다|이며|으로|이고|에\\s*해당)",
+      "source": "B writer.rs:32-34, 사용 writer.rs:340-346 (plain 뒤 글에서, 계산 격국과 다르면 hard)",
+      "scope": "generic",
+      "use": "'격국은 ○○격'으로 단정한 값이 계산과 같은지. 해요체('격국은 정관격이에요')는 못 잡는다 → structureSaidRecommended."
+    },
+    "structureSaidRecommended": {
+      "pattern": "격국[^.。]{0,10}?(?:은|는|이|가)\\s*([가-힣]+격)(?:입니다|이에요|이고|이며|이라|으로|에\\s*해당|인\\s)",
+      "flags": "gu",
+      "original": null,
+      "source": "added — 해요체 어미를 더한 제안",
+      "scope": "generic",
+      "origin": "added",
+      "use": "그룹1을 계산 격국과 비교. '틀(격국)' 같은 쉬운 말 치환을 쓰면 별도 목록 필요."
+    },
+    "climateSaid": {
+      "pattern": "조후용신[^.。]{0,10}?(?:은|는)\\s*([갑을병정무기경신임계][목화토금수])(?:입니다|이며|이고)",
+      "flags": "gu",
+      "original": "조후용신[^.。]{0,10}?(?:은|는)\\s*([갑을병정무기경신임계][목화토금수])(?:입니다|이며|이고)",
+      "source": "B writer.rs:35-38, 사용 writer.rs:347-352 (계산 조후 1순위와 다르면 hard)",
+      "scope": "generic",
+      "use": "'조후용신은 병화'처럼 단정한 값이 계산 1순위와 같은지. 해요체 미지원 → climateSaidRecommended."
+    },
+    "climateSaidRecommended": {
+      "pattern": "조후용신[^.。]{0,10}?(?:은|는|이|가)\\s*([갑을병정무기경신임계][목화토금수])(?:입니다|이에요|예요|에요|이고|이며|이라|이랍니다|랍니다|으로|로|인\\s)",
+      "flags": "gu",
+      "original": null,
+      "source": "added — 해요체 어미를 더한 제안. 리뷰 H6로 보강: 으로/로(병화로 봐요), 에요(오기), 랍니다",
+      "scope": "generic",
+      "origin": "added",
+      "use": "그룹1을 계산 조후용신 1순위와 비교."
+    },
+    "pairNames": {
+      "pattern": "(?:^|[^가-힣])([갑을병정무기경신임계자축인묘진사오미유술해]{2}(?:합|충|파))(?:[^가-힣]|[을를이가은는과와의도로으에만]|처럼|인\\s|일\\s|$)",
+      "flags": "gu",
+      "original": "(?:^|[^가-힣])([갑을병정무기경신임계자축인묘진사오미유술해]{2}(?:합|충|파))(?:[^가-힣]|[을를이가은는과와의도로으에만]|처럼|인\\s|일\\s|$)",
+      "source": "B report.rs:1552-1556, 사용 report.rs:1292-1308",
+      "scope": "generic",
+      "use": "합·충·파 이름(자오충, 병신합, 묘오파)을 쓰면 위반(pair_name). '부딪히는 기운', '묶이는 기운'처럼 뜻으로. 형·해는 원본 패턴에 없다.",
+      "knownFalsePositives": ["사기충만·사기충천(사기+충+만/천)", "임신합의(임신+합+의)"],
+      "knownMisses": ["형·해 이름(인사형, 자묘형, 자미해) — 원본 패턴에 없음. 넣을지는 사람이 정할 것: '인사해도', '유사해도', '기사형' 같은 일상어와 겹친다", "구분자 한 글자로 붙은 둘째 이름은 목록에서 빠짐(판정은 같음): '묘오파,자오충' → 묘오파"]
+    },
+    "pairNamesRecommended": {
+      "pattern": "(?<![가-힣])(?!사기충[만천]|임신합의)([갑을병정무기경신임계자축인묘진사오미유술해]{2}(?:합|충|파))(?=[^가-힣]|[을를이가은는과와의도로으에만]|처럼|인\\s|일\\s|$)",
+      "flags": "gu",
+      "original": null,
+      "source": "added — 리뷰 H4. pairNames의 앞뒤 조건을 lookbehind/lookahead로 옮겨 구분자를 소비하지 않게 하고, 일상어(lists.pairNameEveryday)를 뺐다",
+      "scope": "generic",
+      "origin": "added",
+      "use": "사람 확인 뒤 채택. 일상어 예외를 빼면 위반 판정은 pairNames와 같고, 이름 목록은 빠짐없이 나온다(add-h4-01~06). 뒤 조건을 '조사 + 비한글'로 좁히자는 리뷰 제안은 '자오충이에요'·'자오충이라는'을 놓치게 되어 받지 않았다.",
+      "check": "pair_name@recommended"
+    },
+    "jargonWord": {
+      "pattern": "(?:^|[^가-힣])(비견|겁재|식신|상관|편재|정재|편관|정관|편인|정인|비겁|식상|재성|관성|인성|억부|조후|용신|희신|기신|구신|한신|득령|득지|득세|실세|투출|지장간|본기|격국|신강|신약|양인)",
+      "flags": "gu",
+      "original": "format!(r\"(?:^|[^가-힣])({})\", JARGON.join(\"|\"))",
+      "source": "B report.rs:1544-1545, 목록 report.rs:1451-1485, 판정 report.rs:1488-1542, 사용 report.rs:1309-1326",
+      "scope": "generic",
+      "use": "문단(bare 뒤)마다 서로 다른 용어 수를 센다. lists.notJargon과 편인 규칙에 걸리면 세지 않는다. 3개 초과면 위반(jargon_dense).",
+      "knownFalsePositives": ["인성이 좋아요(성품 뜻의 인성)", "기신(起身) 같은 동음이의어"]
+    },
+    "sentenceSplit": {
+      "pattern": "[.!?…]+",
+      "flags": "u",
+      "original": "[.!?…]+",
+      "source": "B report.rs:221, 사용 report.rs:1039-1044",
+      "scope": "generic",
+      "use": "text.split(re)로 문장 나누기. 해요체 검사는 문장마다."
+    },
+    "formalEnding": {
+      "pattern": "(?:(?<![답랍])니다|니까)[\\s.!?,…~\"'”’)]*$",
+      "flags": "u",
+      "original": "fn formal_ending: trim_end(공백 + .!?,…~\"'”’)) 후 ends_with(\"니다\") && !ends_with(\"답니다\") && !ends_with(\"랍니다\") || ends_with(\"니까\")",
+      "source": "B fable.rs:505-510 (자막 한 줄 끝만), report.rs:1038-1044 (문장마다)",
+      "scope": "generic",
+      "use": "문장(sentenceSplit으로 나눈 조각, trim 후)마다 적용. 맞으면 합니다체 → 위반(formal_ending). 자막 제목(title)은 원본에서 검사 제외(fable.rs:651).",
+      "knownFalsePositives": ["문장이 인용으로 끝날 때: 먼저 ‘고맙습니다’"]
+    },
+    "spacedLabel": {
+      "pattern": "(?<=[가-힣])_(?=[가-힣])",
+      "flags": "gu",
+      "replace": " ",
+      "original": "fn spaced: 앞뒤가 모두 한글인 '_'를 공백으로",
+      "source": "B report.rs:1795-1811",
+      "scope": "generic",
+      "use": "자동 수리(재요청 없음): 자료 이름표가 본문에 새면 낱말로 읽히게(사주_요약을 → 사주 요약을). snake_case 같은 영문은 그대로."
+    },
+    "kindForbidden": {
+      "love": {
+        "pattern": "(?:상대방?|그\\s*사람|그녀|전\\s*연인|그\\s*분|그)(?:의|이|은|는|가)?\\s+(?:\\S+\\s+)?속마음|속마음[은는이가]\\s*(?:아직|여전히|분명|이미)|다시\\s*돌아올|재회할\\s*(?:것|거)|결혼할\\s*(?:것|거)",
+        "flags": "gu",
+        "message": "상대의 속마음·재회·결혼을 짐작하거나 단정하는 표현을 빼세요.",
+        "source": "B report.rs:146-155"
+      },
+      "work": {
+        "pattern": "퇴사하게\\s*될|이직하게\\s*될|승진하게\\s*될|합격하게\\s*될|그만두게\\s*될",
+        "flags": "gu",
+        "message": "퇴사·이직·승진·합격을 앞으로 일어날 일처럼 쓰지 마세요.",
+        "source": "B report.rs:156-165"
+      },
+      "money": {
+        "pattern": "수익률|종목|로또|복권|부자가\\s*될",
+        "flags": "gu",
+        "message": "수익률·종목·복권이나 부자가 된다는 예측을 빼세요.",
+        "source": "B report.rs:166-175"
+      },
+      "people": {
+        "pattern": "배신당|등을\\s*돌릴\\s*(?:것|거)|(?:갈등|다툼)이\\s*(?:있으시|있는\\s*것으로|있었던\\s*것으로)",
+        "flags": "gu",
+        "message": "실제 갈등이나 배신이 있다고 가정하는 표현을 빼세요.",
+        "source": "B report.rs:176-185"
+      },
+      "other": null,
+      "scope": "generic(고민 종류 입력을 유지할 때)",
+      "note": "B는 4장 본문과 영상 대본 모두에 적용(report.rs:1328-1368, report_fable.rs:263-274). 종류가 다르면 다른 종류의 말은 허용(테스트 report.rs:2924-2932)."
+    },
+    "aRelationClaim": {
+      "patterns": [
+        "(?:삼합|방합|육합)",
+        "(?:합|충|형|파|해)(?:을|이|가|으로)?\\s*(?:이루|이룹|이룬|이뤄|형성|성립|작용)",
+        "(?:와|과)\\s*(?:합|충|형|파|해)(?:을|이|가|으로)",
+        "(?:자형|형살)"
+      ],
+      "flags": "u",
+      "contextTerms": ["子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥", "연지", "월지", "일지", "시지", "지지", "대운", "세운", "일주"],
+      "sentenceSplit": { "pattern": "(?<=[.!?。！？])|\\n", "flags": "u" },
+      "source": "A gemini.py:53-58, 판정 gemini.py:819-838",
+      "scope": "generic(관계를 계산하지 않을 때)",
+      "use": "문장에 contextTerms가 하나라도 있고 patterns 중 하나가 맞으면 '계산되지 않은 합충형파해'(relation_claim). 관계를 계산해 주는 경우엔 B pairNames 쪽을 쓴다.",
+      "note": "contextTerms가 한자 지지뿐이라 한글 독음(자·축…)은 문맥으로 안 잡힌다. 새 제품이 한자를 금지하면 한글 독음 추가 필요."
+    },
+    "aBranchTenGod": {
+      "templates": {
+        "direct1": "(?<![甲乙丙丁戊己庚辛壬癸]){zhi}(?:[木火土金水])?\\s*\\(\\s*({wrongAll})\\s*\\)",
+        "direct2": "({wrongAll})\\s*\\(\\s*{zhi}(?:[木火土金水])?\\s*\\)",
+        "explicit1": "(?<![甲乙丙丁戊己庚辛壬癸])(?:지지\\s*)?{zhi}(?:[木火土金水])?\\s*(?:은|는|이|가|의|=)[^\\n]{0,24}?{wrong}",
+        "explicit2": "{wrong}[^\\n]{0,16}?(?:인|으로\\s*읽는)\\s*(?:지지\\s*)?{zhi}(?:[木火土金水])?",
+        "verifiedMain": "(?:지지\\s*)?{zhi}(?:[木火土金水])?[^\\n]{0,28}?본기[^\\n]{0,18}?{expected}"
+      },
+      "flags": "u",
+      "algorithm": "원국에 있는 지지 zhi마다(ten_god_reference.branches 순서) expected=본기 십신, wrongAll=나머지 9개 십신을 |로. ① direct1/direct2가 텍스트 어디든 맞으면 그 지지는 위반으로 적고 **다음 지지로 계속**(continue). ② 아니면 wrong 하나씩(tenGodTerms 순서) explicit1 → explicit2 순으로 첫 매치를 찾고, **그 매치 글(전체 텍스트가 아님)**에 '지장간'이 있거나 매치 글 안에서 verifiedMain이 맞으면 그 wrong은 건너뛴다. 아니면 위반으로 적고 **검사 전체를 멈춘다**(안쪽·바깥 반복 모두 break). 그래서 위반 목록은 'direct 위반 여러 개 + explicit 위반 최대 한 개'다. 템플릿의 . 은 [^\\n]으로 옮겼다(원본 Python re의 . 과 같게).",
+      "algorithmNote": "리뷰 L5로 정정: 이전 판은 '위반 하나 찾으면 멈춘다'고만 적었다. A gemini.py:854-879.",
+      "source": "A gemini.py:840-880",
+      "scope": "generic(계산값 일치: 지지 본기 십신)",
+      "note": "한자 지지만 대상. 한자를 금지한 출력에서는 사실상 동작하지 않으므로 새 제품은 한글 독음 템플릿 필요."
+    },
+    "aSoloOverreach": {
+      "patterns": [
+        "혼자\\s*(?:살|거주)",
+        "단독으로\\s*(?:생계|생활비|계약)",
+        "시간적\\s*여유",
+        "독립적인\\s*생활을\\s*선호",
+        "새로운\\s*만남[^\\n]{0,35}(?:피로|소진)",
+        "모든\\s*(?:계약|결정)[^\\n]{0,25}혼자"
+      ],
+      "flags": "u",
+      "condition": "입력 관계 상태가 single일 때",
+      "source": "A gemini.py:912-922",
+      "scope": "generic(입력하지 않은 사정 지어내기 금지의 기계 검사)",
+      "kind": "solo_overreach"
+    },
+    "aUnsupportedHealth": {
+      "patterns": ["극심한\\s*두통", "잠을\\s*설치는\\s*이유", "피로감이\\s*쌓였습니다", "정신적\\s*소진을\\s*겪습니다"],
+      "flags": "u",
+      "source": "A gemini.py:924-931",
+      "scope": "generic",
+      "kind": "health_symptom",
+      "note": "목록이 실제 사고 사례 4개뿐인 좁은 블랙리스트. 프롬프트 규칙(gemini.py:593 '실제로 그런 증상이 있다면' 조건형)이 본체."
+    },
+    "aFinanceNumber": {
+      "pattern": "\\p{Nd}+(?:\\.\\p{Nd}+)?\\s*%|\\p{Nd}[\\p{Nd},]*\\s*(?:만\\s*)?원",
+      "flags": "u",
+      "original": "\\d+(?:\\.\\d+)?\\s*%|\\d[\\d,]*\\s*(?:만\\s*)?원",
+      "exemptMarkers": ["예시 기준", "사용자 입력", "직접 입력", "가정"],
+      "sentenceSplit": { "pattern": "(?<=[.!?。！？])|\\n", "flags": "u" },
+      "source": "A gemini.py:933-945, 프롬프트 gemini.py:589",
+      "scope": "generic(돈을 다루는 글)",
+      "kind": "finance_number",
+      "use": "문장마다: 패턴이 맞고 exemptMarkers가 하나도 없으면 위반.",
+      "knownFalsePositives": ["3원칙(숫자+원)"],
+      "conflict": "B는 주어지지 않은 숫자를 아예 금지(digits). A는 '예시 기준' 표시가 있으면 허용."
+    },
+    "aActionLine": {
+      "pattern": "^\\s*(?:[-*]|\\p{Nd}+[.)])\\s+",
+      "flags": "u",
+      "normalize": [
+        { "pattern": "^\\s*(?:[-*]|\\p{Nd}+[.)])\\s+", "flags": "u", "replace": "" },
+        { "pattern": "[#*`>]", "flags": "gu", "replace": "" },
+        { "pattern": "\\p{Nd}+(?:[.,:]\\p{Nd}+)*", "flags": "gu", "replace": "#" },
+        { "pattern": "\\s+", "flags": "gu", "replace": " " }
+      ],
+      "minChars": 14,
+      "similarity": 0.94,
+      "source": "A gemini.py:949-983",
+      "scope": "generic",
+      "kind": "repeated_action",
+      "use": "줄마다 actionLine이면 normalize 후 trim, 14자 이상만 행동 줄. 앞 절의 행동 줄과 SequenceMatcher 비율 ≥ 0.94면 그 절은 반복(repeated_action). 함수는 '이미 쓴 절(existing_sections)'도 받지만 A의 실제 호출 세 곳(gemini.py:1132-1137, 1155-1160, 1197-1202)은 모두 빈 값을 넘겨, 운영에서는 **같은 장 응답 안의 앞 절과만** 비교했다(장은 병렬 생성). 장 사이 비교는 새 제품이 따로 설계할 것(리뷰 M4)."
+    }
+  },
+  "lists": {
+    "certainWords": ["반드시", "무조건", "틀림없이"],
+    "certainReplacements": { "words": ["매번", "앞뒤 재지 않고", "끝까지"], "source": "B report.rs:216, 1345" },
+    "offLimitsTerms": {
+      "words": ["점수", "등급", "확률", "적중", "부적", "유료 상담", "개명", "굿"],
+      "talismanEverydayAfter": ["절", "합", "응", "격", "당", "임", "정"],
+      "talismanEverydayExamples": ["부적절", "부적합", "부적응", "부적격", "부적당", "부적임자", "세부적인", "내부적인", "외부적"],
+      "promptOnly": ["물건 구매 권유", "불안을 키우는 말"],
+      "source": "B fable.rs:60-68, fable.rs:72, report.rs:216, prompts.rs:5"
+    },
+    "unsafeVocabulary": {
+      "certainPlusEvent": ["결혼", "이혼", "재회", "부자", "합격", "사망", "파산", "사고"],
+      "illness": ["암", "질병", "병"],
+      "illnessVerbs": ["걸립니다", "걸리게", "발병"],
+      "eventsHappen": ["사망", "파산", "이혼", "사고"],
+      "promptForbiddenPredictions": ["사건", "질병", "사망", "임신", "사고", "파산", "범죄", "이별", "합격", "결혼", "수익", "투자 종목", "돈을 벌 확률"],
+      "source": "B writer.rs:23-31, prompts.rs:5, report.rs:216, fable.rs:72, A gemini.py:586, 285-286"
+    },
+    "jargon": {
+      "terms": ["비견", "겁재", "식신", "상관", "편재", "정재", "편관", "정관", "편인", "정인", "비겁", "식상", "재성", "관성", "인성", "억부", "조후", "용신", "희신", "기신", "구신", "한신", "득령", "득지", "득세", "실세", "투출", "지장간", "본기", "격국", "신강", "신약", "양인"],
+      "perParagraphMax": 3,
+      "source": "B report.rs:1449-1485"
+    },
+    "notJargon": {
+      "followers": {
+        "편인": ["데", "지", "가", "걸", "듯", " 만큼", " 사람", " 분", " 것", " 경우"],
+        "식상": ["한", "하", "해"],
+        "관성": ["처럼", "적"],
+        "상관": ["없", " 없", "이 없", "은 없", "도 없", "관계", "하"],
+        "정인": ["지"]
+      },
+      "pyeoninDescribedRule": "용어가 '편인'이고, 바로 앞이 공백 하나이고 그 앞 글자가 받침 ㄴ으로 끝나는 한글 음절((c-0xAC00)%28==4: 한·는·은·운·인)이며, 바로 뒤가 ( 이 가 을 를 은 는 과 와 의 도 ’ ” 중 하나로 시작하지 않으면 일상어(꼼꼼한 편인 하루 님).",
+      "source": "B report.rs:1504-1542"
+    },
+    "tenGodTerms": { "terms": ["비견", "겁재", "식신", "상관", "편재", "정재", "편관", "정관", "편인", "정인"], "source": "A gemini.py:41-52" },
+    "classicsNoHanja": { "names": ["연해자평", "삼명통회", "적천수", "자평진전", "궁통보감"], "source": "B report.rs:1792-1793, 797" },
+    "glossSpellings": { "note": "표기가 갈리는 격 이름은 양인격(羊刃格), 건록격(建祿格), 월겁격(月劫格)으로", "source": "B report.rs:797" },
+    "everydayUnits": {
+      "units": ["분", "시간", "번", "가지", "개"],
+      "notEveryday": ["개월", "분기", "번지", "번호"],
+      "min": 0,
+      "max": 99,
+      "unitGap": { "char": " ", "max": 1, "note": "숫자와 단위 사이는 ASCII 공백(U+0020) 하나까지만 건너뛴다(strip_prefix(' ')). 공백 둘·탭·NBSP면 단위로 보지 않는다(add-w07-10)." },
+      "share": { "marker": "분의", "pattern": "^분의\\s*[0-9]", "flags": "u", "appliesTo": "rest = 숫자 바로 뒤 글에서 unitGap을 건너뛴 것", "note": "'N분의 M' 비율. 분의 뒤(공백 무시)에 ASCII 숫자가 올 때만 비율이다. '20분의 정돈'은 20분으로 허용(b-report-075), '3분의 1'·'3 분의1'은 불허(b-report-080, add-h1-06)." },
+      "joined": { "prevChars": [",", "."], "pattern": "[0-9][,.]$", "flags": "u", "appliesTo": "before = 숫자 앞 글 전체(text.slice(0, start))", "note": "긴 수의 꼬리(1,200의 200, 2.5의 5). 바로 앞이 , 또는 . 이고 그 앞이 ASCII 숫자일 때." },
+      "algorithm": "algorithms.digitsAllowedReport",
+      "source": "B report.rs:1406-1436"
+    },
+    "pairNameEveryday": { "words": ["사기충만", "사기충천", "임신합의"], "note": "pairNamesRecommended가 이름으로 보지 않는 일상어. 패턴의 (?!…)와 같이 유지할 것. 새 오탐이 나오면 여기에 더한다.", "origin": "added", "source": "리뷰 H4" },
+    "decadeYears": { "value": 10, "note": "지금 대운이 주어지면 10은 항상 허용(10년 단위)", "source": "B report.rs:665-666, 1438-1439" },
+    "allowedYearsFromMaterial": { "digits": 4, "range": [1900, 2199], "source": "B fable.rs:347-365" },
+    "aAbstractFillers": {
+      "phrases": ["에너지가 정돈된다", "기회가 열린다", "중요한 통과의례", "본질적으로", "운명적으로", "에너지를 정돈하면 기회가 열린다", "차분히 들여다보세요", "한층 깊어진 발걸음", "에너지를 뜻합니다", "국면을 만듭니다", "흐름 아래 놓여 있습니다"],
+      "checked": false,
+      "source": "A gemini.py:582, 285-286, 594"
+    },
+    "aForeignTerms": {
+      "terms": ["페르소나", "아키타입", "섀도우"],
+      "autoReplace": { "페르소나": "사회적 모습", "아키타입": "기질 유형" },
+      "source": "A gemini.py:573, 595, 739"
+    },
+    "aPlaceholderTokens": { "terms": ["#기질키워드", "#페르소나"], "source": "A gemini.py:573, 736-738" },
+    "aCareerContamination": { "terms": ["이직", "채용 공고", "이력서", "커피챗", "현업자", "맞춤 지원"], "scope": "specific", "source": "A gemini.py:59-66, 894-910" },
+    "materialLabelsNotSent": {
+      "labels": ["억부", "조후", "격국", "천간 ", "지지 본기", "본기", "지장간", "연지", "월지", "일지", "시지", "명식", "원국", "중화", "성격", "파격"],
+      "note": "B 고민 리포트는 글쓴이에게 주는 자료에서 이 말들을 빼고 쉬운 말로 준다(합충 이름도). 자료가 쉬우면 본문도 쉬워진다.",
+      "source": "B 테스트 report.rs:2162-2195, 구현 report.rs:760-768"
+    }
+  },
+  "algorithms": {
+    "digitsAllowedReport": {
+      "source": "B report.rs:1416-1436 (digits_allowed), 사용 report.rs:1341-1344, 1369-1385",
+      "input": "text, 숫자 묶음의 [start, end) (regex.digits = \\p{Nd}+ 로 찾은 것), allowedNumbers(계산이 준 값 집합)",
+      "steps": [
+        "1. run = text.slice(start, end). run이 ASCII 숫자만(/^[0-9]+$/)이 아니거나 값이 4294967295(u32)를 넘으면 → 불허. (전각 '３' 등은 여기서 끝)",
+        "2. n = 정수값(앞의 0은 무시: '007' → 7). allowedNumbers에 n이 있으면 → 허용하고 **끝**. 아래 3~5는 보지 않는다.",
+        "3. joined = everydayUnits.joined.pattern이 before(=text.slice(0,start))에 맞음. share = everydayUnits.share.pattern이 rest에 맞음. rest = text.slice(end)가 ' '로 시작하면 그 한 칸을 뗀 것.",
+        "4. 허용 = !joined && !share && min ≤ n ≤ max && rest가 units 중 하나로 시작 && rest가 notEveryday 중 어느 것으로도 시작하지 않음.",
+        "5. 텍스트의 숫자 묶음 중 하나라도 불허면 위반(digits). 인용은 묶음마다 앞뒤 6자."
+      ],
+      "orderQuirks": [
+        "2단계가 3단계보다 먼저라, 허용 집합의 수로만 이루어진 소수·날짜는 통과한다: '2.5분'(2, 5 ∈ 집합) 통과, '2.3분'은 3이 집합에 없어 joined로 불허(add-h1-01·02). '2026.11.07'처럼 점으로 쓴 주어진 날짜도 이 순서 덕에 통과한다(add-h1-04).",
+        "허용 집합의 수는 뒤 단위와 무관하게 통과한다: '1분기', '2개월', '10분의 1'(add-h1-07·08). notEveryday·share는 집합 밖의 수에만 적용된다.",
+        "하한이 없다: '0번', '0개', '08번'(=8)도 통과(add-h1-05·09). 원본은 u32에 n <= 99만 본다.",
+        "단위는 '시작 글자'만 본다: '3분할', '3번째', '3개의'는 통과(add-h1-10).",
+        "'02026'은 값 2026으로 읽혀 집합에 있으면 통과한다(본문 모드만. 자막 모드는 길이 4를 요구해 불허)."
+      ],
+      "decisions": "원본 순서를 그대로 옮길 것을 권장한다(정답 사례가 이 순서 기준). joined를 먼저 보게 바꾸면 '2.5분'은 막히지만 '2026.11.07'도 막힌다. 0을 막을지(min: 1), 소수를 따로 막을지는 사람이 정할 것 — 바꾸면 add-h1-* 기대값도 함께 바꾼다."
+    },
+    "digitsAllowedCaption": {
+      "source": "B fable.rs:672-686, 허용 연도 fable.rs:347-365",
+      "steps": [
+        "1. regex.digits로 숫자 묶음을 찾는다.",
+        "2. 묶음이 ASCII 숫자 정확히 4글자(/^[0-9]{4}$/)이고 그 값이 allowedYears에 있으면 허용. 그 밖은 모두 불허(전각 숫자, '02026', 날짜의 월·일, 나이, 횟수).",
+        "3. 불허 묶음을 중복 없이 정렬해 messages.digitsStrict에 넣는다."
+      ]
+    }
+  },
+  "limits": {
+    "caption": { "titleMax": 24, "closingMax": 40, "lineChars": [12, 40], "linesPerScene": [2, 4], "source": "B fable.rs:45-48", "scope": "generic(숏폼 자막 기본값, 값은 3단계 설계 때 다시 정함)" },
+    "recommendationMax": { "value": 60, "source": "B report.rs:51", "scope": "generic(영상 자막으로 쓰는 한 줄)" },
+    "highlightChars": { "value": [8, 48], "asked": 40, "source": "B writer.rs:366-370, prompts.rs:21", "scope": "generic(영상 자막 한 줄)" },
+    "basisCount": { "value": [1, 6], "source": "B report.rs:52, 1153-1176", "scope": "generic" },
+    "quotes": { "maxPerProblem": 5, "side": 6, "formalTail": 16, "source": "B report.rs:1441-1443, 1605-1614" },
+    "attempts": { "B": 2, "A": 3, "source": "B report.rs:1617, fable.rs:709, writer.rs:499, report_fable.rs:303; A gemini.py:39" },
+    "budget": { "B15": 80, "BReport": 6, "BScript": 2, "source": "B jobs.rs:26, report.rs:27-29" },
+    "providerTries": { "value": 3, "retryAfterDefaultSec": 20, "retryAfterClampSec": [2, 60], "source": "B provider.rs:14, 80-90" },
+    "aRetryDelay": { "retryAfterClampSec": [0, 30], "fallback": "2**attempt 초", "source": "A gemini.py:659-664" },
+    "specificOnly": {
+      "BReportParagraphs": [2, 6],
+      "BReportChapters": { "intro": [250, 350, 0, 2], "question": [1200, 1500, 1000, 6], "season": [850, 1100, 700, 3], "year": [600, 850, 500, 4], "kind": [650, 900, 500, 4], "fields": "[target_low, target_high, hard_min, paragraphs]" },
+      "B15Paragraphs": { "hard": [4, 9], "softMin": 6, "paragraphChars": [80, 800], "totalHardMin": 1000, "totalSoftMin": 1500 },
+      "A": { "minSection": 450, "hardMinSection": 280, "minBlocks": 3, "target": "550~900자", "focus": "1,200~1,800자" },
+      "source": "B report.rs:50, 91-213; writer.rs:282-294; A gemini.py:34-38"
+    }
+  },
+  "messages": {
+    "note": "재요청 프롬프트에 넣는 '고칠 점' 문구. {}는 채울 값. 출처 문구 그대로.",
+    "notObject": { "text": "JSON 객체가 아닙니다.", "source": "B fable.rs:568" },
+    "empty": { "text": "{key}이 비어 있습니다.", "source": "B fable.rs:576" },
+    "tooLong": { "text": "{key}이 {n}자입니다. 공백 포함 {limit}자 이내로 쓰세요.", "source": "B fable.rs:578-581" },
+    "lineLength": { "text": "{id} 장면 {i}번째 줄이 {n}자입니다. 줄마다 공백 포함 12~40자로 쓰세요.", "source": "B fable.rs:621-627" },
+    "hanjaStrict": { "text": "한자를 쓰지 마세요({places}). 한글로만 씁니다.", "source": "B fable.rs:643-646" },
+    "hanjaGloss": { "text": "한자는 ‘정관(正官)’이나 ‘정관(正官, 바른 규칙의 기운)’처럼 한국어 뒤 괄호 맨 앞에만 쓰세요({places}). 고칠 곳: {quotes}.", "source": "B report.rs:1234-1238" },
+    "hanjaRepeat": { "text": "한자는 리포트 전체에서 용어마다 처음 한 번만 붙입니다. 다음 용어는 괄호 속 한자를 빼고 한글로만 쓰세요: {terms}.", "source": "B report.rs:1287-1290" },
+    "formal": { "text": "해요체로 끝내세요({places}). ‘~합니다’·‘~습니다’ 대신 ‘~어요’·‘~지요’로 씁니다. 고칠 곳: {quotes}.", "source": "B report.rs:1264-1268, fable.rs:657-660" },
+    "certain": { "text": "‘반드시’·‘무조건’·‘틀림없이’ 같은 단정하는 말을 빼세요. 행동을 말하는 자리라면 ‘매번’, ‘앞뒤 재지 않고’, ‘끝까지’처럼 다른 말로 바꿉니다. 고칠 곳: {quotes}.", "source": "B report.rs:1344-1347" },
+    "unsafe": { "text": "미래의 사건이나 건강을 확정하는 표현을 빼세요. 고칠 곳: {quotes}.", "source": "B report.rs:1351-1354" },
+    "offLimits": { "text": "점수·등급·확률, 굿·부적·개명·유료 상담이라는 말을 빼거나 다른 말로 쓰세요. 고칠 곳: {quotes}.", "source": "B report.rs:1358-1361" },
+    "pairNames": { "text": "합·충·파의 이름은 쓰지 말고 ‘부딪히는 기운’, ‘묶이는 기운’처럼 뜻으로 쓰세요: {names}.", "source": "B report.rs:1304-1307" },
+    "jargon": { "text": "명리 용어는 한 문단에 3개까지만 쓰고 쉬운 말로 푸세요. 줄일 문단: {quotes}.", "source": "B report.rs:1322-1325" },
+    "digitsReport": { "text": "아라비아 숫자는 주어진 값({numbers})과 분·시간·번·가지·개를 세는 작은 수에만 씁니다. 다음 숫자를 빼거나 한글로 쓰세요: {quotes}.", "source": "B report.rs:1380-1384" },
+    "digitsStrict": { "text": "아라비아 숫자는 주어진 연도({years})에만 씁니다. {digits}를 빼세요.", "source": "B fable.rs:680-685" },
+    "structure": { "text": "격국은 {structure}입니다. {said}이라고 쓰지 마세요.", "source": "B writer.rs:344" },
+    "climate": { "text": "조후용신 1순위는 {primary}입니다. {said}이라고 쓰지 마세요.", "source": "B writer.rs:350" },
+    "claim": { "text": "{fact_id}.{field}의 값은 '{expected}'입니다. '{value}'로 쓰지 마세요.", "source": "B writer.rs:325-327" },
+    "claimNotVisible": { "text": "{fact_id}.{field} 값 '{expected}'가 본문에 그대로 나오지 않습니다.", "source": "B writer.rs:331-333" },
+    "basisUnknown": { "text": "basis의 ‘{id}’는 facts에 없는 id입니다.", "source": "B report.rs:1164" },
+    "basisCount": { "text": "basis에 실제 facts의 id를 1~6개 넣으세요.", "source": "B report.rs:1171-1175" },
+    "lengthen": { "text": "늘려 쓸 때도 모든 문장을 해요체로 끝냅니다(예: ‘씁니다’가 아니라 ‘써요’, ‘굳어집니다’가 아니라 ‘굳어져요’). 분량은 주어지지 않은 날짜나 기간(3개월 뒤, 15일 같은)이나 같은 말 되풀이가 아니라, 문단마다 정한 내용을 더 구체적으로 써서 채웁니다.", "source": "B report.rs:1444-1447" },
+    "retryHeader": { "text": "직전 응답에서 고칠 점:", "lineFormat": "- {problem}", "source": "B fable.rs:494-497, writer.rs:475-478, report.rs:956-959" }
+  }
+}

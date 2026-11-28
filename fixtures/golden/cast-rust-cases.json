@@ -1,0 +1,241 @@
+{
+  "about": "Expectations transcribed by hand from the Rust unit tests of engine B (saju-animation working tree, 2026-11-28). cargo is not installed, so these were not run in Rust; scripts/golden/gen_story.py asserts that scripts/golden/cast_reference.py satisfies every one. Paths use dots; a number indexes a list.",
+  "cast": [
+    {
+      "name": "the_cast_follows_the_table_and_the_element_cycle",
+      "source": "server/service/src/fable.rs:763-825",
+      "story": {
+        "name": "하루", "referenceDate": "2026-11-18",
+        "dayMaster": {"stem": "?", "stemKo": "경", "element": "금", "image": ""},
+        "season": {"label": "초여름", "season": "여름", "weather": "더워지는"},
+        "force": {"verdict": "신강", "side": "신강", "useful": {"category": "관성", "element": "화"}},
+        "structure": {"name": "편관격"},
+        "crossing": {"kind": "conflict", "agree": ["수"]},
+        "decades": [
+          {"ganZhi": "", "ganZhiKo": "경진", "startYear": 1993, "endYear": 2003, "startAge": 7, "endAge": 16, "tone": "", "toneKey": "lean_burden", "when": "past"},
+          {"ganZhi": "", "ganZhiKo": "기묘", "startYear": 2003, "endYear": 2013, "startAge": 17, "endAge": 26, "tone": "", "toneKey": "mixed", "when": "past"},
+          {"ganZhi": "", "ganZhiKo": "무인", "startYear": 2013, "endYear": 2023, "startAge": 27, "endAge": 36, "tone": "", "toneKey": "lean_support", "when": "past"},
+          {"ganZhi": "", "ganZhiKo": "정축", "startYear": 2023, "endYear": 2033, "startAge": 37, "endAge": 46, "tone": "", "toneKey": "lean_support", "when": "now"},
+          {"ganZhi": "", "ganZhiKo": "병자", "startYear": 2033, "endYear": 2043, "startAge": 47, "endAge": 56, "tone": "", "toneKey": "burden", "when": "later"}
+        ]
+      },
+      "expect": [
+        {"path": "stemKo", "equals": "경"},
+        {"path": "character", "equals": "쇳덩이"},
+        {"path": "element", "equals": "금"},
+        {"path": "season", "equals": "여름"},
+        {"path": "seasonLabel", "equals": "초여름"},
+        {"path": "companions", "equals": ["금", "토"]},
+        {"path": "burden", "equals": "화"},
+        {"path": "meeting", "equals": "수"},
+        {"path": "hardship.ganZhiKo", "equals": "경진"},
+        {"path": "peace.ganZhiKo", "equals": "정축", "note": "a support decade from now on wins"},
+        {"path": "now.startYear", "equals": 2023},
+        {"path": "helper.zodiac", "equals": ["쥐", "돼지"]},
+        {"path": "helper.years", "equals": [1983, 1984, 1995, 1996]},
+        {"path": "helper.months", "equals": "11월 초~1월 초"},
+        {"path": "hardship", "equals": {"ganZhiKo": "경진", "startYear": 1993, "endYear": 2003, "startAge": 7, "endAge": 16}},
+        {"path": "character", "equals": "쇳덩이", "source": "fable.rs:1081-1093 only_title_scenes_closing_and_cast_are_shown"}
+      ],
+      "keys": ["stem", "stemKo", "character", "element", "season", "seasonLabel", "companions", "burden", "meeting", "hardship", "peace", "now", "helper"]
+    },
+    {
+      "name": "every_stem_has_its_character_and_relations",
+      "source": "server/service/src/fable.rs:827-849",
+      "template": {
+        "name": "하루", "referenceDate": "2026-11-18",
+        "dayMaster": {"stem": "?", "stemKo": null, "element": null, "image": ""},
+        "season": {"label": "한겨울", "season": "겨울", "weather": "더워지는"},
+        "force": {"verdict": "신강", "side": "신강", "useful": {"category": "관성", "element": "토"}},
+        "structure": {"name": "편관격"},
+        "crossing": {"kind": "conflict", "agree": []},
+        "decades": []
+      },
+      "rows": [
+        {"stemKo": "갑", "element": "목", "character": "큰 나무", "companions": ["목", "수"], "burden": "금"},
+        {"stemKo": "을", "element": "목", "character": "풀꽃", "companions": ["목", "수"], "burden": "금"},
+        {"stemKo": "병", "element": "화", "character": "해", "companions": ["화", "목"], "burden": "수"},
+        {"stemKo": "정", "element": "화", "character": "등불", "companions": ["화", "목"], "burden": "수"},
+        {"stemKo": "무", "element": "토", "character": "산", "companions": ["토", "화"], "burden": "목"},
+        {"stemKo": "기", "element": "토", "character": "밭", "companions": ["토", "화"], "burden": "목"},
+        {"stemKo": "경", "element": "금", "character": "쇳덩이", "companions": ["금", "토"], "burden": "화"},
+        {"stemKo": "신", "element": "금", "character": "보석", "companions": ["금", "토"], "burden": "화"},
+        {"stemKo": "임", "element": "수", "character": "큰 강", "companions": ["수", "금"], "burden": "토"},
+        {"stemKo": "계", "element": "수", "character": "이슬", "companions": ["수", "금"], "burden": "토"}
+      ]
+    },
+    {
+      "name": "meeting_falls_back_to_the_useful_element_and_decades_to_the_rules (winter wood)",
+      "source": "server/service/src/fable.rs:851-883",
+      "story": {
+        "name": "하루", "referenceDate": "2026-11-18",
+        "dayMaster": {"stem": "?", "stemKo": "갑", "element": "목", "image": ""},
+        "season": {"label": "한겨울", "season": "겨울", "weather": "더워지는"},
+        "force": {"verdict": "신강", "side": "신강", "useful": {"category": "관성", "element": "화"}},
+        "structure": {"name": "편관격"},
+        "crossing": {"kind": "conflict", "agree": []},
+        "decades": [
+          {"ganZhi": "", "ganZhiKo": "병자", "startYear": 1995, "endYear": 2005, "startAge": 9, "endAge": 18, "tone": "", "toneKey": "support", "when": "past"},
+          {"ganZhi": "", "ganZhiKo": "정축", "startYear": 2005, "endYear": 2015, "startAge": 19, "endAge": 28, "tone": "", "toneKey": "mixed", "when": "past"},
+          {"ganZhi": "", "ganZhiKo": "무인", "startYear": 2015, "endYear": 2025, "startAge": 29, "endAge": 38, "tone": "", "toneKey": "even", "when": "now"},
+          {"ganZhi": "", "ganZhiKo": "기묘", "startYear": 2025, "endYear": 2035, "startAge": 39, "endAge": 48, "tone": "", "toneKey": "lean_burden", "when": "later"},
+          {"ganZhi": "", "ganZhiKo": "경진", "startYear": 2035, "endYear": 2045, "startAge": 49, "endAge": 58, "tone": "", "toneKey": "burden", "when": "later"}
+        ]
+      },
+      "expect": [
+        {"path": "season", "equals": "겨울"},
+        {"path": "meeting", "equals": "화"},
+        {"path": "hardship.ganZhiKo", "equals": "기묘", "note": "no past or present burden: the first one at all"},
+        {"path": "peace.ganZhiKo", "equals": "병자", "note": "no support from now on: any support decade"},
+        {"path": "now.ganZhiKo", "equals": "무인"}
+      ]
+    },
+    {
+      "name": "meeting_falls_back_to_the_useful_element_and_decades_to_the_rules (plain spring)",
+      "source": "server/service/src/fable.rs:885-896",
+      "story": {
+        "name": "하루", "referenceDate": "2026-11-18",
+        "dayMaster": {"stem": "?", "stemKo": "병", "element": "화", "image": ""},
+        "season": {"label": "늦봄", "season": "봄", "weather": "더워지는"},
+        "force": {"verdict": "신강", "side": "신강", "useful": {"category": "관성", "element": "수"}},
+        "structure": {"name": "편관격"},
+        "crossing": {"kind": "conflict", "agree": ["목", "토"]},
+        "decades": [
+          {"ganZhi": "", "ganZhiKo": "갑오", "startYear": 2000, "endYear": 2010, "startAge": 14, "endAge": 23, "tone": "", "toneKey": "mixed", "when": "past"}
+        ]
+      },
+      "expect": [
+        {"path": "meeting", "equals": "목", "note": "the first element all lenses agree on"},
+        {"path": "hardship", "equals": null},
+        {"path": "peace", "equals": null},
+        {"path": "now", "equals": null}
+      ]
+    },
+    {
+      "name": "no cast without a day master",
+      "source": "server/service/src/fable.rs:898",
+      "story": {"name": "하루", "scenes": []},
+      "isNone": true
+    },
+    {
+      "name": "no cast without a season",
+      "source": "server/service/src/fable.rs:903",
+      "story": {
+        "name": "하루", "referenceDate": "2026-11-18",
+        "dayMaster": {"stem": "?", "stemKo": "갑", "element": "목", "image": ""},
+        "season": {"label": "", "season": "", "weather": "더워지는"},
+        "force": {"verdict": "신강", "side": "신강", "useful": {"category": "관성", "element": "화"}},
+        "structure": {"name": "편관격"},
+        "crossing": {"kind": "conflict", "agree": []},
+        "decades": []
+      },
+      "isNone": true
+    }
+  ],
+  "particle": [
+    {"source": "server/service/src/fable.rs:899-902", "args": ["물", "을", "를"], "equals": "을"},
+    {"source": "server/service/src/fable.rs:899-902", "args": ["나무", "을", "를"], "equals": "를"},
+    {"source": "server/service/src/fable.rs:899-902", "args": ["흙", "이라는", "라는"], "equals": "이라는"}
+  ],
+  "allowedYears": [
+    {
+      "name": "the_allowed_years_come_from_the_cast_today_and_the_excerpts",
+      "source": "server/service/src/fable.rs:941-951",
+      "storyRef": "the_cast_follows_the_table_and_the_element_cycle",
+      "excerpts": [{"번호": 7, "한_줄": "2028년 즈음 1,700걸음 2030~2031년"}],
+      "equals": [1993, 2003, 2023, 2026, 2028, 2030, 2031, 2033]
+    },
+    {
+      "name": "the_prompt_gives_the_cast_years_and_excerpts_without_hanja (years line '1993, 2003, 2023, 2026, 2033')",
+      "source": "server/service/src/fable.rs:1031-1079",
+      "storyRef": "the_cast_follows_the_table_and_the_element_cycle",
+      "excerpts": [
+        {"번호": 12, "제목": "한줄평과 용신", "한_줄": "물로 식히는 한 해", "첫_문장": ["용신은 물입니다."]},
+        {"번호": 15, "제목": "일상의 개운 리추얼", "작은_실천": ["아침 물 한 잔", "저녁 산책"]}
+      ],
+      "equals": [1993, 2003, 2023, 2026, 2033]
+    },
+    {
+      "name": "the_material_is_the_report_without_hanja_and_with_the_choice_after_chapter_1",
+      "source": "server/service/src/report_fable.rs:325-339, 408-428",
+      "story": {
+        "name": "하루", "referenceDate": "2026-11-20",
+        "dayMaster": {"stem": "?", "stemKo": "경", "element": "금", "image": ""},
+        "season": {"label": "초여름", "season": "여름", "weather": "더워지는"},
+        "force": {"verdict": "신강", "side": "신강", "useful": {"category": "관성", "element": "화"}},
+        "structure": {"name": "편관격"},
+        "crossing": {"kind": "conflict", "agree": ["수"]},
+        "decades": [
+          {"ganZhiKo": "기묘", "startYear": 2013, "endYear": 2023, "startAge": 27, "endAge": 36, "toneKey": "lean_burden", "when": "past"},
+          {"ganZhiKo": "정축", "startYear": 2023, "endYear": 2033, "startAge": 37, "endAge": 46, "toneKey": "lean_support", "when": "now"}
+        ]
+      },
+      "excerpts": [
+        {"장": "서두", "글": ["하루 님은 정관을 지녔어요."]},
+        {"장": "1장 마음에 걸린 그 질문", "글": ["먼저 마음을 정리해 보세요."]},
+        {"장": "1장에서 먼저 권한 선택", "글": ["대설 전까지는 연락을 미뤄 보세요."]},
+        {"장": "2장 다가오는 세 달", "글": ["입동 2026년 11월 7일부터 정리해요."]},
+        {"장": "3장 올해와 다음 해", "글": ["2026년과 2027년을 이어 봐요."]},
+        {"장": "4장 연애의 속도", "글": ["내 속도로 건네요."]}
+      ],
+      "contains": [2026, 2027],
+      "excludes": [11]
+    }
+  ],
+  "kindScenes": {
+    "source": "server/service/src/report_fable.rs:393-399",
+    "order": ["love", "work", "money", "people", "other"],
+    "equals": ["facing", "workbench", "scales", "companions", "pond"],
+    "sceneIds": {"kind": "money", "equals": ["birth", "nature", "letter", "doors", "crossroads", "scales", "ritual"]}
+  },
+  "windows": [
+    {
+      "name": "the_first_window_matches_the_python_engine",
+      "source": "server/chart/src/monthly.rs:62-78",
+      "dayGan": "庚", "reference": "2026-11-19",
+      "firstItem": {"year": 2026, "month": 11, "label": "2026-11-07 ~ 2026-12-07", "reference_date": "2026-11-19",
+        "boundary_start": {"name": "입동", "timestamp": "2026-11-07 18:52:05", "date": "2026-11-07"},
+        "boundary_end": {"name": "대설", "timestamp": "2026-12-07 11:52:32", "date": "2026-12-07"},
+        "boundary_label": "입동 2026-11-07부터 대설 2026-12-07 전까지", "gan_zhi": "己亥", "gan_zhi_ko": "기해",
+        "gan": "己", "gan_ko": "기", "stem_element": "토", "stem_ten_god": "정인", "branch": "亥", "branch_ko": "해",
+        "branch_element": "수", "branch_main_stem": "壬", "branch_main_stem_ko": "임", "branch_main_ten_god": "식신"},
+      "secondReferenceDate": "2026-12-07"
+    },
+    {"name": "windows_follow_the_python_engine_across_boundaries", "source": "server/chart/src/monthly.rs:80-125", "dayGan": "庚", "reference": "2026-12-07",
+     "items": [["己亥", "입동 2026-11-07부터 대설 2026-12-07 전까지"], ["庚子", "대설 2026-12-07부터 소한 2027-01-05 전까지"], ["辛丑", "소한 2027-01-05부터 입춘 2027-02-04 전까지"]]},
+    {"name": "windows_follow_the_python_engine_across_boundaries", "source": "server/chart/src/monthly.rs:80-125", "dayGan": "庚", "reference": "2027-02-04",
+     "items": [["辛丑", "소한 2027-01-05부터 입춘 2027-02-04 전까지"], ["壬寅", "입춘 2027-02-04부터 경칩 2027-03-06 전까지"], ["癸卯", "경칩 2027-03-06부터 청명 2027-04-05 전까지"]]},
+    {"name": "windows_follow_the_python_engine_across_boundaries", "source": "server/chart/src/monthly.rs:80-125", "dayGan": "庚", "reference": "2025-01-01",
+     "items": [["丙子", "대설 2024-12-07부터 소한 2025-01-05 전까지"], ["丁丑", "소한 2025-01-05부터 입춘 2025-02-03 전까지"], ["戊寅", "입춘 2025-02-03부터 경칩 2025-03-05 전까지"]]},
+    {"name": "windows_follow_the_python_engine_across_boundaries", "source": "server/chart/src/monthly.rs:80-125", "dayGan": "庚", "reference": "2026-03-05",
+     "items": [["庚寅", "입춘 2026-02-04부터 경칩 2026-03-05 전까지"], ["辛卯", "경칩 2026-03-05부터 청명 2026-04-05 전까지"], ["壬辰", "청명 2026-04-05부터 입하 2026-05-05 전까지"]]},
+    {"name": "the_brief_takes_windows_... / windows_follow_the_day_the_report_is_written", "source": "server/service/src/report.rs:2151-2154, 2262-2270", "dayGan": "庚", "reference": "2026-11-19",
+     "names": ["입동", "대설", "소한"]},
+    {"name": "windows_follow_the_day_the_report_is_written (written after 대설)", "source": "server/service/src/report.rs:2262-2270", "dayGan": "庚", "reference": "2026-12-08",
+     "firstName": "대설"}
+  ],
+  "portEdges": {
+    "about": "added (review M3) — NOT Rust unit tests. Expectations read off the Rust source for inputs where a loose Python port differs (byte-length slices, ASCII-only parse, %Y-%m-%d dates, str_of). gen_story.py checks them like the rest.",
+    "allowedYears": [
+      {"name": "a reference date shorter than four bytes gives no year", "source": "server/service/src/fable.rs:343-345", "storyRef": "the_cast_follows_the_table_and_the_element_cycle", "referenceDate": "202", "excerpts": [], "equals": [1993, 2003, 2023, 2033]},
+      {"name": "a full-width reference year and a full-width run in the excerpts are not years", "source": "server/service/src/fable.rs:343-345, 356-361", "storyRef": "the_cast_follows_the_table_and_the_element_cycle", "referenceDate": "２０２６-11-28", "excerpts": ["２０２５년에 2031년"], "equals": [1993, 2003, 2023, 2031, 2033]},
+      {"name": "the first four bytes are parsed as i64, sign included", "source": "server/service/src/fable.rs:343-345", "storyRef": "the_cast_follows_the_table_and_the_element_cycle", "referenceDate": "+2026-11-28", "excerpts": [], "equals": [202, 1993, 2003, 2023, 2033]}
+    ],
+    "windows": [
+      {"name": "only %Y-%m-%d dates count and a non-string name is empty", "source": "server/service/src/report.rs:264-305", "profile": {"luck": {"monthly_flow": [{"boundary_start": {"name": "입동", "date": "20261107"}, "boundary_end": {"name": "x", "date": "2026-12-07"}, "lens": {}}, {"boundary_start": {"name": null, "date": "2026-12-07"}, "boundary_end": {"name": "x", "date": "2027-01-05"}, "lens": {}}, {"boundary_start": {"name": 123, "date": "2027-01-05"}, "boundary_end": {"name": "x", "date": "2027-02-04"}, "lens": {}}, {"boundary_start": {"name": "우수", "date": "2027-02-04"}, "boundary_end": {"name": "x", "date": "2027-03-06"}}, {"boundary_start": {"name": "경칩", "date": "2027-03-06"}, "boundary_end": {"name": "x", "date": "2027-04-05"}, "lens": {}}]}}, "equals": ["", "", "경칩"]},
+      {"name": "fewer than three stored and nothing to recompute from gives none", "source": "server/service/src/report.rs:302-311", "profile": {"luck": {"monthly_flow": [{"boundary_start": {"name": "입동", "date": "2026-11-07"}, "boundary_end": {"name": "x", "date": "2026-12-07"}, "lens": {}}]}}, "equals": []}
+    ]
+  },
+  "notTranscribed": {
+    "reason": "These tests check the AI script text (length, 해요체, hanja, forbidden words, digits, prompt and schema shape), not the cast. They belong to the writing/safety rules (docs/rules/03, 04).",
+    "tests": [
+      "fable.rs:926 a_good_script_passes_and_is_tidied",
+      "fable.rs:953 checks_catch_each_broken_rule",
+      "fable.rs:1031 the_prompt_gives_the_cast_years_and_excerpts_without_hanja (prompt text part; its years line is transcribed above)",
+      "fable.rs:1095 the_schema_requires_every_property",
+      "report_fable.rs:393 seven_scenes_with_the_fourth_chapter_drawn_by_kind (schema part; scene ids transcribed above)",
+      "report_fable.rs:408 the_material_is_the_report_without_hanja_and_with_the_choice_after_chapter_1 (material() titles; used above as input only)",
+      "report_fable.rs:430 a_good_script_passes_and_each_rule_sends_it_back"
+    ]
+  }
+}

@@ -1,0 +1,526 @@
+{
+  "referenceDate": "2026-11-28",
+  "canonical": "B",
+  "inputs": 2350,
+  "errors": {
+    "A": 1,
+    "B": 1,
+    "both": 0,
+    "messages": {
+      "A": {
+        "ValueError: day is out of range for month": 1
+      },
+      "B": {
+        "Value error, 음력 날짜를 변환할 수 없습니다. 날짜와 윤달 여부를 확인해주세요.": 1
+      }
+    }
+  },
+  "casesWithAnyDiff": 2350,
+  "casesWithAnyDiffByTag": {
+    "extreme-1900-ipchun": 2,
+    "extreme-1900-jan": 2,
+    "extreme-end": 2,
+    "extreme-start": 2,
+    "jieqi-after": 60,
+    "jieqi-before": 60,
+    "jieqi-kst-after": 60,
+    "jieqi-kst-before": 60,
+    "kr-dst-1949": 2,
+    "kr-dst-1955": 2,
+    "kr-dst-1960": 2,
+    "kr-dst-1987": 2,
+    "kr-dst-1988": 2,
+    "kr-meridian-1954": 2,
+    "kr-meridian-1961": 2,
+    "lunar-leap": 40,
+    "random-lunar": 282,
+    "random-solar": 1718,
+    "zi-hour": 48
+  },
+  "causes": {
+    "D1-lunar-conversion": {
+      "count": 15,
+      "examples": [
+        "r0426",
+        "r0529",
+        "r0810",
+        "r0879",
+        "r0889"
+      ]
+    },
+    "D2-lunar-display": {
+      "count": 73,
+      "examples": [
+        "r0030",
+        "r0091",
+        "r0114",
+        "r0217",
+        "r0244"
+      ]
+    },
+    "D3-term-clock-pillars": {
+      "count": 121,
+      "examples": [
+        "r0615",
+        "j001",
+        "j003",
+        "j005",
+        "j007"
+      ]
+    },
+    "D4-unknown-time-flag": {
+      "count": 7,
+      "examples": [
+        "r0145",
+        "r0149",
+        "r0212",
+        "r0892",
+        "r1238"
+      ]
+    },
+    "D5-term-clock-luck-start": {
+      "count": 1103,
+      "examples": [
+        "r0000",
+        "r0001",
+        "r0002",
+        "r0005",
+        "r0006"
+      ]
+    },
+    "D7-monthly-boundary-clock": {
+      "count": 2348,
+      "examples": [
+        "r0000",
+        "r0001",
+        "r0002",
+        "r0003",
+        "r0004"
+      ]
+    }
+  },
+  "fields": {
+    "annual[].tenGods": {
+      "count": 13,
+      "examples": [
+        "r0426",
+        "r0529",
+        "r0810",
+        "r0879",
+        "r0889"
+      ]
+    },
+    "dayMaster": {
+      "count": 13,
+      "examples": [
+        "r0426",
+        "r0529",
+        "r0810",
+        "r0879",
+        "r0889"
+      ]
+    },
+    "elementCounts": {
+      "count": 110,
+      "examples": [
+        "r0426",
+        "r0529",
+        "r0615",
+        "r0810",
+        "r0879"
+      ]
+    },
+    "error.aOnly": {
+      "count": 1,
+      "examples": [
+        "r1751"
+      ]
+    },
+    "error.bOnly": {
+      "count": 1,
+      "examples": [
+        "r1163"
+      ]
+    },
+    "luck.decades[].endAge": {
+      "count": 148,
+      "examples": [
+        "r0090",
+        "r0316",
+        "r0344",
+        "r0348",
+        "r0397"
+      ]
+    },
+    "luck.decades[].endDate": {
+      "count": 1234,
+      "examples": [
+        "r0000",
+        "r0001",
+        "r0002",
+        "r0005",
+        "r0006"
+      ]
+    },
+    "luck.decades[].endYear": {
+      "count": 148,
+      "examples": [
+        "r0090",
+        "r0316",
+        "r0344",
+        "r0348",
+        "r0397"
+      ]
+    },
+    "luck.decades[].ganzhi": {
+      "count": 122,
+      "examples": [
+        "r0426",
+        "r0615",
+        "j001",
+        "j003",
+        "j005"
+      ]
+    },
+    "luck.decades[].startAge": {
+      "count": 148,
+      "examples": [
+        "r0090",
+        "r0316",
+        "r0344",
+        "r0348",
+        "r0397"
+      ]
+    },
+    "luck.decades[].startDate": {
+      "count": 1234,
+      "examples": [
+        "r0000",
+        "r0001",
+        "r0002",
+        "r0005",
+        "r0006"
+      ]
+    },
+    "luck.decades[].startYear": {
+      "count": 148,
+      "examples": [
+        "r0090",
+        "r0316",
+        "r0344",
+        "r0348",
+        "r0397"
+      ]
+    },
+    "luck.decades[].tenGods": {
+      "count": 134,
+      "examples": [
+        "r0426",
+        "r0529",
+        "r0615",
+        "r0810",
+        "r0879"
+      ]
+    },
+    "luck.direction": {
+      "count": 5,
+      "examples": [
+        "j099",
+        "j107",
+        "j119",
+        "k032",
+        "k070"
+      ]
+    },
+    "luck.forward": {
+      "count": 5,
+      "examples": [
+        "j099",
+        "j107",
+        "j119",
+        "k032",
+        "k070"
+      ]
+    },
+    "luck.start.date": {
+      "count": 1234,
+      "examples": [
+        "r0000",
+        "r0001",
+        "r0002",
+        "r0005",
+        "r0006"
+      ]
+    },
+    "luck.start.days": {
+      "count": 1211,
+      "examples": [
+        "r0000",
+        "r0001",
+        "r0002",
+        "r0005",
+        "r0006"
+      ]
+    },
+    "luck.start.months": {
+      "count": 452,
+      "examples": [
+        "r0005",
+        "r0021",
+        "r0036",
+        "r0038",
+        "r0044"
+      ]
+    },
+    "luck.start.years": {
+      "count": 148,
+      "examples": [
+        "r0005",
+        "r0140",
+        "r0145",
+        "r0203",
+        "r0275"
+      ]
+    },
+    "lunarBirth": {
+      "count": 73,
+      "examples": [
+        "r0030",
+        "r0091",
+        "r0114",
+        "r0217",
+        "r0244"
+      ]
+    },
+    "monthly[].end.datetime": {
+      "count": 2348,
+      "examples": [
+        "r0000",
+        "r0001",
+        "r0002",
+        "r0003",
+        "r0004"
+      ]
+    },
+    "monthly[].start.datetime": {
+      "count": 2348,
+      "examples": [
+        "r0000",
+        "r0001",
+        "r0002",
+        "r0003",
+        "r0004"
+      ]
+    },
+    "monthly[].tenGods": {
+      "count": 13,
+      "examples": [
+        "r0426",
+        "r0529",
+        "r0810",
+        "r0879",
+        "r0889"
+      ]
+    },
+    "pillars.day": {
+      "count": 13,
+      "examples": [
+        "r0426",
+        "r0529",
+        "r0810",
+        "r0879",
+        "r0889"
+      ]
+    },
+    "pillars.day.tenGods": {
+      "count": 10,
+      "examples": [
+        "r0426",
+        "r0879",
+        "r0889",
+        "r1251",
+        "r1467"
+      ]
+    },
+    "pillars.hour": {
+      "count": 11,
+      "examples": [
+        "r0426",
+        "r0529",
+        "r0810",
+        "r0889",
+        "r1251"
+      ]
+    },
+    "pillars.hour.tenGods": {
+      "count": 11,
+      "examples": [
+        "r0426",
+        "r0529",
+        "r0810",
+        "r0889",
+        "r1251"
+      ]
+    },
+    "pillars.month": {
+      "count": 122,
+      "examples": [
+        "r0426",
+        "r0615",
+        "j001",
+        "j003",
+        "j005"
+      ]
+    },
+    "pillars.month.estimated": {
+      "count": 7,
+      "examples": [
+        "r0145",
+        "r0149",
+        "r0212",
+        "r0892",
+        "r1238"
+      ]
+    },
+    "pillars.month.tenGods": {
+      "count": 134,
+      "examples": [
+        "r0426",
+        "r0529",
+        "r0615",
+        "r0810",
+        "r0879"
+      ]
+    },
+    "pillars.year": {
+      "count": 5,
+      "examples": [
+        "j099",
+        "j107",
+        "j119",
+        "k032",
+        "k070"
+      ]
+    },
+    "pillars.year.tenGods": {
+      "count": 18,
+      "examples": [
+        "r0426",
+        "r0529",
+        "r0810",
+        "r0879",
+        "r0889"
+      ]
+    },
+    "solarBirth": {
+      "count": 13,
+      "examples": [
+        "r0426",
+        "r0529",
+        "r0810",
+        "r0879",
+        "r0889"
+      ]
+    },
+    "specialDates[].date": {
+      "count": 6,
+      "examples": [
+        "r1467",
+        "r1601",
+        "r1779",
+        "l004",
+        "l006"
+      ]
+    },
+    "specialDates[].ganzhi": {
+      "count": 6,
+      "examples": [
+        "r1467",
+        "r1601",
+        "r1779",
+        "l004",
+        "l006"
+      ]
+    },
+    "specialDates[].tenGods": {
+      "count": 13,
+      "examples": [
+        "r0426",
+        "r0529",
+        "r0810",
+        "r0879",
+        "r0889"
+      ]
+    }
+  },
+  "timezoneSensitivity": {
+    "+08:27:52": {
+      "cases": 137,
+      "anyPillarChanged": 35,
+      "changed": {
+        "year": 0,
+        "month": 7,
+        "day": 5,
+        "hour": 26
+      },
+      "examples": [
+        "r0016",
+        "r0087",
+        "r0089",
+        "r0277",
+        "r0301"
+      ]
+    },
+    "+08:30": {
+      "cases": 121,
+      "anyPillarChanged": 34,
+      "changed": {
+        "year": 0,
+        "month": 2,
+        "day": 0,
+        "hour": 33
+      },
+      "examples": [
+        "r0007",
+        "r0025",
+        "r0164",
+        "r0342",
+        "r0347"
+      ]
+    },
+    "+09:30": {
+      "cases": 41,
+      "anyPillarChanged": 7,
+      "changed": {
+        "year": 0,
+        "month": 0,
+        "day": 1,
+        "hour": 6
+      },
+      "examples": [
+        "r0232",
+        "r0616",
+        "r0627",
+        "r1219",
+        "r1235"
+      ]
+    },
+    "+10:00": {
+      "cases": 74,
+      "anyPillarChanged": 34,
+      "changed": {
+        "year": 0,
+        "month": 2,
+        "day": 9,
+        "hour": 24
+      },
+      "examples": [
+        "r0222",
+        "r0285",
+        "r0446",
+        "r0477",
+        "r0512"
+      ]
+    }
+  }
+}

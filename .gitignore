@@ -1,0 +1,32 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# deps / build
+node_modules/
+.next/
+dist/
+out/
+coverage/
+.turbo/
+
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# render outputs
+renders/
+*.mp4
+
+# os / editor
+.DS_Store
+*.log
+
+# 큰 정답 데이터 원본 (압축본 *.jsonl.gz만 커밋, scripts/golden/pack.sh)
+fixtures/golden/calendar.jsonl
+fixtures/golden/story.jsonl
+fixtures/golden/luck.jsonl
+fixtures/golden/cast.jsonl

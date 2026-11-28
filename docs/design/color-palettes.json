@@ -1,0 +1,850 @@
+{
+  "meta": {
+    "source_account": "https://www.instagram.com/uxui_shrut/",
+    "analyzed": "2026-11-26",
+    "note": "approximate=true means hex was read from small text or sampled from screen pixels; may be off by a few units"
+  },
+  "core_formula": "2 quiet base colors (off-black/off-white or tone-on-tone) + exactly 1 unexpected accent; or stop at 2 colors when contrast is already high",
+  "proportion": {
+    "base": 60,
+    "secondary": 30,
+    "accent": 10,
+    "note": "general color theory (60-30-10), consistent with the analyzed posts"
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "rule": "Use off-black (#030407~#131717) and off-white (#F5F3EF, #FAF8F3, #FFF0DC) instead of pure #000000/#FFFFFF."
+    },
+    {
+      "id": "R2",
+      "rule": "Keep the base low-saturation/neutral; make the single accent high-saturation."
+    },
+    {
+      "id": "R3",
+      "rule": "Temperature flip: cool base + warm accent (or the reverse)."
+    },
+    {
+      "id": "R4",
+      "rule": "Saturation jump: take a muted base hue and use a neon version of the same hue as the accent."
+    },
+    {
+      "id": "R5",
+      "rule": "Tone-on-tone pairs (similar hues, different lightness) for calm bases."
+    },
+    {
+      "id": "R6",
+      "rule": "Stop at 2 colors when the two have strong lightness contrast; do not add a third by habit."
+    },
+    {
+      "id": "R7",
+      "rule": "Treat metallic/glass/gradient effects as texture, not as an extra color."
+    }
+  ],
+  "moods": {
+    "tech_trust": {
+      "ko": "테크·신뢰",
+      "base": [
+        "#050505"
+      ],
+      "accent": [
+        "#173FAD",
+        "#1558C9"
+      ],
+      "examples": [
+        "01",
+        "12"
+      ]
+    },
+    "luxury_restraint": {
+      "ko": "럭셔리·절제",
+      "base": [
+        "#790B13",
+        "#FFF0DC"
+      ],
+      "accent": [],
+      "alt": {
+        "base": [
+          "#000000",
+          "#FFFFFF"
+        ],
+        "accent": [
+          "#2C3480"
+        ]
+      },
+      "examples": [
+        "05",
+        "06"
+      ]
+    },
+    "creative_edgy": {
+      "ko": "크리에이티브·엣지",
+      "base": [
+        "#050606",
+        "#F5F3EF"
+      ],
+      "accent": [
+        "#C8FF00"
+      ],
+      "examples": [
+        "04",
+        "09"
+      ]
+    },
+    "vintage_horror": {
+      "ko": "빈티지·호러",
+      "base": [
+        "#000000",
+        "#6D9F63"
+      ],
+      "accent": [
+        "#30FF8B"
+      ],
+      "examples": [
+        "08"
+      ]
+    },
+    "future_scifi": {
+      "ko": "미래·SF",
+      "base": [
+        "#080808",
+        "#CDCBCA"
+      ],
+      "accent": [],
+      "examples": [
+        "11"
+      ]
+    },
+    "soft_calm": {
+      "ko": "부드러움·안정",
+      "base": [
+        "#E3E0F9",
+        "#8DB3E0"
+      ],
+      "accent": [
+        "#F5B49C"
+      ],
+      "examples": [
+        "07"
+      ]
+    },
+    "speed_energy": {
+      "ko": "속도·에너지",
+      "base": [
+        "#A8C9C8",
+        "#FFFFFF"
+      ],
+      "accent": [
+        "#F45B0B"
+      ],
+      "examples": [
+        "10"
+      ]
+    },
+    "night_culture": {
+      "ko": "밤·문화",
+      "base": [
+        "#111015",
+        "#3938C0"
+      ],
+      "accent": [
+        "#F6343F"
+      ],
+      "examples": [
+        "G6"
+      ]
+    },
+    "warm_editorial": {
+      "ko": "따뜻한 에디토리얼",
+      "base": [
+        "#E8DCC6",
+        "#B7A89A"
+      ],
+      "accent": [
+        "#722F37"
+      ],
+      "examples": [
+        "G8"
+      ]
+    },
+    "heavy_premium": {
+      "ko": "묵직한 프리미엄",
+      "base": [
+        "#131717",
+        "#0E1E1C"
+      ],
+      "accent": [],
+      "examples": [
+        "14"
+      ]
+    },
+    "playful": {
+      "ko": "플레이풀",
+      "base": [
+        "#C9A4EE"
+      ],
+      "accent": [
+        "#D5F539",
+        "#E74131"
+      ],
+      "examples": [
+        "G1"
+      ]
+    }
+  },
+  "palettes": [
+    {
+      "id": "01",
+      "title": "Fig Essence",
+      "theme": "fruit brand (figs), dark, tech-luxury",
+      "base": "dark",
+      "colors": [
+        {
+          "name": "Midnight Black",
+          "hex": "#050505",
+          "role": "base",
+          "approximate": false
+        },
+        {
+          "name": "Electric Cobalt Blue",
+          "hex": "#173FAD",
+          "role": "accent",
+          "approximate": false
+        }
+      ],
+      "source": "https://www.instagram.com/reel/DgFTLu1IRnk/",
+      "note": "3rd slot is a glassmorphism gradient effect (texture), not a color"
+    },
+    {
+      "id": "04",
+      "title": "Creatives",
+      "theme": "creative editor site, neon frog",
+      "base": "dark",
+      "colors": [
+        {
+          "name": "Midnight Black",
+          "hex": "#050606",
+          "role": "base",
+          "approximate": false
+        },
+        {
+          "name": "Frost White",
+          "hex": "#F5F3EF",
+          "role": "text",
+          "approximate": false
+        },
+        {
+          "name": "Neon Lime Green",
+          "hex": "#C8FF00",
+          "role": "accent",
+          "approximate": false
+        }
+      ],
+      "source": "https://www.instagram.com/reel/DfhTPF1J0RE/"
+    },
+    {
+      "id": "05",
+      "title": "Wearables",
+      "theme": "wearable tech, red",
+      "base": "color",
+      "colors": [
+        {
+          "name": "Deep Crimson Burgundy",
+          "hex": "#790B13",
+          "role": "base",
+          "approximate": false
+        },
+        {
+          "name": "Warm Ivory Cream",
+          "hex": "#FFF0DC",
+          "role": "text",
+          "approximate": false
+        }
+      ],
+      "source": "https://www.instagram.com/reel/Dfrn-Wtoiri/",
+      "note": "2 colors only; 'No third colour needed'"
+    },
+    {
+      "id": "06",
+      "title": "Velara",
+      "theme": "jewelry, monochrome luxury",
+      "base": "dark",
+      "colors": [
+        {
+          "name": "Black",
+          "hex": "#000000",
+          "role": "base",
+          "approximate": false
+        },
+        {
+          "name": "White",
+          "hex": "#FFFFFF",
+          "role": "text",
+          "approximate": false
+        },
+        {
+          "name": "Cobalt Blue Deep",
+          "hex": "#2C3480",
+          "role": "accent",
+          "approximate": true
+        }
+      ],
+      "source": "https://www.instagram.com/reel/Dd31BYSoVTa/"
+    },
+    {
+      "id": "07",
+      "title": "Homes for a Better Life",
+      "theme": "real estate, soft blue",
+      "base": "light",
+      "colors": [
+        {
+          "name": "Soft Lavender White",
+          "hex": "#E3E0F9",
+          "role": "base",
+          "approximate": true
+        },
+        {
+          "name": "Powder Blue",
+          "hex": "#8DB3E0",
+          "role": "surface",
+          "approximate": true
+        },
+        {
+          "name": "Warm Sunset Peach",
+          "hex": "#F5B49C",
+          "role": "accent",
+          "approximate": true
+        }
+      ],
+      "source": "https://www.instagram.com/reel/DfUbgq7I5ML/",
+      "note": "cool tone-on-tone pair + one warm accent"
+    },
+    {
+      "id": "08",
+      "title": "Vintage Cassette",
+      "theme": "dark horror, cassette tape",
+      "base": "dark",
+      "colors": [
+        {
+          "name": "Jet Black",
+          "hex": "#000000",
+          "role": "base",
+          "approximate": false
+        },
+        {
+          "name": "Muted Moss Green",
+          "hex": "#6D9F63",
+          "role": "surface",
+          "approximate": true
+        },
+        {
+          "name": "Neon Emerald Green",
+          "hex": "#30FF8B",
+          "role": "accent",
+          "approximate": true
+        }
+      ],
+      "source": "https://www.instagram.com/reel/DfFFQggoEfx/",
+      "note": "same hue, saturation jump"
+    },
+    {
+      "id": "09",
+      "title": "Design Beyond Limits",
+      "theme": "creative studio, black & white",
+      "base": "dark",
+      "colors": [
+        {
+          "name": "Midnight Black",
+          "hex": "#080808",
+          "role": "base",
+          "approximate": true
+        },
+        {
+          "name": "Pure White",
+          "hex": "#F5F3EF",
+          "role": "text",
+          "approximate": false,
+          "note": "early video frame"
+        },
+        {
+          "name": "Ivory",
+          "hex": "#FAF8F3",
+          "role": "text",
+          "approximate": true,
+          "note": "cover version"
+        },
+        {
+          "name": "Neon Lime Green",
+          "hex": "#C0F22B",
+          "role": "accent",
+          "approximate": true,
+          "note": "cover version"
+        }
+      ],
+      "source": "https://www.instagram.com/reel/DfPQA6cI0fd/",
+      "note": "video shows 2 colors; cover adds Ivory + Neon Lime"
+    },
+    {
+      "id": "10",
+      "title": "Art of Racing",
+      "theme": "vintage race car",
+      "base": "light",
+      "colors": [
+        {
+          "name": "Powder Blue",
+          "hex": "#A8C9C8",
+          "role": "base",
+          "approximate": true
+        },
+        {
+          "name": "Pure White",
+          "hex": "#FFFFFF",
+          "role": "surface",
+          "approximate": false
+        },
+        {
+          "name": "Vibrant Racing Orange",
+          "hex": "#F45B0B",
+          "role": "accent",
+          "approximate": true
+        }
+      ],
+      "source": "https://www.instagram.com/reel/DfMpZzzIHNF/",
+      "note": "warm complementary accent on cool base"
+    },
+    {
+      "id": "11",
+      "title": "The Next Human Interface",
+      "theme": "chrome robot head, sci-fi",
+      "base": "dark",
+      "colors": [
+        {
+          "name": "Obsidian Black",
+          "hex": "#080808",
+          "role": "base",
+          "approximate": false
+        },
+        {
+          "name": "Chrome Silver",
+          "hex": "#CDCBCA",
+          "role": "text",
+          "approximate": true
+        }
+      ],
+      "source": "https://www.instagram.com/reel/DfHfoCtIdab/",
+      "note": "2 colors only"
+    },
+    {
+      "id": "12",
+      "title": "Feel Every Moment",
+      "theme": "blue earbuds, tech",
+      "base": "dark",
+      "colors": [
+        {
+          "name": "Midnight Black",
+          "hex": "#030407",
+          "role": "base",
+          "approximate": true
+        },
+        {
+          "name": "Electric Cobalt Blue",
+          "hex": "#1558C9",
+          "role": "accent",
+          "approximate": true
+        }
+      ],
+      "source": "https://www.instagram.com/reel/DfAAFTxIjlP/",
+      "note": "2 colors only"
+    },
+    {
+      "id": "13",
+      "title": "Ocean Instinct",
+      "theme": "royal blue, crab, ocean",
+      "base": "color",
+      "colors": [
+        {
+          "name": "Royal Blue",
+          "hex": "#0A2D9A",
+          "role": "base",
+          "approximate": true
+        },
+        {
+          "name": "Pure White",
+          "hex": "#FFFFFF",
+          "role": "text",
+          "approximate": false
+        }
+      ],
+      "source": "https://www.instagram.com/reel/De1eS-EIuh7/",
+      "note": "2 colors only"
+    },
+    {
+      "id": "14",
+      "title": "Built Differently",
+      "theme": "green Porsche, premium",
+      "base": "dark",
+      "colors": [
+        {
+          "name": "Charcoal Black",
+          "hex": "#131717",
+          "role": "base",
+          "approximate": true
+        },
+        {
+          "name": "Forest Green",
+          "hex": "#0E1E1C",
+          "role": "surface",
+          "approximate": true
+        }
+      ],
+      "source": "https://www.instagram.com/reel/De37Qbfodht/",
+      "note": "2 colors only; near-black tonal pair"
+    },
+    {
+      "id": "G1",
+      "title": "Creative Momentum",
+      "theme": "purple 3D objects site, playful",
+      "base": "color",
+      "colors": [
+        {
+          "name": "Lavender",
+          "hex": "#C9A4EE",
+          "role": "base",
+          "approximate": true
+        },
+        {
+          "name": "Chartreuse",
+          "hex": "#D5F539",
+          "role": "accent",
+          "approximate": true
+        },
+        {
+          "name": "Tomato Red",
+          "hex": "#E74131",
+          "role": "accent",
+          "approximate": true
+        }
+      ],
+      "source": "https://www.instagram.com/uxui_shrut/",
+      "note": "hex sampled from screen"
+    },
+    {
+      "id": "G2",
+      "title": "Orchard Market",
+      "theme": "fruit market, apples",
+      "base": "light",
+      "colors": [
+        {
+          "name": "Soft Peach",
+          "hex": "#F0D8C0",
+          "role": "base",
+          "approximate": true
+        },
+        {
+          "name": "Lime Green",
+          "hex": "#B7D13A",
+          "role": "surface",
+          "approximate": true
+        },
+        {
+          "name": "Crimson",
+          "hex": "#C30201",
+          "role": "accent",
+          "approximate": true
+        }
+      ],
+      "source": "https://www.instagram.com/uxui_shrut/",
+      "note": "hex sampled from screen"
+    },
+    {
+      "id": "G3",
+      "title": "Red Accent Minimal",
+      "theme": "red object showcase site",
+      "base": "dark",
+      "colors": [
+        {
+          "name": "Charcoal Grey",
+          "hex": "#2A2A2A",
+          "role": "base",
+          "approximate": true
+        },
+        {
+          "name": "Moonlit Silver",
+          "hex": "#BBB9BA",
+          "role": "text",
+          "approximate": true
+        },
+        {
+          "name": "Signal Red",
+          "hex": "#D80001",
+          "role": "accent",
+          "approximate": true
+        }
+      ],
+      "source": "https://www.instagram.com/uxui_shrut/",
+      "note": "hex sampled from screen"
+    },
+    {
+      "id": "G4",
+      "title": "Bauhaus Poster",
+      "theme": "geometric poster site",
+      "base": "light",
+      "colors": [
+        {
+          "name": "Warm Beige",
+          "hex": "#EEE7E0",
+          "role": "base",
+          "approximate": true
+        },
+        {
+          "name": "Cobalt Blue",
+          "hex": "#0338D3",
+          "role": "surface",
+          "approximate": true
+        },
+        {
+          "name": "Sun Yellow",
+          "hex": "#F8A515",
+          "role": "accent",
+          "approximate": true
+        }
+      ],
+      "source": "https://www.instagram.com/uxui_shrut/",
+      "note": "estimated: thumbnail was darkened by hover overlay"
+    },
+    {
+      "id": "G5",
+      "title": "The Creative Journal",
+      "theme": "orange editorial",
+      "base": "color",
+      "colors": [
+        {
+          "name": "Burnt Orange",
+          "hex": "#CC3805",
+          "role": "accent",
+          "approximate": true
+        },
+        {
+          "name": "Warm Ivory",
+          "hex": "#DFD3BB",
+          "role": "base",
+          "approximate": true
+        },
+        {
+          "name": "Soft Black",
+          "hex": "#101010",
+          "role": "text",
+          "approximate": true
+        }
+      ],
+      "source": "https://www.instagram.com/uxui_shrut/",
+      "note": "hex sampled from screen"
+    },
+    {
+      "id": "G6",
+      "title": "Nocturne",
+      "theme": "after dark / culture in motion, nightlife",
+      "base": "dark",
+      "colors": [
+        {
+          "name": "Deep Black",
+          "hex": "#111015",
+          "role": "base",
+          "approximate": true
+        },
+        {
+          "name": "Indigo",
+          "hex": "#3938C0",
+          "role": "surface",
+          "approximate": true
+        },
+        {
+          "name": "Neon Red",
+          "hex": "#F6343F",
+          "role": "accent",
+          "approximate": true
+        }
+      ],
+      "source": "https://www.instagram.com/uxui_shrut/",
+      "note": "hex sampled from screen"
+    },
+    {
+      "id": "G7",
+      "title": "Blue in Full Bloom",
+      "theme": "blue & red floral",
+      "base": "color",
+      "colors": [
+        {
+          "name": "Midnight Navy",
+          "hex": "#00175D",
+          "role": "base",
+          "approximate": true
+        },
+        {
+          "name": "Cobalt Blue",
+          "hex": "#1D4CB8",
+          "role": "surface",
+          "approximate": true
+        },
+        {
+          "name": "Bright Red",
+          "hex": "#D50E13",
+          "role": "accent",
+          "approximate": true
+        }
+      ],
+      "source": "https://www.instagram.com/uxui_shrut/",
+      "note": "hex sampled from screen"
+    },
+    {
+      "id": "G8",
+      "title": "A Cosmic Kind of Latte",
+      "theme": "cafe latte, warm editorial",
+      "base": "light",
+      "colors": [
+        {
+          "name": "Mocha Cream",
+          "hex": "#E8DCC6",
+          "role": "base",
+          "approximate": false
+        },
+        {
+          "name": "Latte",
+          "hex": "#B7A89A",
+          "role": "surface",
+          "approximate": false
+        },
+        {
+          "name": "Deep Burgundy",
+          "hex": "#722F37",
+          "role": "accent",
+          "approximate": false
+        }
+      ],
+      "source": "https://www.instagram.com/uxui_shrut/",
+      "note": "read from RGB labels"
+    }
+  ],
+  "starters": [
+    {
+      "id": "S1",
+      "title": "Ice vs Fire (대결 키아트)",
+      "derived_from": "10 Art of Racing",
+      "use": "battle key art, cool scene with warm focal point",
+      "base": "dark",
+      "colors": [
+        {
+          "name": "Abyss Navy",
+          "hex": "#0B1428",
+          "role": "base",
+          "approximate": false
+        },
+        {
+          "name": "Glacier Blue",
+          "hex": "#A8C9E0",
+          "role": "surface",
+          "approximate": false
+        },
+        {
+          "name": "Frost White",
+          "hex": "#EEF3F7",
+          "role": "text",
+          "approximate": false
+        },
+        {
+          "name": "Ember Orange",
+          "hex": "#F45B0B",
+          "role": "accent",
+          "approximate": false
+        }
+      ],
+      "derived_suggestion": true
+    },
+    {
+      "id": "S2",
+      "title": "Fire Mage Regalia (불꽃 마법사 의상)",
+      "derived_from": "05 Wearables",
+      "use": "luxury fantasy character, costume, card frame",
+      "base": "color",
+      "colors": [
+        {
+          "name": "Deep Crimson",
+          "hex": "#790B13",
+          "role": "base",
+          "approximate": false
+        },
+        {
+          "name": "Warm Ivory",
+          "hex": "#FFF0DC",
+          "role": "text",
+          "approximate": false
+        },
+        {
+          "name": "Antique Gold",
+          "hex": "#D9A441",
+          "role": "accent",
+          "approximate": false
+        }
+      ],
+      "note": "gold only on gems/trim highlights, or drop it and stop at 2 colors",
+      "derived_suggestion": true
+    },
+    {
+      "id": "S3",
+      "title": "Undead / Poison Dungeon (언데드·독 던전)",
+      "derived_from": "08 Vintage Cassette",
+      "use": "dark horror environment, poison/magic VFX",
+      "base": "dark",
+      "colors": [
+        {
+          "name": "Crypt Black",
+          "hex": "#050606",
+          "role": "base",
+          "approximate": false
+        },
+        {
+          "name": "Muted Moss",
+          "hex": "#6D9F63",
+          "role": "surface",
+          "approximate": false
+        },
+        {
+          "name": "Toxic Emerald",
+          "hex": "#30FF8B",
+          "role": "accent",
+          "approximate": false
+        }
+      ],
+      "derived_suggestion": true
+    },
+    {
+      "id": "S4",
+      "title": "Legendary HUD (레전더리 HUD)",
+      "derived_from": "04 Creatives",
+      "use": "game UI / HUD panels",
+      "base": "dark",
+      "colors": [
+        {
+          "name": "Panel Black",
+          "hex": "#080808",
+          "role": "base",
+          "approximate": false
+        },
+        {
+          "name": "Text Off-white",
+          "hex": "#F5F3EF",
+          "role": "text",
+          "approximate": false
+        },
+        {
+          "name": "Legend Lime",
+          "hex": "#C8FF00",
+          "role": "accent",
+          "approximate": false
+        }
+      ],
+      "note": "lime only on the one primary button or legendary tier",
+      "derived_suggestion": true
+    }
+  ]
+}

@@ -14,11 +14,13 @@ import {
 import { toProviderSchema } from "./json-schema.ts";
 import { cardLines, videoCheckContext, videoMaterial } from "./material.ts";
 import { CAPTION_SYSTEM, videoPrompt } from "./prompts.ts";
+import { locate, locatedSentences } from "./repair.ts";
 import { videoResponseSchema } from "./schemas.ts";
 import {
   type CallRecord,
   type ConcernInput,
   resolveConcern,
+  type TraceViolation,
   type VideoScene,
   type VideoScriptResult,
   type WriterDeps,
@@ -33,6 +35,7 @@ interface Evaluated {
   scenes: VideoScene[] | null;
   problems: string[];
   notes: string[];
+  violations: TraceViolation[];
 }
 
 function sceneProblems(scene: ScenePlan, lines: string[]): string[] {
@@ -74,7 +77,9 @@ function evaluate(
   schema: ReturnType<typeof videoResponseSchema>,
 ): Evaluated {
   const parsed = schema.safeParse(json);
-  if (!parsed.success) return { scenes: null, problems: issueFeedback(parsed.error), notes: [] };
+  if (!parsed.success) {
+    return { scenes: null, problems: issueFeedback(parsed.error), notes: [], violations: [] };
+  }
   const got = parsed.data.scenes;
   const order = scenes.map((s) => s.id);
   if (got.map((s) => s.id).join(",") !== order.join(",")) {
@@ -82,18 +87,36 @@ function evaluate(
       scenes: null,
       problems: [`장면은 계획 순서 그대로 한 번씩 써 주세요: ${order.join(", ")}.`],
       notes: [],
+      violations: [],
     };
   }
   const problems: string[] = [];
   const notes: string[] = [];
+  const violations: TraceViolation[] = [];
   const priorActions = [...context.priorActions];
   const out: VideoScene[] = [];
   scenes.forEach((scene, index) => {
     const lines: string[] = [];
     for (const raw of got[index]?.lines ?? []) {
       if (raw.trim() === "") continue;
-      const checked = checkFragment(deps.check, raw, { ...context, priorActions: [...priorActions] });
-      problems.push(...violationFeedback(sceneWhere(scene), checked.hard));
+      const lineContext = { ...context, priorActions: [...priorActions] };
+      const checked = checkFragment(deps.check, raw, lineContext);
+      const located = locate(deps.check, raw, lineContext, checked.hard);
+      problems.push(...violationFeedback(sceneWhere(scene), raw, located));
+      violations.push(
+        ...located.map((l) => {
+          const { rule, code, severity, message } = l.violation;
+          return { part: scene.id, rule, code, severity, message, sentences: locatedSentences(raw, l) };
+        }),
+        ...checked.soft.map(({ rule, code, severity, message }) => ({
+          part: scene.id,
+          rule,
+          code,
+          severity,
+          message,
+          sentences: [],
+        })),
+      );
       notes.push(...checked.soft.map((v) => `${scene.id}: ${v.rule} ${v.code}`));
       priorActions.push(...checked.result.actions);
       lines.push(checked.text);
@@ -101,7 +124,7 @@ function evaluate(
     problems.push(...sceneProblems(scene, lines));
     out.push({ id: scene.id, lines });
   });
-  return { scenes: problems.length === 0 ? out : null, problems, notes };
+  return { scenes: problems.length === 0 ? out : null, problems, notes, violations };
 }
 
 /**
@@ -135,7 +158,9 @@ export async function writeVideoScript(
       break;
     }
     if (outcome.kind === "error") {
-      call.attempts.push(attemptRecord(attempt, ["video"], outcome, [UNREADABLE_FEEDBACK]));
+      const record = attemptRecord(attempt, ["video"], outcome, [UNREADABLE_FEEDBACK]);
+      call.attempts.push(record);
+      deps.trace?.({ call: "video", record, draft: null, repairs: null, violations: [], lengths: [] });
       if (outcome.error.halts) {
         halted = true;
         call.failure = "provider";
@@ -146,7 +171,16 @@ export async function writeVideoScript(
       continue;
     }
     const result = evaluate(outcome.json, board.scenes, deps, context, schema);
-    call.attempts.push(attemptRecord(attempt, ["video"], outcome, result.problems));
+    const record = attemptRecord(attempt, ["video"], outcome, result.problems);
+    call.attempts.push(record);
+    deps.trace?.({
+      call: "video",
+      record,
+      draft: outcome.json,
+      repairs: null,
+      violations: result.violations,
+      lengths: [],
+    });
     call.notes.push(...result.notes);
     if (result.scenes) {
       call.status = "done";

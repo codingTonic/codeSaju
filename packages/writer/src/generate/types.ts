@@ -9,7 +9,7 @@ import {
   type SceneId,
   type Storyboard,
 } from "@paseo/content";
-import type { CheckText } from "../check/types.ts";
+import type { CheckText, RuleId, Severity } from "../check/types.ts";
 import type { CallBudget } from "./budget.ts";
 import type { Provider, ProviderErrorKind, Usage } from "./provider.ts";
 
@@ -48,19 +48,66 @@ export interface WriterDeps {
   model?: string;
   /** 호출 하나의 최대 시도. 기본 2(T14) */
   maxAttempts?: number;
+  /** 진단용: 시도마다 초안·검사 결과를 받는다(견본 스크립트·운영 점검). 결과 형식에는 남기지 않는다. */
+  trace?: (event: AttemptTrace) => void;
 }
 
 // ── 운영자 기록(P10: 화면·API 응답에 내보내지 않는다) ─────────────────
 
 export interface AttemptRecord {
   attempt: number;
+  /** write: 장(장면) 전체를 씀 · repair: 걸린 문장만 다시 받아 끼움 */
+  mode: "write" | "repair";
   /** 이 시도에서 요청한 장 id(영상은 "video") */
   requested: string[];
   model: string | null;
   usage: Usage | null;
+  /** 요청을 보내고 답(또는 오류)을 받기까지(ms). 예산이 없어 보내지 않았으면 null */
+  latencyMs: number | null;
   /** 이 시도 뒤 남은 고칠 점(다음 시도 프롬프트에 붙는다) */
   problems: string[];
   error: { kind: ProviderErrorKind; message: string } | null;
+}
+
+/** 진단용 검사 결과 한 건. */
+export interface TraceViolation {
+  /** 장·장면 id */
+  part: string;
+  rule: RuleId;
+  code: string;
+  severity: Severity;
+  message: string;
+  /** 걸린 문장 전체(찾았을 때) */
+  sentences: string[];
+}
+
+/** 진단용 장 분량. */
+export interface TraceLength {
+  id: string;
+  length: number;
+  floor: number;
+  passed: boolean;
+}
+
+/** 진단용 문장 고치기 한 건. */
+export interface TraceRepair {
+  id: string;
+  part: string;
+  sentence: string;
+  fixes: string[];
+  replacement: string | null;
+}
+
+/** 시도 하나의 진단 기록(WriterDeps.trace). 공급자 응답 원문을 담으므로 운영자 저장소 밖으로 내보내지 않는다(P10). */
+export interface AttemptTrace {
+  call: string;
+  record: AttemptRecord;
+  /** write: 받은 JSON 그대로(형식 검사 전) */
+  draft: unknown;
+  /** repair: 보낸 문장과 받은 문장 */
+  repairs: TraceRepair[] | null;
+  violations: TraceViolation[];
+  lengths: TraceLength[];
 }
 
 /**

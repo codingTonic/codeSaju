@@ -1,18 +1,22 @@
 // 견본 풀이 하나로 숏폼 자막 + 책 기본편(+ --deep 심화편)을 Gemini로 써 본다(네트워크 사용, 키 필요).
 // 실행: pnpm --filter @paseo/writer sample [--deep] [--concern love|work|money|people|other] [--text "고민 글"]
-//        [--nickname 하루] [--budget 12]
-// 결과는 packages/writer/out/(gitignore)에 JSON으로 남긴다. 운영자 기록(시도·고칠 점)도 함께 담는다.
+//        [--nickname 하루] [--budget 12] [--birth YYYY-MM-DD[THH:MM]] [--gender female|male] [--label 이름]
+// 결과는 packages/writer/out/(gitignore)에 JSON으로 남긴다. 운영자 기록(시도·고칠 점)과 진단 기록
+// (시도마다 초안·고친 문장·검사 결과·분량·지연·토큰)을 함께 담는다. API 키는 출력·파일 어디에도 남기지 않는다.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { GoogleGenAI } from "@google/genai";
 import { CONCERN_KINDS, type ConcernKind, computeReading, koreanToday } from "@paseo/content";
 import type { BirthInput } from "@paseo/saju-core";
 import {
+  type AttemptTrace,
   type BookPartResult,
   CallBudget,
   type CallRecord,
   type ConcernInput,
   checkText,
+  type GeminiClient,
   geminiProviderFromEnv,
   writeBookBasic,
   writeBookDeep,
@@ -41,6 +45,9 @@ const { values } = parseArgs({
     text: { type: "string" },
     nickname: { type: "string", default: "하루" },
     budget: { type: "string", default: "12" },
+    birth: { type: "string" },
+    gender: { type: "string" },
+    label: { type: "string" },
   },
 });
 
@@ -49,14 +56,49 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-const provider = geminiProviderFromEnv(process.env);
-if (!provider) {
+/** --birth 1992-05-17 또는 1992-05-17T14:30(양력). 시각이 없으면 '모름'. */
+function birthInput(birth: string | undefined, gender: string | undefined): BirthInput {
+  if (gender !== undefined && gender !== "female" && gender !== "male") {
+    fail("--gender는 female|male 중 하나여야 해요.");
+  }
+  const base = birth === undefined ? SAMPLE_BIRTH : null;
+  if (base) return gender ? { ...base, gender } : base;
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/u.exec(birth ?? "");
+  if (!match) fail("--birth는 YYYY-MM-DD 또는 YYYY-MM-DDTHH:MM 형식이어야 해요(양력).");
+  const [, y, mo, d, h, mi] = match;
+  return {
+    calendar: "solar",
+    year: Number(y),
+    month: Number(mo),
+    day: Number(d),
+    isLeapMonth: false,
+    hour: h === undefined ? null : Number(h),
+    minute: mi === undefined ? null : Number(mi),
+    gender: gender ?? "female",
+  };
+}
+
+const apiKey = process.env.GEMINI_API_KEY?.trim();
+if (!apiKey) {
   fail(
     "GEMINI_API_KEY가 없어 AI 요청을 보내지 않았어요.\n" +
       "저장소 루트 .env(또는 환경변수)에 GEMINI_API_KEY를 넣고 다시 실행하세요. " +
       "선택: GEMINI_MODEL(기본 gemini-3.8-flash), GEMINI_FALLBACK_MODELS(쉼표로 구분).",
   );
 }
+// 실제 HTTP 요청 수(대체 모델·바쁨 재시도 포함)를 세려고 SDK 호출을 감싼다. 예산(budget)은 시도 수만 센다.
+const sdk = new GoogleGenAI({ apiKey });
+let apiRequests = 0;
+const client: GeminiClient = {
+  models: {
+    generateContent: (params) => {
+      apiRequests += 1;
+      return sdk.models.generateContent(params);
+    },
+  },
+};
+const provider = geminiProviderFromEnv(process.env, { client });
+if (!provider) fail("GEMINI_API_KEY를 읽지 못했어요.");
 
 let concern: ConcernInput | null = null;
 if (values.concern !== undefined) {
@@ -70,9 +112,16 @@ if (values.concern !== undefined) {
 const limit = Number(values.budget);
 if (!Number.isInteger(limit) || limit < 1) fail("--budget은 1 이상의 정수여야 해요.");
 
+const birth = birthInput(values.birth, values.gender);
 const referenceDate = koreanToday();
-const reading = computeReading(SAMPLE_BIRTH, referenceDate, "sample");
-const deps = { provider, check: checkText, budget: new CallBudget(limit) };
+const reading = computeReading(birth, referenceDate, "sample");
+const traces: AttemptTrace[] = [];
+const deps = {
+  provider,
+  check: checkText,
+  budget: new CallBudget(limit),
+  trace: (event: AttemptTrace) => traces.push(event),
+};
 
 function summarize(label: string, calls: readonly CallRecord[]): void {
   for (const call of calls) {
@@ -80,13 +129,24 @@ function summarize(label: string, calls: readonly CallRecord[]): void {
     for (const attempt of call.attempts) {
       const model = attempt.model ?? "-";
       const error = attempt.error ? ` 오류 ${attempt.error.kind}` : "";
-      console.log(`    시도 ${attempt.attempt} [${attempt.requested.join(", ")}] ${model}${error}`);
+      const usage = attempt.usage
+        ? ` 입력 ${attempt.usage.inputTokens} · 출력 ${attempt.usage.outputTokens} · 추론 ${attempt.usage.thinkingTokens}`
+        : "";
+      const trace = traces.find((t) => t.call === call.key && t.record === attempt);
+      const lengths = (trace?.lengths ?? [])
+        .map((l) => `${l.id} ${l.length}/${l.floor}${l.passed ? "" : "✗"}`)
+        .join(", ");
+      console.log(
+        `    시도 ${attempt.attempt} ${attempt.mode} [${attempt.requested.join(", ")}] ${model}${error} ${attempt.latencyMs ?? "-"}ms${usage}${lengths ? ` | ${lengths}` : ""}`,
+      );
       for (const problem of attempt.problems.slice(0, 8)) console.log(`      - ${problem}`);
     }
   }
 }
 
-console.log(`기준일 ${referenceDate}, 모델 ${provider.model}, 요청 상한 ${limit}`);
+console.log(
+  `기준일 ${referenceDate}, 모델 ${provider.model}, 요청 상한 ${limit}, 출생 ${birth.year}-${birth.month}-${birth.day} ${birth.hour ?? "?"}:${birth.minute ?? "?"} ${birth.gender}`,
+);
 const video = await writeVideoScript(reading, concern, deps);
 console.log(`숏폼: ${video.status}`);
 summarize("영상", [video.call]);
@@ -108,12 +168,34 @@ if (!video.halted) {
 
 const outDir = resolve(import.meta.dirname, "../out");
 mkdirSync(outDir, { recursive: true });
-const file = resolve(outDir, `sample-${new Date().toISOString().replaceAll(/[:.]/gu, "-")}.json`);
+const stamp = new Date().toISOString().replaceAll(/[:.]/gu, "-");
+const label = values.label ? `${values.label.replaceAll(/[^\w-]/gu, "_")}-` : "";
+const file = resolve(outDir, `sample-${label}${stamp}.json`);
 writeFileSync(
   file,
-  `${JSON.stringify({ referenceDate, concernKind: concern?.kind ?? null, budgetSpent: deps.budget.spent, video, basic, deep }, null, 2)}\n`,
+  `${JSON.stringify(
+    {
+      label: values.label ?? null,
+      referenceDate,
+      birth,
+      concern,
+      deep: values.deep,
+      budgetSpent: deps.budget.spent,
+      apiRequests,
+      computed: {
+        structure: reading.story.structure.name,
+        dayMaster: reading.story.dayMaster,
+      },
+      video,
+      basic,
+      deepPart: deep,
+      traces,
+    },
+    null,
+    2,
+  )}\n`,
 );
-console.log(`요청 ${deps.budget.spent}번 · 저장: ${file}`);
+console.log(`시도 ${deps.budget.spent}번 · API 요청 ${apiRequests}번 · 저장: ${file}`);
 const ok =
   video.status === "done" && basic?.status === "complete" && (!values.deep || deep?.status === "complete");
 process.exit(ok ? 0 : 2);

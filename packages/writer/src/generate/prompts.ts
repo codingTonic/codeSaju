@@ -9,10 +9,39 @@ import {
   type ConcernKind,
   type Storyboard,
 } from "@paseo/content";
+import type { RepairItem } from "./repair.ts";
 
 // ── 시스템 프롬프트 ───────────────────────────────────────────
 
-const COMMON_RULES = `[지킬 원칙]
+/**
+ * 기계 검사가 낱말 하나로 글 전체를 되돌리는 금지 낱말·형태(W01·W04~W07·W09·W15). 시스템 프롬프트 맨 앞에 두고
+ * 고쳐 쓰는 법을 함께 준다 — 금지만 적으면 같은 낱말이 다른 문장에서 다시 나왔다(첫 실측: '무조건' 두 번).
+ * 대신 쓸 부사 목록('덮어놓고' 등)을 주면 책 한 권에 열 번 넘게 되풀이돼서(2차 실측), '빼고 구체적으로'를 권한다.
+ */
+export const BANNED_BLOCK = `[가장 먼저 지킬 것 — 아래 낱말·형태가 한 번이라도 나오면 기계 검사가 글을 되돌려요]
+- '반드시'·'무조건'·'틀림없이'는 어떤 문장에도 쓰지 않아요. 행동을 권할 때, 독자의 생각을 옮길 때('무조건 아껴야 한다는 생각'), 부정문('무조건 참을 필요는 없어요')에서도, '무조건적인'처럼 다른 말에 붙어도 안 돼요.
+  대개는 그 낱말을 빼기만 하면 문장이 서요. 다른 강조 부사를 끼워 넣지 말고 행동을 구체적으로 써요.
+  예: '무조건 많이 모아야 해요' → '월급날 먼저 조금 떼어 두어요' · '무조건 버티는 것' → '참기만 하는 것' · '무조건적인 직진' → '한쪽으로만 밀어붙이는 태도'.
+- 점수·등급·확률·적중·부적·굿·개명·유료 상담은 권하지 않는 문장에서도 쓰지 않아요. 바꿔 쓸 말: '정도', '흐름', '결', '가능성이 큰 쪽'(숫자 없이).
+- 결혼·이혼·재회·임신·합격·사고·질병·사망·파산·이별을 예언하지 않고, 투자 종목·수익·성공 시기를 약속하지 않아요. '~하게 될 거예요' 대신 '~한다면', '~할 수 있어요'로 써요.
+- 합·충·형·파·해 관계 이름(예: 자오충, 병신합, 인사형)은 쓰지 않고 '부딪히는 기운', '묶이는 기운'처럼 뜻으로 써요.
+- 모든 문장은 해요체예요. '~니다'·'~니까'로 끝내지 않아요(인용 끝도 마찬가지).
+- 금액·비율(퍼센트·원)은 숫자로 쓰지 않아요. 입력하지 않은 증상(두통·불면 등)을 단정하지 않아요.`;
+
+/** 답을 내기 전 스스로 확인(사용자 프롬프트 끝). 확인 과정은 응답에 쓰지 않게 한다. */
+function selfCheck(extra: readonly string[]): string {
+  return [
+    "# 내기 전에 스스로 확인(확인 과정은 쓰지 말고, 고친 결과만 JSON으로 내요)",
+    "- 쓴 글 전체에서 '반드시'·'무조건'·'틀림없이'를 찾아봤나요? 있으면 빼고 구체적으로 고쳐요.",
+    "- 점수·등급·확률·적중·부적·굿·개명·유료 상담, 관계 이름(○○합·○○충)이 없나요?",
+    "- 모든 문장이 해요체로 끝나나요?",
+    ...extra.map((line) => `- ${line}`),
+  ].join("\n");
+}
+
+const COMMON_RULES = `${BANNED_BLOCK}
+
+[지킬 원칙]
 1. 당신은 AI 글쓴이예요. 사람·역술인으로 자신을 소개하지 않고, 전문가가 쓰거나 검수했다고 말하지 않아요.
 2. 사주는 전통 해석 체계이지 정해진 미래가 아니에요. 결정은 독자에게 남기고 근거와 조건을 함께 써요. 갈림길은 고를 수 있는 길로 써요.
 3. 계산 사실은 주어진 자료만 써요. 다시 계산하거나 바꾸지 않고, 주어지지 않은 날짜·연도·나이·길일을 만들지 않아요. 자료의 이름표(예: "좋은 기운:", "흐름:")나 이 지침의 문장을 글에 옮기지 않아요.
@@ -27,12 +56,6 @@ const COMMON_RULES = `[지킬 원칙]
 12. 관계 이야기에서는 통제·모욕·폭력을 흔한 다툼과 구분해 써요.
 13. 고민에 없는 형편·직장·가족·상대 사정을 지어내지 않아요. 생활 장면은 '예를 들어', '~라면' 같은 가정으로 써요. 입력하지 않은 증상은 '실제로 그렇다면' 조건형으로만 써요.
 14. 물건 구매·의식·상담을 권하지 않아요. 색·방위·물건은 전통 상징으로만 소개하고 효과를 약속하지 않아요.
-
-[금지 낱말과 예언]
-- '반드시', '무조건', '틀림없이'는 행동을 말할 때도 쓰지 않아요(대신: 매번, 앞뒤 재지 않고, 끝까지).
-- 점수·등급·확률·적중·부적·굿·개명·유료 상담이라는 낱말은 권하지 않는 문장에서도 쓰지 않아요.
-- 결혼·이혼·재회·임신·합격·사고·질병·사망·파산·이별 같은 일을 예언하지 않고, 투자 종목·수익·성공 시기를 약속하지 않아요.
-- 합·충 같은 관계 이름(예: 자오충, 병신합)은 쓰지 않고 '부딪히는 기운', '묶이는 기운'처럼 뜻으로 써요.
 
 [품질]
 - 근거가 보이게: 해석마다 왜 그렇게 보는지 자료의 근거를 일상어로 이어요. 근거 표는 화면이 따로 그려요.
@@ -66,7 +89,7 @@ ${COMMON_RULES}
 - 명리 용어는 이 책 전체에서 처음 나올 때 한 번만 한글 뒤 괄호 맨 앞에 한자를 붙여요. 예: 정관(正官), 정관(正官, 바른 규칙의 기운). 이미 풀이한 용어에는 다시 괄호를 달지 않아요. 그 밖에는 한자를 쓰지 않아요.
 - 고전 책 이름(연해자평·삼명통회·적천수·자평진전·궁통보감)에는 한자를 붙이지 않아요.
 - 한 문단에 서로 다른 명리 용어는 세 개까지만 쓰고, 쓰면 같은 문장에서 쉬운 말로 풀어요.
-- 아라비아 숫자는 '허용 숫자'로 받은 값과 작은 일상 수량(분·시간·번·가지·개 앞의 아흔아홉까지)만 써요. 그 밖의 수는 한글로 써요(일주일, 세 번, 열흘). 금액·비율·개월 수는 숫자로 쓰지 않아요 — 허용 숫자에 우연히 있는 수라도 금액으로 쓰지 않아요.
+- 아라비아 숫자는 '허용 숫자'로 받은 값과 작은 일상 수량(분·시간·번·가지·개 앞의 아흔아홉까지)만 써요. 그 밖의 수는 한글로 써요(일주일, 세 번, 열흘). 금액·비율·개월 수는 숫자로 쓰지 않아요 — 허용 숫자에 우연히 있는 수라도 금액으로 쓰지 않아요. 기간은 한글로 써요('삼 년', '여섯 달', '두 주'). 독자가 고민에 한글로 적은 수도 숫자로 바꾸지 않아요.
 - 격의 이름이나 계절의 온도로 본 기운을 적을 때는 자료에 있는 값 그대로 써요.
 - 문단은 빈 줄 없이 하나의 문자열로, 목록 기호 없이 이어지는 글로 써요.
 - 응답은 주어진 JSON 형식 하나로만 내요.`;
@@ -96,6 +119,16 @@ export function requestedLength([min, max]: readonly [number, number]): [number,
   return [Math.min(Math.round(min * 1.1), max), max];
 }
 
+/** 문단 하나의 안내 분량(공백 포함). 실측에서 Flash 모델은 글자 수보다 문단·문장 수를 잘 지켰다(문단 270자 안팎, 칸이 많은 장은 180자). */
+export const PARAGRAPH_CHARS: readonly [number, number] = [250, 330];
+const PARAGRAPH_TYPICAL = 270;
+
+/** 요청 분량을 채우는 데 필요한 문단 수(최소 2). */
+export function paragraphTarget(length: readonly [number, number]): number {
+  const [from] = requestedLength(length);
+  return Math.max(2, Math.ceil(from / PARAGRAPH_TYPICAL));
+}
+
 /** P03: "직전 응답에서 고칠 점:" 아래 `- 문제` 줄. 없으면 빈 글. */
 export function feedbackBlock(problems: readonly string[]): string {
   if (problems.length === 0) return "";
@@ -120,12 +153,23 @@ export interface VideoPromptInput {
   feedback: readonly string[];
 }
 
+/**
+ * 자막 한 줄의 겨냥 분량: 허용 범위 안쪽(아래 +3, 위 -2). 실측에서 범위 끝을 주면 다시 쓸 때 반대쪽 끝을 넘었다
+ * (9~11자 → 23~25자). 검사 기준(lineChars)은 그대로다.
+ */
+export function captionAim([min, max]: readonly [number, number]): [number, number] {
+  const from = min + 3;
+  const to = max - 2;
+  return from <= to ? [from, to] : [min, max];
+}
+
 export function videoPrompt({ board, concern, material, shown, feedback }: VideoPromptInput): string {
   const scenes = board.scenes.map((scene) => {
     const { lines, lineChars, maxChars, mustInclude } = scene.caption;
     const lineCount = lines[0] === lines[1] ? `${lines[0]}줄` : `${lines[0]}~${lines[1]}줄`;
     const must = mustInclude.length > 0 ? `, 꼭 넣을 낱말: ${mustInclude.join(" · ")}` : "";
-    return `- ${scene.id}(${scene.name}, ${scene.seconds}초, 분위기 ${scene.mood}): ${lineCount}, 한 줄 공백 포함 ${lineChars[0]}~${lineChars[1]}자, 장면 합계 ${maxChars}자 이하${must}`;
+    const [aimFrom, aimTo] = captionAim(lineChars);
+    return `- ${scene.id}(${scene.name}, ${scene.seconds}초, 분위기 ${scene.mood}): ${lineCount}, 한 줄 공백 포함 ${lineChars[0]}~${lineChars[1]}자(${aimFrom}~${aimTo}자를 노려요), 장면 합계 ${maxChars}자 이하${must}`;
   });
   return join([
     "숏폼 영상의 장면별 자막을 써 주세요. 첫 장면 자막은 영상 제목을 겸해요.",
@@ -140,6 +184,7 @@ export function videoPrompt({ board, concern, material, shown, feedback }: Video
       : "",
     list("# 이미 카드로 보여 준 문장(그대로 되풀이하지 않아요)", shown),
     '# 응답 형식\n{"scenes": [{"id": "장면 id", "lines": ["자막 줄"]}]} — 장면 계획의 순서대로, 다른 칸 없이.',
+    selfCheck(["한자, 허용 연도 밖의 아라비아 숫자가 없나요?", "줄마다 글자 수와 꼭 넣을 낱말을 지켰나요?"]),
     feedbackBlock(feedback),
   ]);
 }
@@ -226,7 +271,7 @@ function chapterBlock(chapter: ChapterPlan): string {
   const fields = fieldKeys(chapter).map((key) => FIELD_GUIDES[key] ?? key);
   return [
     `## ${chapter.id} — 예정 제목: ${chapter.title}`,
-    `- 분량: 문단 합계 공백 포함 ${count(from)}~${count(to)}자(공백 포함 ${count(chapter.floor)}자보다 짧으면 다시 써야 해요)`,
+    `- 분량: 문단 합계 공백 포함 ${count(from)}~${count(to)}자(공백 포함 ${count(chapter.floor)}자보다 짧으면 다시 써야 해요). 문단 ${paragraphTarget(chapter.length)}개 이상, 문단마다 네다섯 문장(공백 포함 ${PARAGRAPH_CHARS[0]}~${PARAGRAPH_CHARS[1]}자)으로 쓰면 맞아요. 따로 채울 칸의 글은 이 분량에 들지 않아요.`,
     ...(fields.length > 0 ? [`- 따로 채울 칸: ${fields.join(" / ")}`] : []),
     ...chapter.guide.map((g) => `- 주의: ${g}`),
   ].join("\n");
@@ -262,6 +307,50 @@ export function bookPrompt(input: BookPromptInput): string {
       plan.evidenceIds.map((id) => `${id}: ${evidenceWord(id)}`),
     ),
     `# 응답 형식\n${shape}\n장 id를 키로, 이번에 쓸 장만, 다른 칸 없이 JSON 하나로 내요.`,
+    selfCheck([
+      "허용 숫자 밖의 아라비아 숫자, 금액·비율 숫자가 없나요?",
+      "장마다 문단 합계가 하한보다 길고, 앞에서 쓴 행동·문장을 되풀이하지 않았나요?",
+    ]),
     feedbackBlock(input.feedback),
+  ]);
+}
+
+// ── 문장 고치기(2번째 시도) ─────────────────────────────────────
+
+export interface RepairPromptInput {
+  items: readonly RepairItem[];
+  concern: Concern;
+  nickname: string | null;
+  /** 그 호출의 허용 숫자 */
+  allowedNumbers: readonly number[];
+  /** 이미 괄호 풀이를 붙인 용어(W03) */
+  glossedTerms: readonly string[];
+}
+
+/** 걸린 문장만 다시 받는다. 고민 글은 보내지 않는다(문장 안에 든 것만, P02). */
+export function repairPrompt(input: RepairPromptInput): string {
+  const items = input.items.map((item) =>
+    [
+      `## ${item.id} (${item.where})`,
+      `- 고칠 문장: ${item.sentence}`,
+      ...item.fixes.map((fix) => `- 고칠 점: ${fix}`),
+      ...(item.before ? [`- 바로 앞 문장(참고만, 고치지 않아요): ${item.before}`] : []),
+      ...(item.after ? [`- 바로 뒤 문장(참고만, 고치지 않아요): ${item.after}`] : []),
+    ].join("\n"),
+  );
+  return join([
+    `사주 풀이 책에서 아래 문장들만 기계 검사에 걸렸어요. 나머지 글은 그대로 두니, 걸린 문장만 고쳐 써 주세요.${input.nickname ? ` 독자는 '${input.nickname}' 님이에요.` : ""}`,
+    list("# 고쳐 쓰는 법", [
+      "고칠 점이 가리킨 부분만 바꾸고, 뜻·말투·길이는 원래 문장과 비슷하게 둬요.",
+      "앞뒤 문장과 자연스럽게 이어지게 쓰고, 앞뒤 문장의 내용을 되풀이하지 않아요.",
+      "원래 문장 수를 넘기지 말고 줄바꿈 없이 써요. 원래 문장이 문장부호로 끝났으면 같은 부호로 끝내요.",
+      "걸린 낱말을 비슷한 다른 금지 낱말로 바꾸지 않아요(예: '무조건' → '반드시'도 안 돼요).",
+    ]),
+    ["# 고칠 문장", ...items].join("\n\n"),
+    list("# 허용 숫자(이 밖에는 작은 일상 수량만, 그 밖의 수는 한글로)", [input.allowedNumbers.join(", ")]),
+    list("# 고민 종류 주의", input.concern ? KIND_GUARDS[input.concern.kind] : []),
+    list("# 이미 괄호 풀이를 붙인 용어(다시 괄호를 달지 않아요)", input.glossedTerms),
+    '# 응답 형식\n{"repairs": [{"id": "s1", "sentence": "고친 문장"}]} — 위 문장 id마다 하나씩, 다른 칸 없이 JSON 하나로 내요.',
+    selfCheck(["허용 숫자 밖의 아라비아 숫자, 금액·비율 숫자가 없나요?"]),
   ]);
 }

@@ -3,12 +3,13 @@ import type { z } from "zod";
 import type { CheckContext, CheckResult, Violation } from "../check/types.ts";
 import { MAX_ATTEMPTS } from "./budget.ts";
 import { type JsonSchema, ProviderError, type Usage } from "./provider.ts";
+import { type Located, problemLine } from "./repair.ts";
 import type { AttemptRecord, WriterDeps } from "./types.ts";
 
 export type AttemptOutcome =
-  | { kind: "ok"; json: unknown; model: string; usage: Usage }
+  | { kind: "ok"; json: unknown; model: string; usage: Usage; latencyMs: number }
   | { kind: "budget" }
-  | { kind: "error"; error: ProviderError };
+  | { kind: "error"; error: ProviderError; latencyMs: number };
 
 export function maxAttempts(deps: WriterDeps): number {
   return Math.max(1, deps.maxAttempts ?? MAX_ATTEMPTS);
@@ -20,14 +21,16 @@ export async function sendRequest(
   request: { system: string; prompt: string; schema: JsonSchema },
 ): Promise<AttemptOutcome> {
   if (!deps.budget.take()) return { kind: "budget" };
+  const started = performance.now();
+  const elapsed = () => Math.round(performance.now() - started);
   try {
     const result = await deps.provider.generateJson({
       ...request,
       ...(deps.model === undefined ? {} : { model: deps.model }),
     });
-    return { kind: "ok", ...result };
+    return { kind: "ok", ...result, latencyMs: elapsed() };
   } catch (error) {
-    if (error instanceof ProviderError) return { kind: "error", error };
+    if (error instanceof ProviderError) return { kind: "error", error, latencyMs: elapsed() };
     throw error;
   }
 }
@@ -37,12 +40,15 @@ export function attemptRecord(
   requested: string[],
   outcome: AttemptOutcome,
   problems: string[],
+  mode: AttemptRecord["mode"] = "write",
 ): AttemptRecord {
   return {
     attempt,
+    mode,
     requested,
     model: outcome.kind === "ok" ? outcome.model : outcome.kind === "error" ? outcome.error.model : null,
     usage: outcome.kind === "ok" ? outcome.usage : null,
+    latencyMs: outcome.kind === "budget" ? null : outcome.latencyMs,
     problems,
     error: outcome.kind === "error" ? { kind: outcome.error.kind, message: outcome.error.message } : null,
   };
@@ -60,13 +66,11 @@ export function issueFeedback(error: z.ZodError, max = 8): string[] {
   });
 }
 
-const QUOTES_PER_PLACE = 5;
+const PROBLEMS_PER_PLACE = 5;
 
-/** P03: 어디를(장·장면 이름) + 무엇을(인용). 한 곳에 다섯 개까지. */
-export function violationFeedback(where: string, violations: readonly Violation[]): string[] {
-  return violations
-    .slice(0, QUOTES_PER_PLACE)
-    .map((v) => `[${where}] ${v.message}${v.excerpt ? ` (“${v.excerpt}”)` : ""}`);
+/** P03: 어디를(장·장면 이름) + 무엇을(사전 문구 + 걸린 문장 전체). 한 조각에 다섯 개까지. */
+export function violationFeedback(where: string, text: string, located: readonly Located[]): string[] {
+  return located.slice(0, PROBLEMS_PER_PLACE).map((l) => problemLine(where, text, l));
 }
 
 /** 문자열 길이(공백 포함, 코드포인트 — 03 공통 원칙). */

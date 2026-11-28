@@ -86,12 +86,14 @@ describe("writeBookBasic", () => {
     expect(basic.chapters.find((c) => c.id === "question")?.content?.fields.choice).toBeTruthy();
   });
 
-  it("rewrites only the failing chapter and keeps the passing one (P05)", async () => {
-    const { provider, deps: d } = deps([
-      autoReply((path, value) => (path.join(".") === "months.paragraphs.1" ? `반드시 ${value}` : value)),
-      autoReply(),
-      autoReply(),
-    ]);
+  it("rewrites only the failing chapter when its problems are not all sentence-local (P05)", async () => {
+    // 단정어(문장 안) + 하한 미달(장 전체) → 문장 고치기가 아니라 장 다시 쓰기
+    const mixed = autoReply((path, value) =>
+      path.join(".") === "months.paragraphs"
+        ? [paragraph(100, "반드시 짧아요. "), paragraph(100, "짧아요. ")]
+        : value,
+    );
+    const { provider, deps: d } = deps([mixed, autoReply(), autoReply()]);
     const basic = await writeBookBasic(reading, WORK_KIND, d);
     expect(basic.status).toBe("complete");
     expect(provider.requests.map(requestedChapters)).toEqual([
@@ -101,9 +103,12 @@ describe("writeBookBasic", () => {
     ]);
     const retry = provider.requests[1]?.prompt ?? "";
     expect(retry).toContain("직전 응답에서 고칠 점:");
-    expect(retry).toContain("- [다가오는 세 달 장] ‘반드시’ 같은 단정어를 빼고 다시 써 주세요. (“반드시”)");
+    expect(retry).toContain(
+      "- [다가오는 세 달 장] ‘반드시’ 같은 단정어를 빼고 다시 써 주세요. 걸린 문장: “반드시 짧아요.”",
+    );
+    expect(retry).toContain("하한");
     expect(retry).toContain("# 같은 묶음에서 이미 통과한 장");
-    expect(basic.calls[0]?.attempts).toHaveLength(2);
+    expect(basic.calls[0]?.attempts.map((a) => a.mode)).toEqual(["write", "write"]);
     expect(basic.calls[0]?.status).toBe("done");
   });
 
@@ -124,11 +129,13 @@ describe("writeBookBasic", () => {
     ]);
   });
 
-  it("leaves a resumable partial result after two failed attempts, then resumes only the rest", async () => {
+  it("leaves a resumable partial result when the sentence repair adds a new violation", async () => {
     const bad = autoReply((path, value) =>
       path.join(".") === "theme.doNot" ? "점수를 매겨 보지 않아요." : value,
     );
-    const first = deps([autoReply(), bad, bad]);
+    // 고친 문장에 새 hard 문제(반드시) → 두 번째 시도도 실패
+    const badRepair: FakeReply = { json: { repairs: [{ id: "s1", sentence: "반드시 매기지 않아요." }] } };
+    const first = deps([autoReply(), bad, badRepair]);
     const partial = await writeBookBasic(reading, LOVE, first.deps);
     expect(partial.status).toBe("partial");
     expect(statuses(partial)).toEqual(["done", "done", "done", "done", "failed"]);
@@ -138,13 +145,21 @@ describe("writeBookBasic", () => {
     ]);
     // 실패한 장에는 가짜 글이 없다
     expect(partial.chapters.find((c) => c.id === "theme")?.content).toBeNull();
-    // 두 번째 시도는 실패한 장만
+    // 두 번째 시도는 걸린 문장만(호출당 2번, 예산 차감)
     expect(first.provider.requests.map(requestedChapters)).toEqual([
       ["intro", "question"],
       ["months", "years", "theme"],
-      ["theme"],
+      ["repairs"],
     ]);
+    expect(first.deps.budget.spent).toBe(3);
+    const book2 = partial.calls[1];
+    expect(book2?.attempts.map((a) => [a.mode, a.requested])).toEqual([
+      ["write", ["months", "years", "theme"]],
+      ["repair", ["theme"]],
+    ]);
+    expect(book2?.attempts[1]?.problems.join("\n")).toContain("걸린 문장: “반드시 매기지 않아요.”");
 
+    // 이어서 쓰기는 실패한 장을 처음부터(장 전체) 쓴다
     const second = deps([autoReply()]);
     const resumed = await writeBookBasic(reading, LOVE, second.deps, { resume: partial });
     expect(resumed.status).toBe("complete");
@@ -164,7 +179,8 @@ describe("writeBookBasic", () => {
 
     // 첫 호출이 실패하면 두 번째 호출은 보내지 않는다(blocked)
     const failing = autoReply((path, value) => (path.join(".") === "intro.title" ? "반드시 읽을 장" : value));
-    const two = deps([failing, failing, autoReply()], 2);
+    const stillFailing: FakeReply = { json: { repairs: [{ id: "s1", sentence: "반드시 읽어 볼 장" }] } };
+    const two = deps([failing, stillFailing, autoReply()], 2);
     const failed = await writeBookBasic(reading, WORK_KIND, two.deps);
     expect(failed.status).toBe("partial");
     expect(failed.calls.map((c) => [c.status, c.failure])).toEqual([

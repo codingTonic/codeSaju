@@ -1,6 +1,7 @@
 // ③ 책형 리포트 생성: 기본편(호출 1~2번) → "더 깊이 읽기" 심화편(호출 2번). design.md 5.1·5.2, 03 2장.
 // - 호출은 순서대로. 호출마다 최대 2번 시도(T14), 요청 전에 예산 차감(P06).
 // - 일부 장만 문제면 그 장만 다시 쓰고(P05), 통과한 장은 그대로 둔다(P08 최선 초안: 통과한 판을 버리지 않음).
+// - 다시 쓸 장의 문제가 모두 문장 안의 낱말 문제(단정어·숫자 등)면 장 전체 대신 걸린 문장만 다시 받아 끼운다(repair.ts).
 // - 호출이 실패하면 뒤 호출은 보내지 않고 "이어서 쓰기"가 되는 상태로 남긴다(T15·P11). 가짜 글로 채우지 않는다.
 // - 뒤 호출은 앞에서 괄호 풀이를 붙인 용어(W03)와 행동 줄(W11)을 받고, 심화편은 기본편 장 제목·요지를 받는다.
 import {
@@ -14,7 +15,9 @@ import {
   type Part,
   windowFacts,
 } from "@paseo/content";
+import type { Violation } from "../check/types.ts";
 import {
+  type AttemptOutcome,
   attemptRecord,
   charCount,
   checkFragment,
@@ -26,7 +29,20 @@ import {
 } from "./attempt.ts";
 import { toProviderSchema } from "./json-schema.ts";
 import { bookCheckContext, bookMaterial, cardLines } from "./material.ts";
-import { BODY_SYSTEM, bookPrompt, type KeptChapter } from "./prompts.ts";
+import { BODY_SYSTEM, bookPrompt, type KeptChapter, paragraphTarget, repairPrompt } from "./prompts.ts";
+import {
+  fitReplacement,
+  isSentenceLocal,
+  type Located,
+  locate,
+  locatedSentences,
+  type RepairItem,
+  readRepairs,
+  repairSchema,
+  type Span,
+  sentenceSpans,
+  splice,
+} from "./repair.ts";
 import { bookCallSchema } from "./schemas.ts";
 import {
   type BookPartResult,
@@ -36,6 +52,9 @@ import {
   type ChapterResult,
   type ConcernInput,
   resolveConcern,
+  type TraceLength,
+  type TraceRepair,
+  type TraceViolation,
   type VideoScriptResult,
   type WriterDeps,
   type WrittenChapter,
@@ -88,10 +107,23 @@ function gistOf(paragraphs: readonly string[]): string {
 
 // ── 장 하나 평가 ───────────────────────────────────────────────
 
+type Path = (string | number)[];
+
+/** 장 안의 글 칸 하나(제목·문단·칸 값)와 그 칸의 hard 문제 — 문장 고치기 대상. text는 응답 원문 그대로. */
+interface LeafIssue {
+  path: Path;
+  text: string;
+  located: Located[];
+}
+
 interface ChapterEvaluation {
   chapter: WrittenChapter | null;
   problems: string[];
   notes: string[];
+  violations: TraceViolation[];
+  length: number;
+  /** 남은 문제가 모두 문장 안에서 끝나는 낱말 문제면 걸린 칸들(문장 고치기), 아니면 null(장 다시 쓰기) */
+  repair: LeafIssue[] | null;
 }
 
 function coverageProblem(
@@ -105,6 +137,11 @@ function coverageProblem(
   return ok ? [] : [`[${where}] ${what}를 하나씩 모두 채워 주세요: ${want.join(", ")}.`];
 }
 
+function traceViolation(part: string, violation: Violation, sentences: string[]): TraceViolation {
+  const { rule, code, severity, message } = violation;
+  return { part, rule, code, severity, message, sentences };
+}
+
 function evaluateChapter(
   plan: ChapterPlan,
   raw: RawChapter,
@@ -116,16 +153,30 @@ function evaluateChapter(
   const where = `${plan.title} 장`;
   const problems: string[] = [];
   const notes: string[] = [];
+  const violations: TraceViolation[] = [];
+  const leaves: LeafIssue[] = [];
   const glossed: string[] = [];
   const actions: string[] = [];
+  let structural = false;
+  const structure = (found: string[]) => {
+    if (found.length > 0) structural = true;
+    problems.push(...found);
+  };
 
-  const run = (text: string, isAction = false): string => {
-    const checked = checkFragment(deps.check, text, {
+  const run = (text: string, path: Path, isAction = false): string => {
+    const leafContext = {
       ...context,
       glossedTerms: [...context.glossedTerms, ...glossed],
       priorActions: [...context.priorActions, ...actions],
-    });
-    problems.push(...violationFeedback(where, checked.hard));
+    };
+    const checked = checkFragment(deps.check, text, leafContext);
+    const located = locate(deps.check, text, leafContext, checked.hard);
+    problems.push(...violationFeedback(where, text, located));
+    if (located.length > 0) leaves.push({ path, text, located });
+    violations.push(
+      ...located.map((l) => traceViolation(plan.id, l.violation, locatedSentences(text, l))),
+      ...checked.soft.map((v) => traceViolation(plan.id, v, [])),
+    );
     notes.push(...checked.soft.map((v) => `${plan.id}: ${v.rule} ${v.code}`));
     glossed.push(...checked.result.newGlossedTerms.filter((t) => !glossed.includes(t)));
     actions.push(...checked.result.actions);
@@ -134,37 +185,40 @@ function evaluateChapter(
   };
 
   // 칸 값: 글은 검사(행동 칸은 행동 줄로 모음), enum·숫자는 그대로.
-  const walk = (key: string, value: unknown): unknown => {
-    if (typeof value === "string") return PLAIN_KEYS.has(key) ? value : run(value, ACTION_KEYS.has(key));
-    if (Array.isArray(value)) return value.map((item) => walk(key, item));
+  const walk = (key: string, value: unknown, path: Path): unknown => {
+    if (typeof value === "string") {
+      return PLAIN_KEYS.has(key) ? value : run(value, path, ACTION_KEYS.has(key));
+    }
+    if (Array.isArray(value)) return value.map((item, i) => walk(key, item, [...path, i]));
     if (typeof value === "object" && value !== null) {
-      return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, walk(k, v)]));
+      return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, walk(k, v, [...path, k])]));
     }
     return value;
   };
 
-  const title = run(raw.title);
-  const paragraphs = raw.paragraphs.filter((p) => p.trim() !== "").map((p) => run(p));
+  const title = run(raw.title, ["title"]);
+  const paragraphs = raw.paragraphs.flatMap((p, i) => (p.trim() === "" ? [] : [run(p, ["paragraphs", i])]));
   const fields = Object.fromEntries(
     Object.entries(raw)
       .filter(([key]) => !COMMON_KEYS.has(key))
-      .map(([key, value]) => [key, walk(key, value)]),
+      .map(([key, value]) => [key, walk(key, value, [key])]),
   ) as ChapterFields;
 
-  if (paragraphs.length < 2) problems.push(`[${where}] 문단을 두 개 이상으로 나눠 써 주세요.`);
+  if (paragraphs.length < 2) structure([`[${where}] 문단을 두 개 이상으로 나눠 써 주세요.`]);
   const length = paragraphs.reduce((sum, p) => sum + charCount(p), 0);
   if (length < plan.floor) {
     const target = Math.min(Math.round(plan.length[0] * 1.1), plan.length[1]);
-    problems.push(
-      `[${where}] 문단 합계가 공백 포함 ${length}자로 하한 ${plan.floor}자보다 짧아요. 해요체를 지키면서 같은 말을 되풀이하지 말고 공백 포함 ${target}자 안팎으로 늘려 주세요.`,
-    );
+    const want = Math.max(paragraphTarget(plan.length), paragraphs.length + 1);
+    structure([
+      `[${where}] 문단 합계가 공백 포함 ${length}자로 하한 ${plan.floor}자보다 짧아요. 해요체를 지키면서 같은 말을 되풀이하지 말고 공백 포함 ${target}자 안팎으로 늘려 주세요. 지금 문단 ${paragraphs.length}개 — 새 근거나 생활 장면을 담은 문단을 보태 ${want}개 이상으로 써 주세요.`,
+    ]);
   } else if (length < plan.length[0]) {
     notes.push(`${plan.id}: 권장 분량 미달(${length} < ${plan.length[0]})`);
   }
   if (fields.windows) {
     const names = windowFacts(reading).map((w) => w.name);
-    problems.push(
-      ...coverageProblem(
+    structure(
+      coverageProblem(
         where,
         "windows의 절기",
         fields.windows.map((w) => w.term),
@@ -174,8 +228,8 @@ function evaluateChapter(
   }
   if (fields.years) {
     const year = reading.luck.annualYear;
-    problems.push(
-      ...coverageProblem(
+    structure(
+      coverageProblem(
         where,
         "years의 연도",
         fields.years.map((y) => y.year),
@@ -185,8 +239,8 @@ function evaluateChapter(
   }
   if (fields.keyYears) {
     const want = bookPlan.newDecade.keyYears;
-    problems.push(
-      ...coverageProblem(
+    structure(
+      coverageProblem(
         where,
         "keyYears의 연도",
         fields.keyYears.map((y) => y.year),
@@ -194,7 +248,12 @@ function evaluateChapter(
       ),
     );
   }
-  if (problems.length > 0) return { chapter: null, problems, notes };
+  if (problems.length > 0) {
+    const located = leaves.flatMap((leaf) => leaf.located);
+    const local = located.every((l) => isSentenceLocal(l.violation) && l.spans.length > 0);
+    const repair = !structural && located.length > 0 && local ? leaves : null;
+    return { chapter: null, problems, notes, violations, length, repair };
+  }
   return {
     chapter: {
       id: plan.id,
@@ -209,7 +268,109 @@ function evaluateChapter(
     },
     problems,
     notes,
+    violations,
+    length,
+    repair: null,
   };
+}
+
+// ── 문장 고치기 요청 ─────────────────────────────────────────────
+
+/** 문장 고치기 한 번에 보낼 문장 상한. 넘으면 장 다시 쓰기가 낫다. */
+const REPAIR_MAX_SENTENCES = 12;
+
+/** 지난 시도의 실패한 장 초안(응답 원문)과 걸린 칸 — 다음 시도가 문장만 고칠 수 있을 때. */
+interface RepairDraft {
+  raw: RawChapter;
+  leaves: LeafIssue[];
+}
+
+interface PlacedItem extends RepairItem {
+  chapter: ChapterId;
+  path: Path;
+  span: Span;
+}
+
+function repairItems(
+  pending: readonly ChapterId[],
+  drafts: ReadonlyMap<ChapterId, RepairDraft>,
+  chapterPlan: (id: ChapterId) => ChapterPlan,
+): PlacedItem[] {
+  const items: PlacedItem[] = [];
+  for (const chapter of pending) {
+    const where = `${chapterPlan(chapter).title} 장`;
+    for (const leaf of drafts.get(chapter)?.leaves ?? []) {
+      const spans = sentenceSpans(leaf.text);
+      const fixes = new Map<number, string[]>();
+      for (const located of leaf.located) {
+        for (const span of located.spans) {
+          const list = fixes.get(span.start) ?? [];
+          if (!list.includes(located.violation.message)) list.push(located.violation.message);
+          fixes.set(span.start, list);
+        }
+      }
+      spans.forEach((span, index) => {
+        const found = fixes.get(span.start);
+        if (!found) return;
+        const at = (s: Span | undefined) => (s ? leaf.text.slice(s.start, s.end) : null);
+        items.push({
+          id: `s${items.length + 1}`,
+          where,
+          sentence: leaf.text.slice(span.start, span.end),
+          fixes: found,
+          before: at(spans[index - 1]),
+          after: at(spans[index + 1]),
+          chapter,
+          path: leaf.path,
+          span,
+        });
+      });
+    }
+  }
+  return items;
+}
+
+function valueAt(root: unknown, path: Path): unknown {
+  let node = root;
+  for (const key of path) node = (node as Record<string | number, unknown>)[key];
+  return node;
+}
+
+function setAt(root: unknown, path: Path, value: unknown): void {
+  const parent = valueAt(root, path.slice(0, -1)) as Record<string | number, unknown>;
+  const key = path.at(-1);
+  if (key === undefined) throw new Error("setAt: empty path");
+  parent[key] = value;
+}
+
+/** 새 문장을 원래 자리에 끼운 장 초안들. 나머지 글은 바이트 그대로. */
+function splicedDrafts(
+  pending: readonly ChapterId[],
+  drafts: ReadonlyMap<ChapterId, RepairDraft>,
+  items: readonly PlacedItem[],
+  replacements: ReadonlyMap<string, string>,
+): Record<string, RawChapter> {
+  const data: Record<string, RawChapter> = {};
+  for (const chapter of pending) {
+    const draft = drafts.get(chapter);
+    if (!draft) continue;
+    const raw = structuredClone(draft.raw);
+    const byPath = new Map<string, PlacedItem[]>();
+    for (const item of items.filter((i) => i.chapter === chapter)) {
+      const key = JSON.stringify(item.path);
+      byPath.set(key, [...(byPath.get(key) ?? []), item]);
+    }
+    for (const group of byPath.values()) {
+      const path = group[0]?.path ?? [];
+      const edits = group.map((item) => ({
+        span: item.span,
+        text: fitReplacement(item.sentence, replacements.get(item.id) ?? item.sentence),
+      }));
+      setAt(raw, path, splice(String(valueAt(raw, path)), edits));
+    }
+    data[chapter] = raw;
+  }
+  return data;
 }
 
 // ── 호출 하나 ─────────────────────────────────────────────────
@@ -238,18 +399,33 @@ interface CallOutcome {
   halted: boolean;
 }
 
+/** 요청 하나의 결과: 보내지 못함 · 공급자 오류 · 형식 오류 · 장 초안. */
+type Requested =
+  | { kind: "budget" }
+  | { kind: "error"; outcome: AttemptOutcome & { kind: "error" } }
+  | {
+      kind: "invalid";
+      outcome: AttemptOutcome;
+      problems: string[];
+      draft: unknown;
+      repairs: TraceRepair[] | null;
+    }
+  | {
+      kind: "ok";
+      outcome: AttemptOutcome;
+      data: Record<string, RawChapter>;
+      draft: unknown;
+      repairs: TraceRepair[] | null;
+    };
+
 async function runCall(run: CallRun): Promise<CallOutcome> {
   const { reading, plan, call, deps } = run;
-  const record: CallRecord = {
-    key: `book-${call.call}`,
-    status: "pending",
-    attempts: [],
-    failure: null,
-    notes: [],
-  };
+  const key = `book-${call.call}`;
+  const record: CallRecord = { key, status: "pending", attempts: [], failure: null, notes: [] };
   const written = new Map(run.kept);
   let pending = call.chapters.filter((id) => !written.has(id));
   let feedback: string[] = [];
+  let drafts = new Map<ChapterId, RepairDraft>();
   let halted = false;
   const chapterPlan = (id: ChapterId): ChapterPlan => {
     const found = plan.chapters.find((c) => c.id === id);
@@ -257,10 +433,7 @@ async function runCall(run: CallRun): Promise<CallOutcome> {
     return found;
   };
 
-  for (let attempt = 1; attempt <= maxAttempts(deps) && pending.length > 0; attempt++) {
-    // 같은 호출에서 이미 통과한 장의 풀이·행동은 이번 글의 '앞선 것'으로 본다.
-    const keptChapters = call.chapters.flatMap((id) => written.get(id) ?? []);
-    const before = advance(run.carry, keptChapters);
+  const writeChapters = async (before: CarryState, keptChapters: WrittenChapter[]): Promise<Requested> => {
     const schema = bookCallSchema(pending, plan, reading);
     const prompt = bookPrompt({
       plan,
@@ -281,30 +454,115 @@ async function runCall(run: CallRun): Promise<CallOutcome> {
       prompt,
       schema: toProviderSchema(schema),
     });
-    if (outcome.kind === "budget") {
+    if (outcome.kind === "budget") return { kind: "budget" };
+    if (outcome.kind === "error") return { kind: "error", outcome };
+    const parsed = schema.safeParse(outcome.json);
+    if (!parsed.success) {
+      const problems = issueFeedback(parsed.error);
+      return { kind: "invalid", outcome, problems, draft: outcome.json, repairs: null };
+    }
+    const data = parsed.data as Record<string, RawChapter>;
+    return { kind: "ok", outcome, data, draft: outcome.json, repairs: null };
+  };
+
+  const repairSentences = async (before: CarryState, items: PlacedItem[]): Promise<Requested> => {
+    const ids = items.map((i) => i.id);
+    const schema = repairSchema(ids);
+    const prompt = repairPrompt({
+      items,
+      concern: run.concern,
+      nickname: run.nickname,
+      allowedNumbers: call.allowedNumbers,
+      glossedTerms: before.glossedTerms,
+    });
+    const outcome = await sendRequest(deps, {
+      system: BODY_SYSTEM,
+      prompt,
+      schema: toProviderSchema(schema),
+    });
+    if (outcome.kind === "budget") return { kind: "budget" };
+    if (outcome.kind === "error") return { kind: "error", outcome };
+    const traced = (got: ReadonlyMap<string, string> | null): TraceRepair[] =>
+      items.map((i) => {
+        const replacement = got?.get(i.id);
+        return {
+          id: i.id,
+          part: i.chapter,
+          sentence: i.sentence,
+          fixes: i.fixes,
+          replacement: replacement === undefined ? null : fitReplacement(i.sentence, replacement),
+        };
+      });
+    const parsed = schema.safeParse(outcome.json);
+    if (!parsed.success) {
+      const problems = issueFeedback(parsed.error);
+      return { kind: "invalid", outcome, problems, draft: outcome.json, repairs: traced(null) };
+    }
+    const got = readRepairs(ids, parsed.data.repairs);
+    if (!got) {
+      const problems = [`응답 형식: 'repairs' 칸에 문장 id(${ids.join(", ")})를 하나씩 모두 넣어 주세요.`];
+      return { kind: "invalid", outcome, problems, draft: outcome.json, repairs: traced(null) };
+    }
+    const data = splicedDrafts(pending, drafts, items, got);
+    return { kind: "ok", outcome, data, draft: null, repairs: traced(got) };
+  };
+
+  for (let attempt = 1; attempt <= maxAttempts(deps) && pending.length > 0; attempt++) {
+    // 같은 호출에서 이미 통과한 장의 풀이·행동은 이번 글의 '앞선 것'으로 본다.
+    const keptChapters = call.chapters.flatMap((id) => written.get(id) ?? []);
+    const before = advance(run.carry, keptChapters);
+    // 지난 시도에서 실패한 장이 모두 문장 안의 낱말 문제뿐이면 그 문장만 다시 받는다.
+    const items = pending.every((id) => drafts.has(id)) ? repairItems(pending, drafts, chapterPlan) : [];
+    const mode = items.length > 0 && items.length <= REPAIR_MAX_SENTENCES ? "repair" : "write";
+    const requested = mode === "repair" ? [...pending] : null;
+    const result =
+      mode === "repair" ? await repairSentences(before, items) : await writeChapters(before, keptChapters);
+
+    if (result.kind === "budget") {
       record.failure = "budget";
       break;
     }
-    if (outcome.kind === "error") {
-      record.attempts.push(attemptRecord(attempt, [...pending], outcome, [UNREADABLE_FEEDBACK]));
+    if (result.kind === "error") {
+      const attemptLog = attemptRecord(attempt, [...pending], result.outcome, [UNREADABLE_FEEDBACK], mode);
+      record.attempts.push(attemptLog);
+      deps.trace?.({
+        call: key,
+        record: attemptLog,
+        draft: null,
+        repairs: null,
+        violations: [],
+        lengths: [],
+      });
       record.failure = "provider";
-      if (outcome.error.halts) {
+      if (result.outcome.error.halts) {
         halted = true;
         break;
       }
       feedback = [UNREADABLE_FEEDBACK];
       continue;
     }
-    const parsed = schema.safeParse(outcome.json);
-    if (!parsed.success) {
-      const problems = issueFeedback(parsed.error);
-      record.attempts.push(attemptRecord(attempt, [...pending], outcome, problems));
+    if (result.kind === "invalid") {
+      const attemptLog = attemptRecord(attempt, [...pending], result.outcome, result.problems, mode);
+      record.attempts.push(attemptLog);
+      deps.trace?.({
+        call: key,
+        record: attemptLog,
+        draft: result.draft,
+        repairs: result.repairs,
+        violations: [],
+        lengths: [],
+      });
       record.failure = "check";
-      feedback = problems;
+      // 문장 고치기 응답이 깨졌으면 지난 초안은 그대로 두고, 고칠 점은 지난 초안 것을 유지한다.
+      if (mode === "write") feedback = result.problems;
       continue;
     }
-    const data = parsed.data as Record<string, RawChapter>;
+
+    const { data } = result;
     const problems: string[] = [];
+    const violations: TraceViolation[] = [];
+    const lengths: TraceLength[] = [];
+    const nextDrafts = new Map<ChapterId, RepairDraft>();
     let state = before;
     for (const id of call.chapters) {
       const raw = data[id];
@@ -317,23 +575,42 @@ async function runCall(run: CallRun): Promise<CallOutcome> {
         carry: state,
         shown: run.shown,
       });
-      const evaluation = evaluateChapter(chapterPlan(id), raw, plan, reading, deps, context);
+      const chapter = chapterPlan(id);
+      const evaluation = evaluateChapter(chapter, raw, plan, reading, deps, context);
       record.notes.push(...evaluation.notes);
       problems.push(...evaluation.problems);
+      violations.push(...evaluation.violations);
+      lengths.push({
+        id,
+        length: evaluation.length,
+        floor: chapter.floor,
+        passed: evaluation.chapter !== null,
+      });
       if (evaluation.chapter) {
         written.set(id, evaluation.chapter);
         state = advance(state, [evaluation.chapter]);
+      } else if (evaluation.repair) {
+        nextDrafts.set(id, { raw, leaves: evaluation.repair });
       }
     }
+    drafts = nextDrafts;
     pending = pending.filter((id) => !written.has(id));
-    record.attempts.push(
-      attemptRecord(
-        attempt,
-        call.chapters.filter((id) => data[id]),
-        outcome,
-        problems,
-      ),
+    const attemptLog = attemptRecord(
+      attempt,
+      requested ?? call.chapters.filter((id) => data[id]),
+      result.outcome,
+      problems,
+      mode,
     );
+    record.attempts.push(attemptLog);
+    deps.trace?.({
+      call: key,
+      record: attemptLog,
+      draft: result.draft,
+      repairs: result.repairs,
+      violations,
+      lengths,
+    });
     record.failure = pending.length === 0 ? null : "check";
     feedback = problems;
   }

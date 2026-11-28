@@ -65,7 +65,9 @@ describe("writeVideoScript", () => {
     expect(provider.requests).toHaveLength(2);
     const second = provider.requests[1]?.prompt ?? "";
     expect(second).toContain("직전 응답에서 고칠 점:");
-    expect(second).toContain("- [타고난 모습 장면] ‘반드시’ 같은 단정어를 빼고 다시 써 주세요. (“반드시”)");
+    expect(second).toContain(
+      "- [타고난 모습 장면] ‘반드시’ 같은 단정어를 빼고 다시 써 주세요. 걸린 문장: “반드시 봄볕을 따라가요”",
+    );
     expect(provider.requests[0]?.prompt).not.toContain("직전 응답에서 고칠 점:");
     expect(result.call.attempts.map((a) => a.problems.length > 0)).toEqual([true, false]);
   });

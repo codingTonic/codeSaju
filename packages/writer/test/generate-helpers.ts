@@ -70,6 +70,20 @@ export function paragraph(chars: number, seed = ""): string {
   return text.trim();
 }
 
+/** 장별 문단 합계 겨냥(하한과 상한(권장 최대 × 1.3) 사이, 권장 범위 안). 문단 넷으로 나눈다. */
+const CHAPTER_CHARS: Record<string, number> = {
+  intro: 400,
+  question: 1300,
+  months: 1000,
+  years: 800,
+  theme: 900,
+  "contrast-life": 1100,
+  "contrast-times": 900,
+  "new-decade": 900,
+  classics: 900,
+  ritual: 450,
+};
+
 type Override = (path: string[], value: unknown) => unknown;
 
 function fill(schema: JsonSchema, path: string[], index: number, override: Override | undefined): unknown {
@@ -94,7 +108,10 @@ function fill(schema: JsonSchema, path: string[], index: number, override: Overr
     const key = path.at(-2) === "paragraphs" ? "paragraphs" : path.at(-1);
     value =
       key === "paragraphs"
-        ? paragraph(320, `${path[0]} 장 ${path.at(-1)}번째 문단이에요. `)
+        ? paragraph(
+            Math.round((CHAPTER_CHARS[path[0] ?? ""] ?? 1280) / 4),
+            `${path[0]} 장 ${path.at(-1)}번째 문단이에요. `,
+          )
         : `${path.join(" ")} 칸에 맞춰 작은 일 하나를 해 봐요.`;
   } else if (schema.type === "number" || schema.type === "integer") {
     value = 0;
@@ -102,7 +119,7 @@ function fill(schema: JsonSchema, path: string[], index: number, override: Overr
   return override ? override(path, value) : value;
 }
 
-/** 요청의 JSON Schema를 보고 계약에 맞는 응답을 만든다(문단은 넉넉한 길이). override로 일부만 바꾼다. */
+/** 요청의 JSON Schema를 보고 계약에 맞는 응답을 만든다(문단 합계는 장마다 하한과 상한 사이). override로 일부만 바꾼다. */
 export function autoReply(override?: Override): FakeReply {
   return (request: GenerateJsonRequest) => ({ json: fill(request.schema, [], 0, override) });
 }

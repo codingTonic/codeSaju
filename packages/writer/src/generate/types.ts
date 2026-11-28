@@ -11,7 +11,7 @@ import {
 } from "@paseo/content";
 import type { CheckText, RuleId, Severity } from "../check/types.ts";
 import type { CallBudget } from "./budget.ts";
-import type { Provider, ProviderErrorKind, Usage } from "./provider.ts";
+import type { Provider, ProviderErrorKind, ThinkingLevel, Usage } from "./provider.ts";
 
 /** 고민 입력. 글은 비어 있으면 '종류만'(design.md 1.1). 고민이 없으면 null. */
 export interface ConcernInput {
@@ -40,7 +40,7 @@ export function resolveConcern(input: ConcernInput | null): ResolvedConcern {
 
 export interface WriterDeps {
   provider: Provider;
-  /** 글쓰기 검사(03 W01~W16). 생성기는 구현을 모르고 이 함수만 부른다. */
+  /** 글쓰기 검사(03 W01~W16·W18~W20). 생성기는 구현을 모르고 이 함수만 부른다. */
   check: CheckText;
   /** 풀이 하나의 요청 상한. 영상·책이 같이 쓸지는 부르는 쪽이 정한다. */
   budget: CallBudget;
@@ -48,6 +48,8 @@ export interface WriterDeps {
   model?: string;
   /** 호출 하나의 최대 시도. 기본 2(T14) */
   maxAttempts?: number;
+  /** 영상 자막 호출의 추론 깊이. 생략하면 video.ts CAPTION_THINKING("low"), null이면 모델 기본값 */
+  captionThinking?: ThinkingLevel | null;
   /** 진단용: 시도마다 초안·검사 결과를 받는다(견본 스크립트·운영 점검). 결과 형식에는 남기지 않는다. */
   trace?: (event: AttemptTrace) => void;
 }
@@ -56,9 +58,9 @@ export interface WriterDeps {
 
 export interface AttemptRecord {
   attempt: number;
-  /** write: 장(장면) 전체를 씀 · repair: 걸린 문장만 다시 받아 끼움 */
+  /** write: 장(장면) 전체를 씀 · repair: 걸린 문장(책)이나 걸린 장면(영상)만 다시 받아 끼움 */
   mode: "write" | "repair";
-  /** 이 시도에서 요청한 장 id(영상은 "video") */
+  /** 이 시도에서 요청한 장 id(영상은 "video", 장면 고치기면 그 장면 id) */
   requested: string[];
   model: string | null;
   usage: Usage | null;

@@ -78,6 +78,15 @@ describe("GeminiProvider", () => {
     expect(config?.responseJsonSchema).toEqual({ type: "object" });
     expect(config?.store).toBe(false);
     expect(config?.maxOutputTokens).toBe(14_000);
+    expect(config?.thinkingConfig).toBeUndefined();
+  });
+
+  it("limits thinking with thinkingConfig.thinkingLevel only when the request asks for it", async () => {
+    const { p, seen } = provider([response('{"ok": true}'), response('{"ok": true}')]);
+    await p.generateJson({ ...REQUEST, thinking: "low" });
+    await p.generateJson({ ...REQUEST, thinking: "minimal" });
+    expect(seen[0]?.config?.thinkingConfig).toEqual({ thinkingLevel: "LOW" });
+    expect(seen[1]?.config?.thinkingConfig).toEqual({ thinkingLevel: "MINIMAL" });
   });
 
   it("waits for the RetryInfo delay (clamped to 2~60 s) on 429 and retries the last model up to three times", async () => {

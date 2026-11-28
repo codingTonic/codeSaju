@@ -61,6 +61,34 @@ export const FINANCE_NUMBER = /\p{Nd}+(?:\.\p{Nd}+)?\s*%|\p{Nd}[\p{Nd},]*\s*(?:�
 /** W11 목록 줄(행동 줄) 머리. lexicon `aActionLine` */
 export const ACTION_LINE = /^\s*(?:[-*]|\p{Nd}+[.)])\s+/u;
 
+// ── 4단계 실측 뒤 추가한 규칙(W18~W20, origin added 2026-11-28) ─────────────────────────
+
+/**
+ * W18 일반론: 사람 일반에 대한 법칙처럼 말하는 문장(W17-6, 품질 가이드 Q4 바넘 방지). lexicon `generalLaw`.
+ * 누구나/누구에게나 + 같은 문장 40자 안의 '마련이'·'찾아오'·'겪', '~기/게 마련이', '많은 분이', '대부분의 사람', '흔히들'.
+ * '누구나 할 수 있는 작은 일'·'마련해 두면'·'많은 사람이 모인 자리'는 통과한다.
+ */
+export const GENERAL_LAW =
+  /(?<![가-힣])누구(?:에게|한테)?(?:나|든지)[^.!?…\n]{0,40}?(?:마련(?:이|인)|찾아[오올와온]|겪)|(?:기|게)\s*마련(?:이|인)|(?<![가-힣])많은\s*(?:분|사람)들?(?:이|은|께서)(?![가-힣])(?!\s*(?:모인|모이는|모여|북적))|(?<![가-힣])대부분의\s*(?:분|사람)|(?<![가-힣])흔히들/gu;
+
+/** W19 추상어(soft): W17-8 목록. lexicon `abstractWord` */
+export const ABSTRACT_WORD =
+  /에너지|기운이\s*정돈|기회가\s*(?:활짝\s*)?열리|절호의\s*기회|통과의례|본질적으로|운명적으로/gu;
+
+/** W20 이중 공백(auto): 글자 사이의 공백 두 칸 이상. 줄바꿈은 건드리지 않는다. lexicon `doubleSpace` */
+export const DOUBLE_SPACE = /(?<=\S)[ \u00A0\u3000]{2,}(?=\S)/gu;
+
+/**
+ * W20 붙은 낱말 중복(hard): 같은 낱말·구절(한 낱말~네 낱말)을 공백만 두고 바로 되풀이. 둘째 것 뒤에 조사가 붙어도 잡는다.
+ * 그룹1 = 되풀이된 구절. 허용 목록(REPEAT_ALLOWED)과 한 글자 낱말 하나는 검사기가 거른다. lexicon `repeatedPhrase`
+ */
+export const REPEATED_PHRASE =
+  /(?<![가-힣])((?:[가-힣]+ +){0,3}[가-힣]+) +\1(?:[을를이가은는의도에만]|에서|으로|로)?(?![가-힣])/gu;
+
+/** W20 일부러 되풀이하는 말(첩어): '한 걸음 한 걸음', '조금씩 조금씩', '천천히 천천히' 등. lexicon `repeatedPhrase.allowed` */
+export const REPEAT_ALLOWED =
+  /^(?:한\s+[가-힣]+|[가-힣]+씩|천천히|하루|하나|조금|가만히|오래|멀리|자꾸|사이|구석|군데|마디|조각|가지|송이|차근차근)$/u;
+
 /** 맞는 곳이 있는가. String.prototype.search는 lastIndex를 쓰지도 바꾸지도 않는다. */
 export function has(pattern: RegExp, text: string): boolean {
   return text.search(pattern) !== -1;

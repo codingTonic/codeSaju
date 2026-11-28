@@ -6,6 +6,7 @@ import {
   type GenerateContentParameters,
   type GenerateContentResponse,
   GoogleGenAI,
+  ThinkingLevel as SdkThinkingLevel,
 } from "@google/genai";
 import {
   type GenerateJsonRequest,
@@ -13,6 +14,7 @@ import {
   type Provider,
   ProviderError,
   parseJsonText,
+  type ThinkingLevel,
 } from "./provider.ts";
 
 /** 실제 SDK 클라이언트 중 생성기가 쓰는 부분(테스트에서 바꿔 끼운다). */
@@ -52,6 +54,14 @@ export const GEMINI_DEFAULTS = {
 } as const;
 
 const BUSY_STATUS = new Set([408, 429, 500, 502, 503, 504]);
+
+/** 요청의 추론 깊이 → SDK thinkingConfig.thinkingLevel(@google/genai 3.6 ThinkingConfig). 3.5 이후 모델은 thinkingBudget 대신 이 값을 쓴다. */
+const THINKING_LEVELS: Record<ThinkingLevel, SdkThinkingLevel> = {
+  minimal: SdkThinkingLevel.MINIMAL,
+  low: SdkThinkingLevel.LOW,
+  medium: SdkThinkingLevel.MEDIUM,
+  high: SdkThinkingLevel.HIGH,
+};
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -222,6 +232,9 @@ export class GeminiProvider implements Provider {
             maxOutputTokens: this.options.maxOutputTokens,
             temperature: this.options.temperature,
             store: false,
+            ...(request.thinking
+              ? { thinkingConfig: { thinkingLevel: THINKING_LEVELS[request.thinking] } }
+              : {}),
             httpOptions: { timeout: this.options.timeoutMs, fetch: capture },
           },
         });

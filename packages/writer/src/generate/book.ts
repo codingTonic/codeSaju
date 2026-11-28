@@ -3,7 +3,9 @@
 // - 일부 장만 문제면 그 장만 다시 쓰고(P05), 통과한 장은 그대로 둔다(P08 최선 초안: 통과한 판을 버리지 않음).
 // - 다시 쓸 장의 문제가 모두 문장 안의 낱말 문제(단정어·숫자 등)면 장 전체 대신 걸린 문장만 다시 받아 끼운다(repair.ts).
 // - 호출이 실패하면 뒤 호출은 보내지 않고 "이어서 쓰기"가 되는 상태로 남긴다(T15·P11). 가짜 글로 채우지 않는다.
-// - 뒤 호출은 앞에서 괄호 풀이를 붙인 용어(W03)와 행동 줄(W11)을 받고, 심화편은 기본편 장 제목·요지를 받는다.
+// - 뒤 호출은 앞에서 괄호 풀이를 붙인 용어(W03)와 행동 줄(W11), 앞 장의 요지('이미 다룬 해석')를 받는다.
+//   같은 열 해를 여러 장이 받으면 계획(ChapterPlan.focus)이 장마다 다른 초점을 준다. 앞 장 문장과 거의 같은 문장은 soft 메모(W11 확장).
+// - 장 분량이 권장 최대의 1.3배를 넘으면 장 다시 쓰기, 1.15배를 넘으면 메모(W20).
 import {
   type BookPlan,
   buildBookPlan,
@@ -29,7 +31,15 @@ import {
 } from "./attempt.ts";
 import { toProviderSchema } from "./json-schema.ts";
 import { bookCheckContext, bookMaterial, cardLines } from "./material.ts";
-import { BODY_SYSTEM, bookPrompt, type KeptChapter, paragraphTarget, repairPrompt } from "./prompts.ts";
+import {
+  BODY_SYSTEM,
+  bookPrompt,
+  type KeptChapter,
+  LENGTH_SOFT_RATIO,
+  lengthCeiling,
+  paragraphTarget,
+  repairPrompt,
+} from "./prompts.ts";
 import {
   fitReplacement,
   isSentenceLocal,
@@ -97,12 +107,42 @@ function advance(carry: CarryState, chapters: readonly WrittenChapter[]): CarryS
   };
 }
 
-/** 첫 문단의 첫 문장(80자까지) — 심화편에 넘기는 요지 한 줄. */
-function gistOf(paragraphs: readonly string[]): string {
-  const first = paragraphs[0] ?? "";
-  const sentence = first.split(/(?<=[.!?])\s+/u)[0] ?? first;
+/** 문단의 첫 문장(80자까지). */
+function firstSentence(paragraph: string): string {
+  const sentence = paragraph.split(/(?<=[.!?])\s+/u)[0] ?? paragraph;
   const chars = [...sentence];
   return chars.length > GIST_MAX ? `${chars.slice(0, GIST_MAX).join("")}…` : sentence;
+}
+
+/** 첫 문단의 첫 문장(80자까지) — 요지 한 줄. */
+function gistOf(paragraphs: readonly string[]): string {
+  return firstSentence(paragraphs[0] ?? "");
+}
+
+/** 요지에서 괄호 한자 풀이를 뺀다(뒤 호출이 다시 풀이를 달지 않게). */
+const GLOSS_IN_GIST = /\s*\([^()]*\p{Script=Han}[^()]*\)/gu;
+
+/** '이미 다룬 해석'에 장마다 넣는 문단 첫 문장 수와 전체 상한. */
+const COVERED_PER_CHAPTER = 3;
+const COVERED_MAX = 24;
+/** 고민 글을 받아 쓴 장 — 고민 글을 보내지 않는 호출에는 요지 한 줄만 넘긴다(P02). */
+const CONCERN_CHAPTERS: ReadonlySet<ChapterId> = new Set(["question", "theme"]);
+
+/**
+ * 앞 장들의 요지(문단 첫 문장 세 개까지). 같은 열 해를 여러 장이 받을 때 앞 장의 해석을 되풀이하지 않게
+ * 뒤 호출의 프롬프트에 '이미 다룬 해석'으로 준다. 고민 글을 보내지 않는 호출에는 고민 장의 요지 한 줄만.
+ */
+export function coveredLines(chapters: readonly WrittenChapter[], sendsConcernText: boolean): string[] {
+  const lines = chapters.flatMap((chapter) => {
+    const topics =
+      CONCERN_CHAPTERS.has(chapter.id) && !sendsConcernText
+        ? [chapter.gist]
+        : chapter.paragraphs.slice(0, COVERED_PER_CHAPTER).map(firstSentence);
+    return unique(topics.map((t) => t.replace(GLOSS_IN_GIST, "").trim()).filter((t) => t !== "")).map(
+      (topic) => `${chapter.title}: ${topic}`,
+    );
+  });
+  return lines.slice(-COVERED_MAX);
 }
 
 // ── 장 하나 평가 ───────────────────────────────────────────────
@@ -206,6 +246,14 @@ function evaluateChapter(
 
   if (paragraphs.length < 2) structure([`[${where}] 문단을 두 개 이상으로 나눠 써 주세요.`]);
   const length = paragraphs.reduce((sum, p) => sum + charCount(p), 0);
+  const ceiling = lengthCeiling(plan.length);
+  if (length > ceiling) {
+    structure([
+      `[${where}] 문단 합계가 공백 포함 ${length}자로 권장 최대 ${plan.length[1]}자를 크게 넘어요(${ceiling}자를 넘으면 다시 써요). 같은 해석·같은 말을 덜어 내고 공백 포함 ${plan.length[1]}자 안쪽으로 줄여 주세요.`,
+    ]);
+  } else if (length > Math.round(plan.length[1] * LENGTH_SOFT_RATIO)) {
+    notes.push(`${plan.id}: W20 권장 최대의 ${LENGTH_SOFT_RATIO}배 초과(${length} > ${plan.length[1]})`);
+  }
   if (length < plan.floor) {
     const target = Math.min(Math.round(plan.length[0] * 1.1), plan.length[1]);
     const want = Math.max(paragraphTarget(plan.length), paragraphs.length + 1);
@@ -387,7 +435,8 @@ interface CallRun {
   shown: readonly string[];
   /** 프롬프트에 '이미 보여 준 문장'으로 적을 것(첫 호출의 카드, 심화편의 영상 맺음) */
   promptShown: readonly string[];
-  basicSummary: readonly string[];
+  /** 앞 호출(기본편 포함)에서 끝난 장 — 이미 다룬 해석·장 사이 비슷한 문장(W11 확장)의 비교 대상 */
+  earlier: readonly WrittenChapter[];
   /** 이 호출에서 이미 끝난 장(이어서 쓰기) */
   kept: ReadonlyMap<ChapterId, WrittenChapter>;
   deps: WriterDeps;
@@ -445,7 +494,7 @@ async function runCall(run: CallRun): Promise<CallOutcome> {
       glossedTerms: before.glossedTerms,
       priorActions: before.actions,
       shown: run.promptShown,
-      basicSummary: run.basicSummary,
+      covered: coveredLines(run.earlier, call.sendsConcernText),
       kept: keptChapters.map((c): KeptChapter => ({ title: c.title, gist: c.gist, actions: c.actions })),
       feedback,
     });
@@ -567,6 +616,11 @@ async function runCall(run: CallRun): Promise<CallOutcome> {
     for (const id of call.chapters) {
       const raw = data[id];
       if (!pending.includes(id) || !raw) continue;
+      // 장 사이 비슷한 문장(W11 확장 soft): 앞 호출의 장 + 이 호출에서 앞서 통과한 장
+      const others = [
+        ...run.earlier,
+        ...call.chapters.flatMap((c) => (c !== id ? (written.get(c) ?? []) : [])),
+      ];
       const context = bookCheckContext({
         reading,
         concern: run.concern,
@@ -574,6 +628,7 @@ async function runCall(run: CallRun): Promise<CallOutcome> {
         concernText: run.concernText,
         carry: state,
         shown: run.shown,
+        priorSentences: others.flatMap((c) => c.paragraphs),
       });
       const chapter = chapterPlan(id);
       const evaluation = evaluateChapter(chapter, raw, plan, reading, deps, context);
@@ -631,7 +686,8 @@ interface PartRun {
   shown: string[];
   promptShownFirst: string[];
   promptShownAll: string[];
-  basicSummary: string[];
+  /** 이 편 앞에서 끝난 장(심화편이면 기본편 장) */
+  previous: WrittenChapter[];
 }
 
 function checkResume(resume: BookPartResult | undefined, part: Part, chapters: readonly ChapterPlan[]) {
@@ -673,6 +729,13 @@ async function writePart(run: PartRun): Promise<BookPartResult> {
       const kept = new Map(
         call.chapters.flatMap((id) => (done.has(id) ? [[id, done.get(id) as WrittenChapter]] : [])),
       );
+      const earlier = [
+        ...run.previous,
+        ...calls
+          .slice(0, index)
+          .flatMap((c) => c.chapters)
+          .flatMap((id) => done.get(id) ?? []),
+      ];
       const outcome = await runCall({
         reading,
         plan,
@@ -683,7 +746,7 @@ async function writePart(run: PartRun): Promise<BookPartResult> {
         carry,
         shown: run.shown,
         promptShown: index === 0 ? run.promptShownFirst : run.promptShownAll,
-        basicSummary: run.basicSummary,
+        earlier,
         kept: kept as ReadonlyMap<ChapterId, WrittenChapter>,
         deps,
       });
@@ -741,13 +804,13 @@ export async function writeBookBasic(
     shown: cards,
     promptShownFirst: cards,
     promptShownAll: [],
-    basicSummary: [],
+    previous: [],
   });
 }
 
 /**
  * 심화편("더 깊이 읽기", P10). 기본편이 모두 끝나야 한다. 기본편의 W03 용어·W11 행동을 이어받고,
- * 장 제목·요지를 받는다. 고민 글은 보내지 않는다(계획의 sendsConcernText가 심화편에서 false).
+ * 앞 장의 요지('이미 다룬 해석')를 받는다. 고민 글은 보내지 않고, 고민 장은 요지 한 줄만 넘긴다(P02).
  */
 export async function writeBookDeep(
   reading: FullReading,
@@ -771,6 +834,6 @@ export async function writeBookDeep(
     shown: [...cards, ...closing],
     promptShownFirst: closing,
     promptShownAll: closing,
-    basicSummary: basic.chapters.flatMap((c) => (c.content ? [`${c.content.title}: ${c.content.gist}`] : [])),
+    previous: basic.chapters.flatMap((c) => c.content ?? []),
   });
 }

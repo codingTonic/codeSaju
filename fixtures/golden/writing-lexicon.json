@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "revised": "2026-11-28 — claudedocs/review-phase0-resolution.md (리뷰 H1·H2·H3·H4·H6, L5, M4 반영)",
+  "revised": "2026-11-28 — claudedocs/review-phase0-resolution.md (리뷰 H1·H2·H3·H4·H6, L5, M4 반영) · 2026-11-28 4단계 실측 뒤 W18~W20 패턴 추가(regex.generalLaw·abstractWord·doubleSpace·repeatedPhrase)",
   "written": "2026-11-28",
   "doc": "docs/rules/03-writing.md",
   "sources": {
@@ -375,6 +375,48 @@
       "scope": "generic",
       "kind": "repeated_action",
       "use": "줄마다 actionLine이면 normalize 후 trim, 14자 이상만 행동 줄. 앞 절의 행동 줄과 SequenceMatcher 비율 ≥ 0.94면 그 절은 반복(repeated_action). 함수는 '이미 쓴 절(existing_sections)'도 받지만 A의 실제 호출 세 곳(gemini.py:1132-1137, 1155-1160, 1197-1202)은 모두 빈 값을 넘겨, 운영에서는 **같은 장 응답 안의 앞 절과만** 비교했다(장은 병렬 생성). 장 사이 비교는 새 제품이 따로 설계할 것(리뷰 M4)."
+    },
+    "generalLaw": {
+      "pattern": "(?<![가-힣])누구(?:에게|한테)?(?:나|든지)[^.!?…\\n]{0,40}?(?:마련(?:이|인)|찾아[오올와온]|겪)|(?:기|게)\\s*마련(?:이|인)|(?<![가-힣])많은\\s*(?:분|사람)들?(?:이|은|께서)(?![가-힣])(?!\\s*(?:모인|모이는|모여|북적))|(?<![가-힣])대부분의\\s*(?:분|사람)|(?<![가-힣])흔히들",
+      "flags": "gu",
+      "original": null,
+      "source": "03 W18~W20 (added 2026-11-28, phase 4 live run — claudedocs/phase4-live-run.md 7장)",
+      "scope": "generic",
+      "origin": "added",
+      "kind": "general_law",
+      "use": "W18 hard(문장 안 — 문장 고치기 대상). 사람 일반에 대한 법칙처럼 말하는 문장: 누구나/누구에게나 + 같은 문장 40자 안의 '마련이'·'찾아오'·'겪', '~기/게 마련이', '많은 분(들)이', '많은 사람(들)이'(뒤가 '모인' 등 상황 묘사면 제외), '대부분의 분·사람', '흔히들'. 근거 W17-6, 품질 가이드 Q4.",
+      "knownMisses": ["'흔히 일어나는 충돌'처럼 '흔히' 하나로 말하는 일반론","'사람들은 보통 ~해요'"]
+    },
+    "abstractWord": {
+      "pattern": "에너지|기운이\\s*정돈|기회가\\s*(?:활짝\\s*)?열리|절호의\\s*기회|통과의례|본질적으로|운명적으로",
+      "flags": "gu",
+      "original": null,
+      "source": "03 W18~W20 (added 2026-11-28, phase 4 live run — claudedocs/phase4-live-run.md 7장)",
+      "scope": "generic",
+      "origin": "added",
+      "kind": "abstract_word",
+      "use": "W19 soft(기록만). W17-8 목록: 에너지, 기운이 정돈, 기회가 열리, 절호의 기회, 통과의례, 본질적으로, 운명적으로."
+    },
+    "doubleSpace": {
+      "pattern": "(?<=\\S)[ \\u00A0\\u3000]{2,}(?=\\S)",
+      "flags": "gu",
+      "original": null,
+      "source": "03 W18~W20 (added 2026-11-28, phase 4 live run — claudedocs/phase4-live-run.md 7장)",
+      "scope": "generic",
+      "origin": "added",
+      "kind": "double_space",
+      "use": "W20 auto. 글자 사이의 공백 두 칸 이상을 하나로(줄바꿈은 그대로). 다른 규칙의 판정을 바꾸지 않게 검사가 끝난 뒤 줄인다(W07 '3  번'은 그대로 위반)."
+    },
+    "repeatedPhrase": {
+      "pattern": "(?<![가-힣])((?:[가-힣]+ +){0,3}[가-힣]+) +\\1(?:[을를이가은는의도에만]|에서|으로|로)?(?![가-힣])",
+      "flags": "gu",
+      "original": null,
+      "source": "03 W18~W20 (added 2026-11-28, phase 4 live run — claudedocs/phase4-live-run.md 7장)",
+      "scope": "generic",
+      "origin": "added",
+      "kind": "repeated_phrase",
+      "allowed": {"pattern":"^(?:한\\s+[가-힣]+|[가-힣]+씩|천천히|하루|하나|조금|가만히|오래|멀리|자꾸|사이|구석|군데|마디|조각|가지|송이|차근차근)$","flags":"u"},
+      "use": "W20 hard(문장 안). 그룹1(한 낱말~네 낱말)이 공백만 두고 바로 되풀이되면 위반, 둘째 것 뒤 조사는 허용. 그룹1이 allowed(첩어)에 맞거나 한 글자 낱말 하나면 넘긴다."
     }
   },
   "lists": {

@@ -1,4 +1,4 @@
-// 글쓰기 검사기. 규칙: docs/rules/03-writing.md (W01~W16), 사전: fixtures/golden/writing-lexicon.json.
+// 글쓰기 검사기. 규칙: docs/rules/03-writing.md (W01~W16, W18~W20), 사전: fixtures/golden/writing-lexicon.json.
 // 쓰는 법:
 // - 글 조각마다 checkText(문단·자막 한 줄·행동 칸). 결과의 newGlossedTerms·actions를 다음 호출의 glossedTerms·priorActions에 더한다.
 // - 숏폼 장면마다 checkCaptionLines(lines, scenePlan)로 줄 수·길이·필수 낱말(W12), 줄마다 checkText(mode: "caption").
@@ -40,5 +40,15 @@ export {
 } from "./repetition.ts";
 export { checkFinanceNumber, checkHealthSymptom } from "./scope.ts";
 export { sequenceRatio } from "./sequence-matcher.ts";
+export {
+  checkAbstractWords,
+  checkGeneralLaw,
+  checkRepeatedPhrase,
+  checkSimilarSentences,
+  collapseSpaces,
+  comparableSentences,
+  SIMILAR_MIN_CHARS,
+  SIMILAR_RATIO,
+} from "./style.ts";
 export { checkTieNames, PUNISH_HARM_NAMES, tieNamesIn } from "./ties.ts";
 export * from "./types.ts";

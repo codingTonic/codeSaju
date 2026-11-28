@@ -3,12 +3,17 @@
 /** 공급자에 넘기는 JSON Schema(Gemini responseJsonSchema가 받는 부분집합). */
 export type JsonSchema = Record<string, unknown>;
 
+/** 추론(thinking) 깊이. 공급자가 지원하면 그만큼으로 제한하고, 생략하면 모델 기본값. */
+export type ThinkingLevel = "minimal" | "low" | "medium" | "high";
+
 export interface GenerateJsonRequest {
   system: string;
   prompt: string;
   schema: JsonSchema;
   /** 생략하면 공급자 기본 모델 */
   model?: string;
+  /** 생략하면 모델 기본 추론. 영상 자막 호출은 짧은 글이라 낮춘다(4단계 실측: 추론 0~8천 토큰, 지연 5~64초) */
+  thinking?: ThinkingLevel;
 }
 
 export interface Usage {

@@ -1,6 +1,7 @@
 // 호출마다 AI에 주는 재료(쉬운 말)와 검사 맥락(CheckContext).
 // 보내는 것: 계산 결과·고민(필요한 호출에만)·별명(책만). 생년월일·시각은 보내지 않는다(T16·P02).
 // 재료는 이름표 없는 쉬운 말(W10)·관계 이름 없이 뜻으로(W09)·한자 0자, 숫자는 그 호출의 허용 숫자만(W07).
+// 열 해는 끝 연도 없이 "2026년부터 열 해, 세는나이 35세부터"로 준다(끝 연도를 붙이면 열한 해로 옮겨 썼다 — 4단계 실측).
 import {
   AXIS_TOPICS,
   type BookPlan,
@@ -12,6 +13,7 @@ import {
   CONCERN_LABELS,
   type Concern,
   CROSSING_WORDS,
+  decadeSpan,
   elementWord,
   type FullReading,
   ganzhiKo,
@@ -25,12 +27,13 @@ import {
   plainReview,
   plainStructureNotes,
   plainStructureVerdict,
+  type StagedDecade,
   type Storyboard,
   TEN_GOD_WORDS,
   VERDICT_WORDS,
   windowFacts,
 } from "@paseo/content";
-import type { Category, Element, StoryDecade, TenGod, ToneGroup, WantedKey } from "@paseo/saju-core";
+import type { Category, Element, TenGod, ToneGroup, WantedKey } from "@paseo/saju-core";
 import type { CheckContext } from "../check/types.ts";
 import type { CarryState } from "./types.ts";
 
@@ -70,7 +73,7 @@ const TONE_GROUP_WORDS: Record<ToneGroup, string> = {
   mixed: "보탬과 짐이 엇갈림",
 };
 
-const WHEN_WORDS: Record<StoryDecade["when"], string> = {
+const WHEN_WORDS: Record<StagedDecade["when"], string> = {
   past: "지나온 시절",
   now: "지금 지나는 시절",
   later: "앞으로 올 시절",
@@ -231,11 +234,9 @@ function nowSection(reading: FullReading): string[] {
   }
   if (now.kind === "first") return ["지금의 열 해", "- 첫 큰 흐름이 아직 시작되기 전이에요."];
   const current = reading.luck.currentDecade;
-  const chartDecade = reading.chart.luck.decades.find((d) => d.startDate === now.decade.transitionDate);
-  const ages = current && chartDecade ? `, 세는나이 ${current.startAge}~${chartDecade.endAge}세` : "";
   return [
     "지금의 열 해",
-    `- ${now.decade.startYear}~${now.decade.endYear}년${ages}`,
+    `- ${decadeSpan(now.decade.startYear)}, 세는나이 ${now.decade.startAge}세부터`,
     ...luckLines(reading, current?.ganZhi ?? ""),
   ];
 }
@@ -294,9 +295,15 @@ function structureSection({ story }: FullReading): string[] {
   ];
 }
 
-function decadeBlock(reading: FullReading, label: string, d: StoryDecade): string[] {
+/** 생애 단계 꼬리표: 지나간 어린 시절·노년만(쓰는 법은 계획의 장 주의 — lifeStageGuide). */
+function stageTag(d: StagedDecade): string {
+  if (d.when === "now") return "";
+  return d.lifeStage === "childhood" ? ", 어린 시절" : d.lifeStage === "elder" ? ", 노년" : "";
+}
+
+function decadeBlock(reading: FullReading, label: string, d: StagedDecade): string[] {
   return [
-    `- ${label}: ${d.startYear}~${d.endYear}년, 세는나이 ${d.startAge}~${d.endAge}세(${WHEN_WORDS[d.when]})`,
+    `- ${label}: ${decadeSpan(d.startYear)}, 세는나이 ${d.startAge}세부터(${WHEN_WORDS[d.when]}${stageTag(d)})`,
     ...luckLines(reading, d.ganZhi),
   ];
 }
@@ -319,16 +326,12 @@ function newDecadeSection(reading: FullReading, plan: BookPlan): string[] {
   const lines = [`열 해(${fresh.title})`];
   const ref = reading.luck.newDecade;
   if (fresh.decade && ref) {
-    const chartDecade = reading.chart.luck.decades.find((d) => d.startDate === ref.transitionDate);
-    const ages = chartDecade ? `, 세는나이 ${ref.startAge}~${chartDecade.endAge}세` : "";
     lines.push(
-      `- 열 해: ${fresh.decade.startYear}~${fresh.decade.endYear}년${ages}`,
+      `- 열 해: ${decadeSpan(fresh.decade.startYear)}, 세는나이 ${ref.startAge}세부터`,
       ...luckLines(reading, ref.ganZhi),
     );
   } else {
-    lines.push(
-      `- 큰 흐름이 끝나 올해부터 열 해(${fresh.years[0]}~${fresh.years.at(-1)}년)를 해마다의 흐름으로 봐요.`,
-    );
+    lines.push(`- 큰 흐름이 끝나 올해(${fresh.years[0]}년)부터 열 해를 해마다의 흐름으로 봐요.`);
   }
   lines.push("- 흐름이 크게 바뀌는 해:");
   for (const year of fresh.keyYears) {
@@ -439,6 +442,8 @@ export interface BookContextInput {
   carry: CarryState;
   /** 카드 문장 등 이미 보여 준 글(W11 비교 대상) */
   shown: readonly string[];
+  /** 앞 장들의 문장(W11 확장 soft — 장 사이 비슷한 문장) */
+  priorSentences?: readonly string[];
 }
 
 /** 책 호출의 검사 맥락. 허용 숫자는 계획(CallPlan.allowedNumbers), 고민 글의 숫자는 concernText로 허용(W07). */
@@ -452,5 +457,6 @@ export function bookCheckContext(input: BookContextInput): CheckContext {
     glossedTerms: [...carry.glossedTerms],
     computed: computedValues(reading),
     priorActions: [...shown, ...carry.actions],
+    priorSentences: [...(input.priorSentences ?? [])],
   };
 }

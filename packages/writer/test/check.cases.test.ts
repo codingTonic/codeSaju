@@ -1,4 +1,4 @@
-// fixtures/golden/writing-cases.jsonl 352개 사례를 모두 돌린다. 사례마다 셋 중 하나:
+// fixtures/golden/writing-cases.jsonl 376개 사례(0단계 352개 + 4단계 실측 뒤 추가한 W18~W20 24개)를 모두 돌린다. 사례마다 셋 중 하나:
 // - 실행: 기대값과 같아야 함
 // - 결정 반영 실행: 결정(T10~T13, docs/decisions.md)으로 판정이 바뀐 사례 — 바뀐 기대값과 이유를 아래 OVERRIDES에 적었다
 // - 건너뜀: 이유 분류(product-specific / not-applicable-decision / structural-handled-by-generator)와 이유 문장이 있어야 함
@@ -336,8 +336,8 @@ const outcomes = cases.map((c) => ({ c, outcome: classify(c) }));
 const executed = outcomes.filter(({ outcome }) => outcome.kind !== "skip");
 
 describe("writing-cases.jsonl", () => {
-  it("352개 사례가 모두 실행되거나 이유와 함께 건너뛴다", () => {
-    expect(cases).toHaveLength(352);
+  it("376개 사례가 모두 실행되거나 이유와 함께 건너뛴다", () => {
+    expect(cases).toHaveLength(376);
     const counts = new Map<string, number>();
     for (const { outcome } of outcomes) {
       const key = outcome.kind === "skip" ? `skip:${outcome.category}` : outcome.kind;
@@ -346,8 +346,8 @@ describe("writing-cases.jsonl", () => {
     }
     console.info("writing-cases:", Object.fromEntries([...counts].sort()), "executed:", executed.length);
     // 0단계 검사기가 사전만으로 돌린 275건 가운데 22건은 결정으로 대상이 아니다(솔로 4·A 방식 10·옛 칸 길이 4·plain 2·
-    // 재료 연도 2). 나머지 253건 + 근거 id·행동 줄 반복 9건 = 262건.
-    expect(executed.length).toBeGreaterThanOrEqual(262);
+    // 재료 연도 2). 나머지 253건 + 근거 id·행동 줄 반복 9건 = 262건. 여기에 W18~W20 추가 사례 24건(모두 실행) = 286건.
+    expect(executed.length).toBeGreaterThanOrEqual(286);
     for (const id of Object.keys(OVERRIDES)) {
       expect(outcomes.find(({ c }) => c.id === id)?.outcome.kind, `${id}는 결정 반영 실행`).toBe("override");
     }

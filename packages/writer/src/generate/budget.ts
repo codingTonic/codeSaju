@@ -28,3 +28,9 @@ export class CallBudget {
 
 /** 호출 하나의 최대 시도(T14·P04). */
 export const MAX_ATTEMPTS = 2;
+
+/**
+ * 풀이 하나의 요청 상한 기본값(T14 값, 2026-11-28). 4단계 실측에서 풀이당 시도 수는 고민 없음 2~3,
+ * 고민 기본편 3~4, 심화편까지 5~7 — 10이면 모든 실측이 들어가고 호출마다 한 번씩 다시 쓸 여유가 남는다.
+ */
+export const READING_BUDGET = 10;

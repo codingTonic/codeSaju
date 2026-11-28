@@ -4,6 +4,7 @@ import {
   type BookPlan,
   type ChapterId,
   type FullReading,
+  type SceneId,
   type Storyboard,
   windowFacts,
 } from "@paseo/content";
@@ -27,6 +28,17 @@ export function videoResponseSchema(board: Storyboard) {
 }
 
 export type VideoResponse = z.infer<ReturnType<typeof videoResponseSchema>>;
+
+/** 장면 고치기(2번째 시도): 다시 쓸 장면만 `{ scenes: [{ id: enum(그 장면들), lines }] }`, 장면 수만큼. */
+export function videoRepairSchema(ids: readonly SceneId[]) {
+  const [first, ...rest] = ids;
+  if (first === undefined) throw new Error("video repair: no scenes");
+  return z.object({
+    scenes: z
+      .array(z.object({ id: z.enum([first, ...rest]), lines: z.array(z.string()).min(1).max(2) }))
+      .length(ids.length),
+  });
+}
 
 // ── 책 ──────────────────────────────────────────────────────
 

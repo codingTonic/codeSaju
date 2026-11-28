@@ -1,13 +1,17 @@
-// 사례 파일 밖의 단위 테스트: 입력 전처리(T13), 새 자막 한도(design 4장), SequenceMatcher, 형·해 이름(T10), checkText 연결.
+// 사례 파일 밖의 단위 테스트: 입력 전처리(T13), 새 자막 한도(design 4장), SequenceMatcher, 형·해 이름(T10), checkText 연결,
+// 4단계 실측 뒤 추가한 W18~W20·W11 확장.
 import { CAPTION_LINE_CHARS, CAPTION_SCENE_MAX_CHARS, type CaptionRule } from "@paseo/content";
 import { describe, expect, it } from "vitest";
 import {
   type CheckContext,
   checkCaptionLines,
+  checkSimilarSentences,
   checkText,
+  comparableSentences,
   hardViolations,
   MESSAGES,
   preprocess,
+  SIMILAR_RATIO,
   sequenceRatio,
   tieNamesIn,
 } from "../src/check/index.ts";
@@ -235,5 +239,101 @@ describe("checkText 연결", () => {
     expect(codes("격국은 정관격이에요.", { ...body, computed })).toEqual(["structure-mismatch"]);
     expect(codes("조후용신은 임수로 봐요.", { ...body, computed })).toEqual(["climate-mismatch"]);
     expect(codes("격국은 편관격이에요. 조후용신은 병화예요.", { ...body, computed })).toEqual([]);
+  });
+});
+
+describe("4단계 실측 뒤 추가한 규칙 (W18~W20, W11 확장)", () => {
+  const severityOf = (text: string, code: string, context: CheckContext = body) =>
+    checkText(text, context).violations.find((v) => v.code === code)?.severity ?? null;
+
+  it("W18 일반론: 실측 문장은 hard, 일상 문장은 통과", () => {
+    for (const text of [
+      "인생의 사계절을 살펴보면 누구에게나 한결 숨통이 트이는 고마운 시절이 찾아오기 마련이에요.",
+      "많은 분이 돈을 모으지 못하는 까닭을 소득의 크기에서 찾으려 해요.",
+      "연애에서 대화가 뜸해지는 시기는 누구에게나 찾아올 수 있는 흐름이에요.",
+      "누구나 한 번쯤은 겪는 일이에요.",
+      "대부분의 사람은 새해에 계획을 세워요.",
+      "흔히들 돈은 지키기가 더 어렵다고 해요.",
+      "많은 사람들이 이 무렵 지치기 쉬워요.",
+    ]) {
+      expect(severityOf(text, "general-law"), text).toBe("hard");
+    }
+    for (const text of [
+      "누구와 함께할지는 하루 님이 스스로 골라요.",
+      "누구나 할 수 있는 작은 일부터 해 봐요.",
+      "작은 메모장을 마련해 두면 좋아요.",
+      "많은 사람이 모인 자리에서는 말을 아껴 보세요.",
+      "많은 분량을 한 번에 채우지 않아도 돼요.",
+    ]) {
+      expect(codes(text), text).not.toContain("general-law");
+    }
+    const message = checkText("많은 분이 그렇게 해요.", body).violations[0]?.message ?? "";
+    expect(message).toContain("고칠 곳: ‘많은 분이 그렇게 해’");
+  });
+
+  it("W19 추상어는 soft(기록만)", () => {
+    const result = checkText("애써 모아 온 에너지를 굳히는 절호의 기회예요.", body);
+    expect(result.violations.map((v) => [v.rule, v.severity, v.code])).toEqual([
+      ["W19", "soft", "abstract-word"],
+    ]);
+    expect(hardViolations(result)).toEqual([]);
+    expect(result.violations[0]?.message).toContain(
+      "고칠 곳: ‘모아 온 에너지를 굳히는’ / ‘를 굳히는 절호의 기회예요.’",
+    );
+    expect(codes("물 기운이 보탬이 되는 때예요.")).toEqual([]);
+  });
+
+  it("W20 겹친 공백은 auto로 하나로 줄인다(줄바꿈은 그대로, 자막 모드도)", () => {
+    const result = checkText("하루  님은 물 기운이에요.\n서준　　님도 그래요.", body);
+    expect(result.text).toBe("하루 님은 물 기운이에요.\n서준 님도 그래요.");
+    expect(result.violations.map((v) => [v.rule, v.severity, v.code])).toEqual([
+      ["W20", "auto", "double-space"],
+    ]);
+    expect(checkText("오늘도  흐름을 따라가요", caption).text).toBe("오늘도 흐름을 따라가요");
+  });
+
+  it("W20 붙은 낱말 중복은 hard, 첩어는 통과", () => {
+    for (const text of [
+      "사계절 마르지 않는 마르지 않는 샘물로 피어나요.",
+      "흐름 흐름을 살펴봐요.",
+      "오늘은 오늘은 쉬어 가요.",
+    ]) {
+      expect(severityOf(text, "repeated-phrase"), text).toBe("hard");
+    }
+    for (const text of [
+      "천천히 천천히 걸어 보세요.",
+      "한 걸음 한 걸음 나아가요.",
+      "조금씩 조금씩 쌓아 가요.",
+      "하루하루 조금씩 쌓아 가요.",
+      "그 그림을 떠올려 봐요.",
+      "마르지 않는 샘물처럼 마르지 않는 마음이에요.",
+    ]) {
+      expect(codes(text), text).not.toContain("repeated-phrase");
+    }
+    expect(checkText("마르지 않는 마르지 않는 샘물이에요.", body).violations[0]?.message).toContain(
+      "고칠 곳: ‘마르지 않는 마르지 않는 샘물이에요’",
+    );
+  });
+
+  it("W11 확장: 앞 장 문장과 비율 0.8 이상이면 soft, 짧은 문장·다른 문장은 보지 않는다", () => {
+    const prior = comparableSentences(
+      "2026년부터 이어지는 열 해는 위 글자가 돕고 아래 글자가 짐이 되는 흐름이에요. 짧은 말이에요.",
+    );
+    expect(prior).toEqual(["2026년부터 이어지는 열 해는 위 글자가 돕고 아래 글자가 짐이 되는 흐름이에요"]);
+    const context = { ...body, priorSentences: prior };
+    const near = checkText(
+      "2026년부터 이어지는 열 해는 위 글자가 돕고 아래 글자는 짐이 되는 흐름이에요.",
+      context,
+    );
+    expect(near.violations.map((v) => [v.rule, v.severity, v.code])).toEqual([
+      ["W11", "soft", "similar-sentence"],
+    ]);
+    expect(hardViolations(near)).toEqual([]);
+    expect(codes("오늘은 가까운 공원을 천천히 걸으며 숨을 고르는 시간을 가져 보세요.", context)).toEqual([]);
+    expect(codes("짧은 말이에요.", context)).toEqual([]);
+    expect(
+      checkSimilarSentences("오늘은 가까운 공원을 천천히 걸으며 숨을 고르는 시간을 가져 보세요.", prior),
+    ).toEqual([]);
+    expect(SIMILAR_RATIO).toBe(0.8);
   });
 });

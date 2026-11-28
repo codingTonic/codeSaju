@@ -1,6 +1,6 @@
 // AI 글 생성: 공급자 추상화 · 호출별 JSON 계약 · 재료 · 프롬프트 · 숏폼/책 생성 순서.
-export { type BookOptions, type DeepOptions, writeBookBasic, writeBookDeep } from "./book.ts";
-export { CallBudget, MAX_ATTEMPTS } from "./budget.ts";
+export { type BookOptions, coveredLines, type DeepOptions, writeBookBasic, writeBookDeep } from "./book.ts";
+export { CallBudget, MAX_ATTEMPTS, READING_BUDGET } from "./budget.ts";
 export { FakeProvider, type FakeReply } from "./fake-provider.ts";
 export {
   GEMINI_DEFAULTS,
@@ -24,8 +24,12 @@ export {
   bookPrompt,
   CAPTION_SYSTEM,
   feedbackBlock,
+  LENGTH_HARD_RATIO,
+  LENGTH_SOFT_RATIO,
+  lengthCeiling,
   requestedLength,
   videoPrompt,
+  videoRepairPrompt,
 } from "./prompts.ts";
 export {
   type GenerateJsonRequest,
@@ -35,8 +39,9 @@ export {
   ProviderError,
   type ProviderErrorKind,
   parseJsonText,
+  type ThinkingLevel,
   type Usage,
 } from "./provider.ts";
-export { bookCallSchema, chapterSchema, videoResponseSchema } from "./schemas.ts";
+export { bookCallSchema, chapterSchema, videoRepairSchema, videoResponseSchema } from "./schemas.ts";
 export * from "./types.ts";
-export { writeVideoScript } from "./video.ts";
+export { CAPTION_THINKING, writeVideoScript } from "./video.ts";

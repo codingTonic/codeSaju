@@ -1,7 +1,11 @@
 // ② 숏폼 자막 생성: 호출 한 번(최대 2번 시도). 구조(장면 id·순서·줄 수·글자 수·꼭 넣을 낱말)는 여기서,
 // 글쓰기 규칙은 주입받은 검사기(자막 모드)로 본다. 실패하면 가짜 글 없이 실패로 남긴다(T15).
-import { buildStoryboard, type FullReading, type ScenePlan } from "@paseo/content";
+// - 장면 고치기(2번째 시도): 첫 응답의 형식·장면 순서가 맞고 일부 장면만 걸렸으면 그 장면의 자막만 다시 받아 끼우고
+//   영상 전체를 다시 검사한다(책의 문장 고치기와 같은 생각 — 통과한 장면을 다시 흔들지 않는다). T14 시도 수·예산은 그대로.
+// - 자막 호출은 추론 깊이를 낮춘다(CAPTION_THINKING). 4단계 실측에서 추론 토큰이 0~8천으로 갈려 지연이 64초까지 갔다.
+import { buildStoryboard, type FullReading, type SceneId, type ScenePlan } from "@paseo/content";
 import {
+  type AttemptOutcome,
   attemptRecord,
   charCount,
   checkFragment,
@@ -13,22 +17,34 @@ import {
 } from "./attempt.ts";
 import { toProviderSchema } from "./json-schema.ts";
 import { cardLines, videoCheckContext, videoMaterial } from "./material.ts";
-import { CAPTION_SYSTEM, videoPrompt } from "./prompts.ts";
+import { CAPTION_SYSTEM, videoPrompt, videoRepairPrompt } from "./prompts.ts";
+import type { ThinkingLevel } from "./provider.ts";
 import { locate, locatedSentences } from "./repair.ts";
-import { videoResponseSchema } from "./schemas.ts";
+import { videoRepairSchema, videoResponseSchema } from "./schemas.ts";
 import {
+  type AttemptRecord,
   type CallRecord,
   type ConcernInput,
   resolveConcern,
+  type TraceRepair,
   type TraceViolation,
   type VideoScene,
   type VideoScriptResult,
   type WriterDeps,
 } from "./types.ts";
 
+/** 자막 호출의 추론 깊이 기본값(WriterDeps.captionThinking으로 바꾸거나 null로 끈다). */
+export const CAPTION_THINKING: ThinkingLevel = "low";
+
 /** 고칠 점의 '어디를': "타고난 모습 장면", "첫 장면" */
 function sceneWhere(scene: ScenePlan): string {
   return scene.name.endsWith("장면") ? scene.name : `${scene.name} 장면`;
+}
+
+/** 응답의 장면 하나(검사 전 원문). */
+interface RawScene {
+  id: SceneId;
+  lines: string[];
 }
 
 interface Evaluated {
@@ -36,6 +52,10 @@ interface Evaluated {
   problems: string[];
   notes: string[];
   violations: TraceViolation[];
+  /** 형식·장면 순서가 맞았을 때의 원문 장면(장면 고치기의 바탕). 아니면 null */
+  draft: RawScene[] | null;
+  /** 장면별 고칠 점(걸린 장면만) */
+  byScene: Map<SceneId, string[]>;
 }
 
 function sceneProblems(scene: ScenePlan, lines: string[]): string[] {
@@ -76,33 +96,33 @@ function evaluate(
   context: ReturnType<typeof videoCheckContext>,
   schema: ReturnType<typeof videoResponseSchema>,
 ): Evaluated {
+  const empty = { notes: [], violations: [], draft: null, byScene: new Map<SceneId, string[]>() };
   const parsed = schema.safeParse(json);
-  if (!parsed.success) {
-    return { scenes: null, problems: issueFeedback(parsed.error), notes: [], violations: [] };
-  }
+  if (!parsed.success) return { ...empty, scenes: null, problems: issueFeedback(parsed.error) };
   const got = parsed.data.scenes;
   const order = scenes.map((s) => s.id);
   if (got.map((s) => s.id).join(",") !== order.join(",")) {
     return {
+      ...empty,
       scenes: null,
       problems: [`장면은 계획 순서 그대로 한 번씩 써 주세요: ${order.join(", ")}.`],
-      notes: [],
-      violations: [],
     };
   }
   const problems: string[] = [];
   const notes: string[] = [];
   const violations: TraceViolation[] = [];
+  const byScene = new Map<SceneId, string[]>();
   const priorActions = [...context.priorActions];
   const out: VideoScene[] = [];
   scenes.forEach((scene, index) => {
     const lines: string[] = [];
+    const found: string[] = [];
     for (const raw of got[index]?.lines ?? []) {
       if (raw.trim() === "") continue;
       const lineContext = { ...context, priorActions: [...priorActions] };
       const checked = checkFragment(deps.check, raw, lineContext);
       const located = locate(deps.check, raw, lineContext, checked.hard);
-      problems.push(...violationFeedback(sceneWhere(scene), raw, located));
+      found.push(...violationFeedback(sceneWhere(scene), raw, located));
       violations.push(
         ...located.map((l) => {
           const { rule, code, severity, message } = l.violation;
@@ -121,10 +141,26 @@ function evaluate(
       priorActions.push(...checked.result.actions);
       lines.push(checked.text);
     }
-    problems.push(...sceneProblems(scene, lines));
+    found.push(...sceneProblems(scene, lines));
+    if (found.length > 0) byScene.set(scene.id, found);
+    problems.push(...found);
     out.push({ id: scene.id, lines });
   });
-  return { scenes: problems.length === 0 ? out : null, problems, notes, violations };
+  const draft = got.map((s) => ({ id: s.id, lines: [...s.lines] }));
+  return { scenes: problems.length === 0 ? out : null, problems, notes, violations, draft, byScene };
+}
+
+/** 장면 고치기 응답 → 장면 id별 새 줄. id가 빠지거나 겹치면 null. */
+function readSceneRepairs(
+  ids: readonly SceneId[],
+  scenes: readonly RawScene[],
+): Map<SceneId, string[]> | null {
+  const out = new Map<SceneId, string[]>();
+  for (const scene of scenes) {
+    if (out.has(scene.id)) return null;
+    out.set(scene.id, scene.lines);
+  }
+  return ids.every((id) => out.has(id)) ? out : null;
 }
 
 /**
@@ -147,37 +183,107 @@ export async function writeVideoScript(
   const context = videoCheckContext(reading, concern, board);
   const material = videoMaterial(board);
   const shown = cardLines(reading, concern);
+  const thinking = deps.captionThinking === undefined ? CAPTION_THINKING : deps.captionThinking;
+  const planOf = (id: SceneId): ScenePlan => {
+    const found = board.scenes.find((s) => s.id === id);
+    if (!found) throw new Error(`storyboard has no scene ${id}`);
+    return found;
+  };
   let feedback: string[] = [];
+  let draft: RawScene[] | null = null;
+  let byScene = new Map<SceneId, string[]>();
   let halted = false;
 
+  const send = (prompt: string, requestSchema: Record<string, unknown>): Promise<AttemptOutcome> =>
+    sendRequest(deps, {
+      system: CAPTION_SYSTEM,
+      prompt,
+      schema: requestSchema,
+      ...(thinking === null ? {} : { thinking }),
+    });
+
   for (let attempt = 1; attempt <= maxAttempts(deps); attempt++) {
-    const prompt = videoPrompt({ board, concern, material, shown, feedback });
-    const outcome = await sendRequest(deps, { system: CAPTION_SYSTEM, prompt, schema: jsonSchema });
+    // 지난 응답의 형식·순서가 맞고 일부 장면만 걸렸으면 그 장면만 다시 받는다.
+    const failing = draft ? board.scenes.map((s) => s.id).filter((id) => byScene.has(id)) : [];
+    const mode: AttemptRecord["mode"] =
+      draft && failing.length > 0 && failing.length < board.scenes.length ? "repair" : "write";
+    let outcome: AttemptOutcome;
+    let json: unknown;
+    let repairs: TraceRepair[] | null = null;
+    let invalid: string[] | null = null;
+
+    if (mode === "repair" && draft) {
+      const base = draft;
+      const repairSchema = videoRepairSchema(failing);
+      const prompt = videoRepairPrompt({
+        board,
+        concern,
+        scenes: failing.map((id) => ({
+          scene: planOf(id),
+          lines: base.find((s) => s.id === id)?.lines ?? [],
+          problems: byScene.get(id) ?? [],
+        })),
+        kept: base
+          .filter((s) => !failing.includes(s.id))
+          .map((s) => ({ scene: planOf(s.id), lines: s.lines })),
+        shown,
+      });
+      outcome = await send(prompt, toProviderSchema(repairSchema));
+      if (outcome.kind === "ok") {
+        const parsed = repairSchema.safeParse(outcome.json);
+        const got = parsed.success ? readSceneRepairs(failing, parsed.data.scenes) : null;
+        repairs = failing.map((id) => ({
+          id,
+          part: id,
+          sentence: (base.find((s) => s.id === id)?.lines ?? []).join(" / "),
+          fixes: byScene.get(id) ?? [],
+          replacement: got?.get(id)?.join(" / ") ?? null,
+        }));
+        if (!parsed.success) invalid = issueFeedback(parsed.error);
+        else if (!got)
+          invalid = [`응답 형식: 'scenes' 칸에 장면 id(${failing.join(", ")})를 하나씩 모두 넣어 주세요.`];
+        else json = { scenes: base.map((s) => ({ id: s.id, lines: got.get(s.id) ?? s.lines })) };
+      }
+    } else {
+      const prompt = videoPrompt({ board, concern, material, shown, feedback });
+      outcome = await send(prompt, jsonSchema);
+      if (outcome.kind === "ok") json = outcome.json;
+    }
+
+    const requested = mode === "repair" ? failing : ["video"];
     if (outcome.kind === "budget") {
       call.failure = "budget";
       break;
     }
     if (outcome.kind === "error") {
-      const record = attemptRecord(attempt, ["video"], outcome, [UNREADABLE_FEEDBACK]);
+      const record = attemptRecord(attempt, requested, outcome, [UNREADABLE_FEEDBACK], mode);
       call.attempts.push(record);
       deps.trace?.({ call: "video", record, draft: null, repairs: null, violations: [], lengths: [] });
+      call.failure = "provider";
       if (outcome.error.halts) {
         halted = true;
-        call.failure = "provider";
         break;
       }
-      call.failure = "provider";
       feedback = [UNREADABLE_FEEDBACK];
+      draft = null;
       continue;
     }
-    const result = evaluate(outcome.json, board.scenes, deps, context, schema);
-    const record = attemptRecord(attempt, ["video"], outcome, result.problems);
+    if (invalid) {
+      // 장면 고치기 응답이 깨졌으면 지난 초안·고칠 점을 그대로 둔다.
+      const record = attemptRecord(attempt, requested, outcome, invalid, mode);
+      call.attempts.push(record);
+      deps.trace?.({ call: "video", record, draft: outcome.json, repairs, violations: [], lengths: [] });
+      call.failure = "check";
+      continue;
+    }
+    const result = evaluate(json, board.scenes, deps, context, schema);
+    const record = attemptRecord(attempt, requested, outcome, result.problems, mode);
     call.attempts.push(record);
     deps.trace?.({
       call: "video",
       record,
-      draft: outcome.json,
-      repairs: null,
+      draft: mode === "write" ? outcome.json : null,
+      repairs,
       violations: result.violations,
       lengths: [],
     });
@@ -197,6 +303,8 @@ export async function writeVideoScript(
     }
     call.failure = "check";
     feedback = result.problems;
+    draft = result.draft;
+    byScene = result.byScene;
   }
   call.status = "failed";
   return { status: "failed", script: null, storyboard: board, call, halted };

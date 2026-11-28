@@ -1,6 +1,6 @@
 // 견본 풀이 하나로 숏폼 자막 + 책 기본편(+ --deep 심화편)을 Gemini로 써 본다(네트워크 사용, 키 필요).
 // 실행: pnpm --filter @paseo/writer sample [--deep] [--concern love|work|money|people|other] [--text "고민 글"]
-//        [--nickname 하루] [--budget 12] [--birth YYYY-MM-DD[THH:MM]] [--gender female|male] [--label 이름]
+//        [--nickname 하루] [--budget 10] [--birth YYYY-MM-DD[THH:MM]] [--gender female|male] [--label 이름]
 // 결과는 packages/writer/out/(gitignore)에 JSON으로 남긴다. 운영자 기록(시도·고칠 점)과 진단 기록
 // (시도마다 초안·고친 문장·검사 결과·분량·지연·토큰)을 함께 담는다. API 키는 출력·파일 어디에도 남기지 않는다.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -18,6 +18,7 @@ import {
   checkText,
   type GeminiClient,
   geminiProviderFromEnv,
+  READING_BUDGET,
   writeBookBasic,
   writeBookDeep,
   writeVideoScript,
@@ -44,7 +45,7 @@ const { values } = parseArgs({
     concern: { type: "string" },
     text: { type: "string" },
     nickname: { type: "string", default: "하루" },
-    budget: { type: "string", default: "12" },
+    budget: { type: "string", default: String(READING_BUDGET) },
     birth: { type: "string" },
     gender: { type: "string" },
     label: { type: "string" },
@@ -140,6 +141,18 @@ function summarize(label: string, calls: readonly CallRecord[]): void {
         `    시도 ${attempt.attempt} ${attempt.mode} [${attempt.requested.join(", ")}] ${model}${error} ${attempt.latencyMs ?? "-"}ms${usage}${lengths ? ` | ${lengths}` : ""}`,
       );
       for (const problem of attempt.problems.slice(0, 8)) console.log(`      - ${problem}`);
+    }
+    // soft 메모(W11 비슷한 문장·W19 추상어·W20 분량 등)를 규칙·코드별로 센다
+    const counts = new Map<string, number>();
+    for (const note of call.notes) {
+      const key = note
+        .replace(/^[^:]+: /u, "")
+        .replace(/\(.*$/u, "")
+        .trim();
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    if (counts.size > 0) {
+      console.log(`    메모: ${[...counts].map(([key, n]) => `${key} ×${n}`).join(" · ")}`);
     }
   }
 }

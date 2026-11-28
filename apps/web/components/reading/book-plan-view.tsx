@@ -88,9 +88,9 @@ export function BookPlanView({ plan }: { plan: BookPlan }) {
           <dt className="text-xs text-muted">6장 재료 · {plan.contrast.mode}</dt>
           <dd>
             {plan.contrast.hardship &&
-              `고단: ${plan.contrast.hardship.ganZhiKo} ${plan.contrast.hardship.startYear}~${plan.contrast.hardship.endYear}년. `}
+              `고단: ${plan.contrast.hardship.ganZhiKo} ${plan.contrast.hardship.startYear}년부터 열 해(${plan.contrast.hardship.lifeStage}). `}
             {plan.contrast.peace &&
-              `평안: ${plan.contrast.peace.ganZhiKo} ${plan.contrast.peace.startYear}~${plan.contrast.peace.endYear}년. `}
+              `평안: ${plan.contrast.peace.ganZhiKo} ${plan.contrast.peace.startYear}년부터 열 해(${plan.contrast.peace.lifeStage}). `}
             {plan.contrast.missingLine}
           </dd>
         </div>

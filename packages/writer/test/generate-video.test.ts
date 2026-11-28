@@ -1,6 +1,12 @@
 import { buildStoryboard, type Storyboard } from "@paseo/content";
 import { describe, expect, it } from "vitest";
-import { CallBudget, FakeProvider, type FakeReply, writeVideoScript } from "../src/generate/index.ts";
+import {
+  type AttemptTrace,
+  CallBudget,
+  FakeProvider,
+  type FakeReply,
+  writeVideoScript,
+} from "../src/generate/index.ts";
 import { type CheckCall, fakeCheck, goldenReading, videoReply } from "./generate-helpers.ts";
 
 const { reading } = goldenReading(0);
@@ -55,21 +61,89 @@ describe("writeVideoScript", () => {
     }
   });
 
-  it("retries with the hard violations listed under '직전 응답에서 고칠 점:'", async () => {
+  it("re-asks only the failing scenes on the second attempt and splices them in (scene repair)", async () => {
+    const { board, provider, deps } = setup((b) => [
+      videoReply(b, (id, lines) => (id === "nature" ? ["반드시 봄볕을 따라가요"] : lines)),
+      { json: { scenes: [{ id: "nature", lines: ["봄볕을 따라 천천히 걸어가요"] }] } },
+    ]);
+    const traces: AttemptTrace[] = [];
+    const result = await writeVideoScript(reading, null, { ...deps, trace: (t) => traces.push(t) });
+    expect(result.status).toBe("done");
+    expect(provider.requests).toHaveLength(2);
+    const second = provider.requests[1]?.prompt ?? "";
+    expect(second).toContain("숏폼 영상 자막에서 아래 장면만 검사에 걸렸어요");
+    expect(second).toContain(
+      "- 고칠 점: [타고난 모습 장면] ‘반드시’ 같은 단정어를 빼고 다시 써 주세요. 걸린 문장: “반드시 봄볕을 따라가요”",
+    );
+    expect(second).toContain("- 지난 자막: “반드시 봄볕을 따라가요”");
+    expect(second).toContain("# 그대로 둘 장면(참고만, 고치지 않아요)");
+    expect(second).not.toContain("직전 응답에서 고칠 점:");
+    // 다시 쓸 장면만 enum으로 받는다
+    const properties = (provider.requests[1]?.schema.properties ?? {}) as Record<string, unknown>;
+    const scenesSchema = properties.scenes as { items: { properties: { id: { enum: string[] } } } };
+    expect(scenesSchema.items.properties.id.enum).toEqual(["nature"]);
+    // 고친 장면만 바뀌고 나머지 장면은 첫 응답 그대로
+    expect(result.script?.scenes.find((s) => s.id === "nature")?.lines).toEqual([
+      "봄볕을 따라 천천히 걸어가요",
+    ]);
+    const first = videoReply(board) as { json: { scenes: { id: string; lines: string[] }[] } };
+    for (const scene of result.script?.scenes.filter((s) => s.id !== "nature") ?? []) {
+      expect(scene.lines).toEqual(first.json.scenes.find((s) => s.id === scene.id)?.lines);
+    }
+    expect(result.call.attempts.map((a) => [a.mode, a.requested])).toEqual([
+      ["write", ["video"]],
+      ["repair", ["nature"]],
+    ]);
+    expect(traces[1]?.repairs).toEqual([
+      {
+        id: "nature",
+        part: "nature",
+        sentence: "반드시 봄볕을 따라가요",
+        fixes: [
+          "[타고난 모습 장면] ‘반드시’ 같은 단정어를 빼고 다시 써 주세요. 걸린 문장: “반드시 봄볕을 따라가요”",
+        ],
+        replacement: "봄볕을 따라 천천히 걸어가요",
+      },
+    ]);
+  });
+
+  it("fails after the scene repair without a third request when the repaired scene still fails", async () => {
     const { provider, deps } = setup((b) => [
       videoReply(b, (id, lines) => (id === "nature" ? ["반드시 봄볕을 따라가요"] : lines)),
+      { json: { scenes: [{ id: "nature", lines: ["반드시 다시 봄볕을 따라가요"] }] } },
+      videoReply(b),
+    ]);
+    const result = await writeVideoScript(reading, null, deps);
+    expect(result.status).toBe("failed");
+    expect(result.call.failure).toBe("check");
+    expect(provider.requests).toHaveLength(2);
+    expect(provider.remaining).toBe(1);
+  });
+
+  it("rewrites the whole script with '직전 응답에서 고칠 점:' when the scene order is wrong", async () => {
+    const { provider, deps } = setup((b) => [
+      {
+        json: {
+          scenes: [...b.scenes].reverse().map((s) => ({ id: s.id, lines: ["오늘도 흐름을 따라가요"] })),
+        },
+      },
       videoReply(b),
     ]);
     const result = await writeVideoScript(reading, null, deps);
     expect(result.status).toBe("done");
-    expect(provider.requests).toHaveLength(2);
     const second = provider.requests[1]?.prompt ?? "";
     expect(second).toContain("직전 응답에서 고칠 점:");
-    expect(second).toContain(
-      "- [타고난 모습 장면] ‘반드시’ 같은 단정어를 빼고 다시 써 주세요. 걸린 문장: “반드시 봄볕을 따라가요”",
-    );
-    expect(provider.requests[0]?.prompt).not.toContain("직전 응답에서 고칠 점:");
-    expect(result.call.attempts.map((a) => a.problems.length > 0)).toEqual([true, false]);
+    expect(second).toContain("장면은 계획 순서 그대로 한 번씩");
+    expect(result.call.attempts.map((a) => a.mode)).toEqual(["write", "write"]);
+  });
+
+  it("limits thinking on caption calls (low by default, off with captionThinking: null)", async () => {
+    const low = setup((b) => [videoReply(b)]);
+    await writeVideoScript(reading, null, low.deps);
+    expect(low.provider.requests[0]?.thinking).toBe("low");
+    const off = setup((b) => [videoReply(b)]);
+    await writeVideoScript(reading, null, { ...off.deps, captionThinking: null });
+    expect(off.provider.requests[0]).not.toHaveProperty("thinking");
   });
 
   it("validates structure: scene order, line counts, line length, scene total and must-include words", async () => {
@@ -89,9 +163,10 @@ describe("writeVideoScript", () => {
           })),
         },
       },
+      // 장면 고치기 응답이 다시 쓸 장면(hook·meeting·ritual) 대신 다른 장면을 보냄 → 형식 오류
       {
         json: {
-          scenes: [...b.scenes].reverse().map((s) => ({ id: s.id, lines: ["오늘도 흐름을 따라가요"] })),
+          scenes: ["nature", "burden", "doors"].map((id) => ({ id, lines: ["오늘도 흐름을 따라가요"] })),
         },
       },
     ]);
@@ -99,6 +174,10 @@ describe("writeVideoScript", () => {
     expect(result.status).toBe("failed");
     expect(result.call.failure).toBe("check");
     expect(result.script).toBeNull();
+    expect(result.call.attempts.map((a) => [a.mode, a.requested])).toEqual([
+      ["write", ["video"]],
+      ["repair", ["hook", "meeting", "doors", "ritual"]],
+    ]);
     const second = provider.requests[1]?.prompt ?? "";
     expect(second).toContain("[첫 장면] 자막은 1줄로 써 주세요(지금 2줄).");
     const meeting = board.scenes.find((s) => s.id === "meeting");
@@ -106,7 +185,7 @@ describe("writeVideoScript", () => {
       `[만나는 기운 장면] 자막에 ‘${meeting?.caption.mustInclude[0]}’ 낱말을 넣어 주세요.`,
     );
     expect(second).toContain("“짧아요”은 3자");
-    expect(result.call.attempts[1]?.problems[0]).toContain("장면은 계획 순서 그대로 한 번씩");
+    expect(result.call.attempts[1]?.problems[0]).toContain("응답 형식");
   });
 
   it("fails without fake text after two attempts", async () => {

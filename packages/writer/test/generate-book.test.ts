@@ -249,8 +249,13 @@ describe("writeBookDeep", () => {
       ["new-decade", "classics", "ritual"],
     ]);
     for (const request of deepRun.provider.requests) {
-      // 기본편 장 제목·요지, 괄호 풀이 용어를 받고, 고민 글은 받지 않는다
-      for (const chapter of basic.chapters) expect(request.prompt).toContain(chapter.content?.gist ?? "?");
+      // 기본편 장의 요지('이미 다룬 해석' — 괄호 한자 풀이는 뺀다), 괄호 풀이 용어를 받고, 고민 글은 받지 않는다
+      expect(request.prompt).toContain("# 이미 다룬 해석");
+      for (const chapter of basic.chapters) {
+        const gist = (chapter.content?.gist ?? "?").replace(/\s*\([^()]*\p{Script=Han}[^()]*\)/gu, "");
+        expect(request.prompt).toContain(`${chapter.content?.title}: ${gist}`);
+      }
+      expect(request.prompt).not.toContain("정관(正官)은 바른 규칙의 기운이에요.");
       expect(request.prompt).toContain("# 이미 괄호 풀이를 붙인 용어(다시 괄호를 달지 않아요)\n- 정관");
       expect(request.prompt).not.toContain(LOVE_TEXT);
     }

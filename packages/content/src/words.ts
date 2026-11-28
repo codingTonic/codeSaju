@@ -62,6 +62,14 @@ export function yearMonth(isoDate: string): string {
   return `${isoDate.slice(0, 4)}년 ${Number(isoDate.slice(5, 7))}월`;
 }
 
+/**
+ * 열 해(대운)를 독자에게 보일 때의 표기: "2026년부터 열 해". 끝 연도는 붙이지 않는다 —
+ * 끝 연도(= 다음 대운 전환일의 연도)를 붙인 "2026~2036년"·"2026년부터 2036년까지"는 열한 해로 읽힌다(4단계 실측).
+ */
+export function decadeSpan(startYear: number): string {
+  return `${startYear}년부터 열 해`;
+}
+
 /** "2026-11-07" → "11월 7일" */
 export function monthDay(isoDate: string): string {
   return `${Number(isoDate.slice(5, 7))}월 ${Number(isoDate.slice(8, 10))}일`;

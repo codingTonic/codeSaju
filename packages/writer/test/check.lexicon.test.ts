@@ -35,6 +35,11 @@ const SAME_AS: Array<[string, RegExp]> = [
   ["spacedLabel", P.SPACED_LABEL],
   ["aActionLine", P.ACTION_LINE],
   ["aFinanceNumber", P.FINANCE_NUMBER],
+  // 4단계 실측 뒤 추가(W18~W20)
+  ["generalLaw", P.GENERAL_LAW],
+  ["abstractWord", P.ABSTRACT_WORD],
+  ["doubleSpace", P.DOUBLE_SPACE],
+  ["repeatedPhrase", P.REPEATED_PHRASE],
 ];
 
 describe("writing-lexicon.json 대조", () => {
@@ -49,6 +54,12 @@ describe("writing-lexicon.json 대조", () => {
     const entry = lexicon.regex.kindForbidden[kind];
     expect(P.KIND_FORBIDDEN[kind].source).toBe(entry.pattern);
     expect(MESSAGES.kind[kind]).toBe(entry.message);
+  });
+
+  it("repeatedPhrase.allowed(첩어 허용 목록)", () => {
+    const allowed = (lexicon.regex.repeatedPhrase as Entry & { allowed: Entry }).allowed;
+    expect(P.REPEAT_ALLOWED.source).toBe(allowed.pattern);
+    expect(P.REPEAT_ALLOWED.flags).toBe(allowed.flags);
   });
 
   it("aUnsupportedHealth 목록 · jargon 목록 · 고전 이름", () => {

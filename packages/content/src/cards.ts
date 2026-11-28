@@ -7,6 +7,7 @@ import type { FullReading } from "./reading";
 import { DIRECTIONS, temperamentLine } from "./temperament";
 import {
   andWords,
+  decadeSpan,
   elementWord,
   isIt,
   joinWords,
@@ -148,12 +149,12 @@ function decadeCard(reading: FullReading): CardView {
       title: "지금의 열 해",
       headline: `${decade.ganZhiKo} 대운`,
       body: [
-        `${decade.startYear}년부터 ${decade.endYear}년까지, ${isIt(TONE_WORDS[decade.toneKey])}.`,
+        `${decadeSpan(decade.startYear)}는 ${isIt(TONE_WORDS[decade.toneKey])}.`,
         next
           ? `${yearMonth(next.transitionDate)}에 다음 열 해로 바뀌어요.`
           : "이번 열 해가 계산된 마지막 큰 흐름이에요.",
       ],
-      evidence: `대운 ${decade.ganZhiKo} · ${decade.startYear}~${decade.endYear}년`,
+      evidence: `대운 ${decade.ganZhiKo} · ${decadeSpan(decade.startYear)}`,
     };
   }
   if (now.kind === "first") {
@@ -166,7 +167,7 @@ function decadeCard(reading: FullReading): CardView {
         `첫 큰 흐름은 ${yearMonth(decade.transitionDate)}에 시작해요.`,
         `시작하는 열 해는 ${isIt(TONE_WORDS[decade.toneKey])}.`,
       ],
-      evidence: `첫 대운 ${decade.ganZhiKo} · ${decade.startYear}~${decade.endYear}년`,
+      evidence: `첫 대운 ${decade.ganZhiKo} · ${decadeSpan(decade.startYear)}`,
     };
   }
   return {

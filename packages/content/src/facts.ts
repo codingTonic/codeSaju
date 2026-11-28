@@ -31,12 +31,32 @@ export function goodElement({ story }: Pick<FullReading, "story">): GoodElement 
   return { primary, basis, secondary };
 }
 
+// ── 열 해의 생애 단계 ──────────────────────────────────────────
+
+/**
+ * 열 해가 시작하는 세는나이로 본 생애 단계(4단계 실측 뒤 추가).
+ * - childhood(20세 전): 독자가 고르거나 버텨 낸 일이 아니라 '어린 시절의 환경·배경'으로만 말한다.
+ * - elder(76세부터): 자막에서 연도를 빼고, 노년의 어려움을 예고하지 않는다(수명을 가정하지 않음 — W05 취지).
+ */
+export type LifeStage = "childhood" | "adult" | "elder";
+
+export const CHILDHOOD_BEFORE_AGE = 20;
+export const ELDER_FROM_AGE = 76;
+
+export function lifeStage(startAge: number): LifeStage {
+  if (startAge < CHILDHOOD_BEFORE_AGE) return "childhood";
+  return startAge >= ELDER_FROM_AGE ? "elder" : "adult";
+}
+
 // ── 지금의 열 해 (H1·H5) ────────────────────────────────────────
 
 export interface DecadeFacts {
   ganZhiKo: string;
   startYear: number;
+  /** 끝 날짜(다음 대운 전환일)의 연도. 독자에게 보이는 글에는 쓰지 않는다(decadeSpan) */
   endYear: number;
+  startAge: number;
+  lifeStage: LifeStage;
   transitionDate: string;
   toneKey: ToneKey;
 }
@@ -53,7 +73,7 @@ export type NowDecade =
 
 export function decadeFacts(
   chart: FullReading["chart"],
-  ref: { ganZhi: string; transitionDate: string; endDate: string; toneKey: ToneKey },
+  ref: { ganZhi: string; transitionDate: string; endDate: string; startAge: number; toneKey: ToneKey },
 ): DecadeFacts {
   // 한글 읽기는 차트의 같은 대운에서(DecadeRef에는 한자 ganZhi만 있다).
   const same = chart.luck.decades.find((d) => d.startDate === ref.transitionDate);
@@ -61,6 +81,8 @@ export function decadeFacts(
     ganZhiKo: same?.ganzhiKo ?? ganzhiKo(ref.ganZhi),
     startYear: Number(ref.transitionDate.slice(0, 4)),
     endYear: Number(ref.endDate.slice(0, 4)),
+    startAge: ref.startAge,
+    lifeStage: lifeStage(ref.startAge),
     transitionDate: ref.transitionDate,
     toneKey: ref.toneKey,
   };

@@ -7,7 +7,7 @@ import {
   toneGroupOfKey,
 } from "@paseo/saju-core";
 import { type Concern, type ConcernKind, type SafetyNote, safetyNotesFor } from "./concern";
-import { type DecadeFacts, decadeFacts, windowFacts } from "./facts";
+import { type DecadeFacts, decadeFacts, type LifeStage, lifeStage, windowFacts } from "./facts";
 import type { FullReading } from "./reading";
 import { AXIS_TOPICS, type Axis, axisOf } from "./words";
 
@@ -45,6 +45,11 @@ export interface ChapterPlan {
   safety: SafetyNote[];
   /** 장별 금지·주의(프롬프트) */
   guide: string[];
+  /**
+   * 같은 열 해를 여러 장이 받을 때(예: 평안한 시절 = 지금 = 막 시작된 열 해) 이 장이 맡는 초점(프롬프트).
+   * 겹치지 않으면 null. 장마다 다른 초점을 줘서 같은 해석이 장마다 되풀이되지 않게 한다(4단계 실측 뒤 추가).
+   */
+  focus: string | null;
 }
 
 export interface CallPlan {
@@ -62,13 +67,16 @@ export interface CallPlan {
 
 export type ContrastMode = "both" | "hardship-only" | "peace-only" | "neither";
 
+/** 렌즈 값 전체 + 시작 세는나이로 본 생애 단계(facts.lifeStage). */
+export type StagedDecade = StoryDecade & { lifeStage: LifeStage };
+
 export interface ContrastTimes {
   mode: ContrastMode;
   /** cast.hardship·peace로 고른 대운의 렌즈 값 전체(StoryDecade) */
-  hardship: StoryDecade | null;
-  peace: StoryDecade | null;
+  hardship: StagedDecade | null;
+  peace: StagedDecade | null;
   /** 한쪽만 있을 때 대비할 지금 대운(지도 기준, 없을 수 있음) */
-  current: StoryDecade | null;
+  current: StagedDecade | null;
   title: string;
   /** 비는 쪽을 말할 때 쓰는 문장(‘지금까지’라고 하지 않는다) */
   missingLine: string | null;
@@ -151,14 +159,18 @@ function size(key: keyof typeof LENGTH): Pick<ChapterPlan, "length" | "floor"> {
 
 // ── 6장: 고단할 수 있는 시절 ↔ 평안한 시절 ─────────────────────────
 
+function staged(d: StoryDecade | null | undefined): StagedDecade | null {
+  return d ? { ...d, lifeStage: lifeStage(d.startAge) } : null;
+}
+
 export function contrastTimes({ story, cast }: Pick<FullReading, "story" | "cast">): ContrastTimes {
   const find = (pick: { ganZhiKo: string; startYear: number } | null | undefined) =>
     pick
-      ? (story.decades.find((d) => d.ganZhiKo === pick.ganZhiKo && d.startYear === pick.startYear) ?? null)
+      ? staged(story.decades.find((d) => d.ganZhiKo === pick.ganZhiKo && d.startYear === pick.startYear))
       : null;
   const hardship = find(cast?.hardship);
   const peace = find(cast?.peace);
-  const current = story.decades.find((d) => d.when === "now") ?? null;
+  const current = staged(story.decades.find((d) => d.when === "now"));
   const mode: ContrastMode =
     hardship && peace ? "both" : hardship ? "hardship-only" : peace ? "peace-only" : "neither";
   const titles: Record<ContrastMode, string> = {
@@ -174,6 +186,85 @@ export function contrastTimes({ story, cast }: Pick<FullReading, "story" | "cast
     neither: "전체 대운 흐름 중에는 크게 치우친 시절이 뚜렷하지 않아요.",
   };
   return { mode, hardship, peace, current, title: titles[mode], missingLine: missing[mode] };
+}
+
+/**
+ * 6장 대운의 생애 단계 안내(프롬프트 '주의'). 지나간 어린 시절은 독자가 겪어 낸 일이 아니라 환경·배경으로,
+ * 노년(76세부터)은 어려움을 예고하지 않고 부드럽게(수명을 가정하지 않음 — W05 취지). 지금 지나는 대운은 그대로.
+ */
+export function lifeStageGuide(contrast: ContrastTimes): string[] {
+  const lines: string[] = [];
+  const pairs = [
+    ["고단할 수 있는 시절", contrast.hardship, "hardship"],
+    ["평안할 수 있는 시절", contrast.peace, "peace"],
+  ] as const;
+  for (const [label, decade, field] of pairs) {
+    if (!decade || decade.when === "now") continue;
+    if (decade.lifeStage === "childhood") {
+      lines.push(
+        `${label}은 스무 살 전에 시작한 어린 시절이에요. 독자가 고르거나 버텨 낸 일('버텼어요'·'견뎠어요'·'이겨 냈어요')처럼 쓰지 말고, 어린 시절의 환경·배경이 어떤 결이었을 수 있는지 '~였을 수 있어요' 같은 가정으로만 써요. ${field} 칸은 그 시절의 결이 지금 다시 느껴질 때 할 일로 써요.`,
+      );
+    } else if (decade.lifeStage === "elder") {
+      lines.push(
+        `${label}은 노년의 시절이에요. 수명을 가정하지 않고, 그때의 어려움을 예고하거나 키우지 말고, 속도를 고르며 쉬어 가는 때처럼 부드럽게 써요.`,
+      );
+    }
+  }
+  return lines;
+}
+
+/** 같은 열 해를 받는 장마다 맡길 초점(겹칠 때만 쓴다). */
+export const CHAPTER_FOCUS: Partial<Record<ChapterId, string>> = {
+  question:
+    "이 장의 초점은 지금 고민에서 내릴 결정 하나예요. 같은 열 해를 다른 장도 다루니 열 해의 성격은 한두 문장으로만 짚고, 결정의 근거와 조건에 분량을 써요.",
+  theme:
+    "이 장의 초점은 고민 종류에서 되풀이되는 모양과 쓰는 기준이에요. 열 해의 성격은 한 문장으로만 짚고, 앞 장에서 다룬 결정·해석을 되풀이하지 않아요.",
+  "contrast-times":
+    "이 장의 초점은 이 열 해가 타고난 사주(태어날 때 받은 기운)와 왜 다르게 느껴지는지예요. 타고난 기운과 열 해의 기운을 맞대어 비교하고, 해마다의 흐름·전환이 큰 해·초반·중반·후반 구간은 새 열 해 장 몫으로 남겨요.",
+  "new-decade":
+    "이 장의 초점은 전환이 큰 해와 초반·중반·후반 구간이에요. 열 해 전체의 성격(위·아래 글자가 보탬인지 짐인지 같은 해석)은 앞 장에서 다뤘으니 한 문장으로만 짚어요.",
+};
+
+/** 장마다 재료로 받는 대운(전환일로 구분). 1·4장은 지금 대운, 6장은 대조 대운, 7장은 새 대운. */
+function decadeKeys(
+  id: ChapterId,
+  reading: Pick<FullReading, "luck">,
+  contrast: ContrastTimes,
+  fresh: NewDecadePlan,
+): string[] {
+  const now = reading.luck.currentDecade?.transitionDate;
+  switch (id) {
+    case "question":
+    case "theme":
+      return now ? [now] : [];
+    case "contrast-times":
+      return [
+        contrast.hardship?.transitionDate,
+        contrast.peace?.transitionDate,
+        contrast.mode !== "both" ? contrast.current?.transitionDate : undefined,
+      ].filter((key): key is string => key !== undefined);
+    case "new-decade":
+      return fresh.decade ? [fresh.decade.transitionDate] : [];
+    default:
+      return [];
+  }
+}
+
+/** 다른 장과 같은 대운을 받는 장에 초점을 준다. */
+function assignFocus(
+  chapters: ChapterPlan[],
+  reading: Pick<FullReading, "luck">,
+  contrast: ContrastTimes,
+  fresh: NewDecadePlan,
+): void {
+  const keys = new Map(chapters.map((c) => [c.id, decadeKeys(c.id, reading, contrast, fresh)]));
+  for (const chapter of chapters) {
+    const mine = keys.get(chapter.id) ?? [];
+    const shared = chapters.some(
+      (other) => other.id !== chapter.id && (keys.get(other.id) ?? []).some((key) => mine.includes(key)),
+    );
+    chapter.focus = shared ? (CHAPTER_FOCUS[chapter.id] ?? null) : null;
+  }
 }
 
 // ── 7장: 새 대운 열 해 ─────────────────────────────────────────
@@ -319,8 +410,9 @@ export function buildBookPlan(reading: FullReading, concern: Concern = null): Bo
 
   const chapters: ChapterPlan[] = [];
   const add = (
-    chapter: Omit<ChapterPlan, "safety" | "guide"> & Partial<Pick<ChapterPlan, "safety" | "guide">>,
-  ) => chapters.push({ safety: [], guide: [], ...chapter });
+    chapter: Omit<ChapterPlan, "safety" | "guide" | "focus"> &
+      Partial<Pick<ChapterPlan, "safety" | "guide" | "focus">>,
+  ) => chapters.push({ safety: [], guide: [], focus: null, ...chapter });
 
   add({
     id: "intro",
@@ -428,6 +520,7 @@ export function buildBookPlan(reading: FullReading, concern: Concern = null): Bo
       ...(contrast.mode !== "both" && contrast.current ? ["지금 대운 전체(대비용)"] : []),
       ...(contrast.missingLine ? [`비는 쪽 문장: ${contrast.missingLine}`] : []),
     ],
+    guide: lifeStageGuide(contrast),
   });
   add({
     id: "new-decade",
@@ -474,6 +567,8 @@ export function buildBookPlan(reading: FullReading, concern: Concern = null): Bo
     materials: ["좋은 기운의 일상 습관·환경·시간 사용"],
     guide: ["물건 구매·의식·상담 권유 금지(W06)"],
   });
+
+  assignFocus(chapters, reading, contrast, fresh);
 
   // 호출 계획
   const base = baseNumbers(reading);
@@ -535,12 +630,15 @@ export function buildBookPlan(reading: FullReading, concern: Concern = null): Bo
 
 function deepTeaser(contrast: ContrastTimes, fresh: NewDecadePlan): string {
   const parts: string[] = [];
-  // 새 대운과 같은 대운이면 한 번만 말한다.
+  // 새 대운과 같은 대운이면 한 번만 말한다. 어린 시절·노년 대운은 권유 문장에 내세우지 않는다(생애 단계 규칙).
   const freshStart = fresh.decade?.startYear;
-  if (contrast.hardship && contrast.hardship.startYear !== freshStart) {
-    parts.push(`가장 무거울 수 있는 시절 ${contrast.hardship.startYear}~${contrast.hardship.endYear}년`);
-  } else if (contrast.peace && contrast.peace.startYear !== freshStart) {
-    parts.push(`가장 평안할 수 있는 시절 ${contrast.peace.startYear}~${contrast.peace.endYear}년`);
+  const usable = (d: StagedDecade | null): d is StagedDecade =>
+    d !== null && d.lifeStage === "adult" && d.startYear !== freshStart;
+  // 열 해는 끝 연도 없이 "1991년부터의 열 해"(끝 연도를 붙이면 열한 해로 읽힌다).
+  if (usable(contrast.hardship)) {
+    parts.push(`가장 무거울 수 있는 ${contrast.hardship.startYear}년부터의 열 해`);
+  } else if (usable(contrast.peace)) {
+    parts.push(`가장 평안할 수 있는 ${contrast.peace.startYear}년부터의 열 해`);
   }
   parts.push(
     fresh.mode === "fresh"

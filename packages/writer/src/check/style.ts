@@ -1,0 +1,105 @@
+// 4단계 실측(claudedocs/phase4-live-run.md 7장)에서 검사기가 못 잡던 품질 문제를 잡는 규칙. 03 W18~W20, W11 확장.
+// - W18 일반론(hard, 문장 안): '누구나 ~하기 마련', '많은 분이' — W17-6과 품질 가이드 Q4(바넘 방지)를 기계 검사로.
+// - W19 추상어(soft): '에너지', '기회가 열린다' — W17-8 목록. 기록만 한다.
+// - W20 표기: 겹친 공백은 auto로 줄이고, 바로 이어 되풀이한 낱말·구절은 hard(문장 안). 장 분량 상한은 생성기(book.ts)가 본다.
+// - W11 확장(soft): 앞 장 문장과 SequenceMatcher 비율 0.8 이상인 문장. 기록만 한다.
+import { around, fill, firstQuotes, MESSAGES, quotesOf, violation } from "./messages.ts";
+import { charCount, sentences } from "./normalize.ts";
+import { ABSTRACT_WORD, DOUBLE_SPACE, GENERAL_LAW, REPEAT_ALLOWED, REPEATED_PHRASE } from "./patterns.ts";
+import { sequenceRatio } from "./sequence-matcher.ts";
+import type { Violation } from "./types.ts";
+
+/** W18: 사람 일반에 대한 법칙처럼 말하는 문장. */
+export function checkGeneralLaw(text: string): Violation[] {
+  const quotes = quotesOf(GENERAL_LAW, text);
+  if (quotes.length === 0) return [];
+  return [
+    violation(
+      "W18",
+      "hard",
+      "general-law",
+      fill(MESSAGES.generalLaw, { quotes: quotes.join(" / ") }),
+      quotes[0],
+    ),
+  ];
+}
+
+/** W19: 추상어(soft). */
+export function checkAbstractWords(text: string): Violation[] {
+  const quotes = quotesOf(ABSTRACT_WORD, text);
+  if (quotes.length === 0) return [];
+  return [
+    violation(
+      "W19",
+      "soft",
+      "abstract-word",
+      fill(MESSAGES.abstractWord, { quotes: quotes.join(" / ") }),
+      quotes[0],
+    ),
+  ];
+}
+
+/** W20 auto: 글자 사이의 겹친 공백을 하나로('하루  님' → '하루 님'). 줄바꿈은 그대로. */
+export function collapseSpaces(text: string): string {
+  return text.replace(DOUBLE_SPACE, " ");
+}
+
+/** 되풀이된 구절이 일부러 쓰는 첩어거나 한 글자 낱말 하나면 넘긴다. */
+function allowedRepeat(phrase: string): boolean {
+  const words = phrase.split(/ +/u);
+  if (words.length === 1 && charCount(phrase) < 2) return true;
+  return REPEAT_ALLOWED.test(phrase);
+}
+
+/** W20 hard: 같은 낱말·구절을 바로 이어 두 번('마르지 않는 마르지 않는'). */
+export function checkRepeatedPhrase(text: string): Violation[] {
+  const found = [...text.matchAll(REPEATED_PHRASE)].filter((m) => !allowedRepeat(m[1] ?? ""));
+  if (found.length === 0) return [];
+  const quotes = firstQuotes(found.map((m) => around(text, m.index, m.index + m[0].length)));
+  return [
+    violation(
+      "W20",
+      "hard",
+      "repeated-phrase",
+      fill(MESSAGES.repeatedPhrase, { quotes: quotes.join(" / ") }),
+      quotes[0],
+    ),
+  ];
+}
+
+/** W11 확장: 비교할 문장의 최소 길이(코드포인트)와 비율. 짧은 문장은 우연히 닮기 쉬워 뺀다. */
+export const SIMILAR_MIN_CHARS = 20;
+export const SIMILAR_RATIO = 0.8;
+
+/** 앞 장 문장 목록(검사 맥락 priorSentences)을 만들 때 쓰는 문장 나누기 — 비교 길이에 못 미치는 문장은 뺀다. */
+export function comparableSentences(text: string): string[] {
+  return sentences(text).filter((s) => charCount(s) >= SIMILAR_MIN_CHARS);
+}
+
+/**
+ * W11 확장(soft): 이 글의 문장 가운데 앞 장 문장과 비율 0.8 이상인 것. 앞 장 글은 문장이든 문단이든 받아 문장으로 나눈다.
+ * 길이만으로 0.8에 못 미치는 짝(2·짧은 쪽 / 합)은 비율을 계산하지 않는다.
+ */
+export function checkSimilarSentences(text: string, priorTexts: readonly string[]): Violation[] {
+  if (priorTexts.length === 0) return [];
+  const priorSentences = priorTexts.flatMap(comparableSentences);
+  const similar = comparableSentences(text).filter((sentence) => {
+    const n = charCount(sentence);
+    return priorSentences.some((before) => {
+      const m = charCount(before);
+      if ((2 * Math.min(n, m)) / (n + m) < SIMILAR_RATIO) return false;
+      return sequenceRatio(sentence, before) >= SIMILAR_RATIO;
+    });
+  });
+  if (similar.length === 0) return [];
+  const quotes = firstQuotes(similar.map((s) => `‘${s}’`));
+  return [
+    violation(
+      "W11",
+      "soft",
+      "similar-sentence",
+      fill(MESSAGES.similarSentence, { quotes: quotes.join(" / ") }),
+      quotes[0],
+    ),
+  ];
+}

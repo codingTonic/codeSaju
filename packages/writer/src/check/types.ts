@@ -1,4 +1,4 @@
-// 글쓰기 검사의 공용 형식. 규칙: docs/rules/03-writing.md (W01~W16), 사전: fixtures/golden/writing-lexicon.json.
+// 글쓰기 검사의 공용 형식. 규칙: docs/rules/03-writing.md (W01~W16, 4단계 실측 뒤 추가 W18~W20), 사전: fixtures/golden/writing-lexicon.json.
 // 검사기(check/)와 생성기(generate/)가 이 형식으로 만난다. 생성기는 검사 함수를 주입받는다.
 import type { ConcernKind } from "@paseo/content";
 
@@ -18,7 +18,10 @@ export type RuleId =
   | "W13"
   | "W14"
   | "W15"
-  | "W16";
+  | "W16"
+  | "W18"
+  | "W19"
+  | "W20";
 
 /** hard: 다시 쓰게 한다. soft: 기록만. auto: 검사기가 고쳤다(고친 글은 CheckResult.text). */
 export type Severity = "hard" | "soft" | "auto";
@@ -56,6 +59,8 @@ export interface CheckContext {
   };
   /** W11: 앞 장·앞 층에서 이미 쓴 행동 줄 */
   priorActions: readonly string[];
+  /** W11 확장(soft): 앞 장들의 글(문단·문장 — 검사기가 문장으로 나눈다). 없으면 장 사이 문장 비교를 하지 않는다. */
+  priorSentences?: readonly string[];
   /** 고칠 점 문구에 넣을 장소 이름(예: "1장", "meeting 장면"). 없으면 문구의 장소 괄호를 뺀다. */
   place?: string;
   /** 자막 제목(첫 장면 훅 겸용): W01 해요체 검사에서 뺀다(B fable.rs:651). */

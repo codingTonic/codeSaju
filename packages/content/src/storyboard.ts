@@ -2,9 +2,9 @@
 // AI에 주는 재료(material)는 쉬운 말 · 한자 0자 · 숫자는 자막 허용 연도만. 도움 카드(띠·해·달)는 화면이 그린다.
 import { attachParticle, type Element } from "@paseo/saju-core";
 import { CONCERN_LABELS, type Concern, type ConcernKind } from "./concern";
-import { goodElement, type NowDecade, nowDecade, referenceYear, windowFacts } from "./facts";
+import { goodElement, lifeStage, type NowDecade, nowDecade, referenceYear, windowFacts } from "./facts";
 import type { FullReading } from "./reading";
-import { elementWord, joinWords, TONE_WORDS } from "./words";
+import { decadeSpan, elementWord, joinWords, TONE_WORDS } from "./words";
 
 export type SceneId =
   | "hook"
@@ -92,26 +92,61 @@ function rule(seconds: number, lines: [number, number], mustInclude: string[] = 
   return { lines, maxChars, lineChars: CAPTION_LINE_CHARS, mustInclude };
 }
 
-function yearsText(d: { startYear: number; endYear: number } | null): string {
-  return d ? `${d.startYear}~${d.endYear}년` : "";
+/** 열 해 표기: "2026년부터 열 해"(끝 연도를 붙이면 열한 해로 읽힌다). */
+function yearsText(d: { startYear: number } | null): string {
+  return d ? decadeSpan(d.startYear) : "";
 }
 
 /** 고단한 대운이 갈림길 장면의 대운과 같으면 연도를 되풀이하지 않는다(층 안 반복 규칙). */
-function hardshipWhen(hardship: { startYear: number; endYear: number }, now: NowDecade): string {
+function hardshipWhen(hardship: { startYear: number }, now: NowDecade): string {
   if (now.kind !== "after" && now.decade.startYear === hardship.startYear) {
     return now.kind === "now" ? "지금 열 해" : "곧 시작될 첫 열 해";
   }
   return yearsText(hardship);
 }
 
-/** 자막 허용 연도: 올해 + 지금(또는 첫) 대운 + 고단한·평안한 대운의 시작·끝. 도움 카드의 해는 넣지 않는다. */
+/** 어린 시절 대운을 겪어 낸 일처럼 쓰지 않게 하는 재료 문장(무거운 짐·평안한 들판 장면). */
+export const CHILDHOOD_NOTE =
+  "주의: 이 시절은 어린 시절이에요. 독자가 고르거나 버텨 낸 일처럼 쓰지 말고 어린 시절의 환경·배경으로만 말해요.";
+/** 노년(76세부터) 대운: 연도 없이, 어려움을 예고하거나 키우지 않게 하는 재료 문장. */
+export const ELDER_NOTE =
+  "주의: 노년의 시절이라 연도·나이를 쓰지 않아요. 그때의 어려움을 예고하거나 키우지 말고 이 기운을 가볍게 다루는 법으로만 부드럽게 말해요.";
+
+type CastPick = { startYear: number; endYear: number; startAge: number };
+
+/** 지금 지나는(또는 곧 시작될 첫) 대운인가 — 지금의 시절은 어린 시절 틀로 말하지 않는다. */
+function isNowDecade(d: CastPick, now: NowDecade): boolean {
+  return now.kind !== "after" && now.decade.startYear === d.startYear;
+}
+
+/** 무거운 짐 장면의 시절 재료. 지나간 어린 시절은 환경으로, 먼 노년은 연도 없이. */
+function hardshipMaterial(hardship: CastPick | null, now: NowDecade): string[] {
+  if (!hardship) return [];
+  const stage = lifeStage(hardship.startAge);
+  if (stage === "elder") return [ELDER_NOTE];
+  if (stage === "childhood" && !isNowDecade(hardship, now)) {
+    return [`어린 시절의 환경이 무거웠을 수 있는 때: ${hardshipWhen(hardship, now)}`, CHILDHOOD_NOTE];
+  }
+  return [`가장 무거울 수 있는 시절: ${hardshipWhen(hardship, now)}`];
+}
+
+/** 자막에서 연도를 쓰는 대운인가(먼 노년 대운은 연도를 빼므로 허용 연도에도 넣지 않는다). */
+function showsYears(d: CastPick | null): d is CastPick {
+  return d !== null && lifeStage(d.startAge) !== "elder";
+}
+
+/**
+ * 자막 허용 연도: 올해 + 지금(또는 첫) 대운 + 고단한·평안한 대운의 시작·끝. 도움 카드의 해는 넣지 않는다.
+ * 재료는 끝 연도를 보이지 않지만(decadeSpan) 지금 대운의 끝 연도는 카드 4의 '다음 열 해로 바뀌는 때'라 허용을 유지한다.
+ * 먼 노년(76세부터) 대운은 자막에 연도를 쓰지 않으므로 넣지 않는다.
+ */
 export function captionYears(reading: FullReading): number[] {
   const { cast } = reading;
   const years = new Set<number>([referenceYear(reading)]);
   const now = nowDecade(reading);
   if (now.kind !== "after") years.add(now.decade.startYear).add(now.decade.endYear);
   for (const d of [cast?.hardship ?? null, cast?.peace ?? null]) {
-    if (d) years.add(d.startYear).add(d.endYear);
+    if (showsYears(d)) years.add(d.startYear).add(d.endYear);
   }
   return [...years].sort((a, b) => a - b);
 }
@@ -159,10 +194,15 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
     name: "무거운 짐",
     seconds: 7,
     mood: "고비",
-    visual: [`짐이 되는 ${elementWord(cast.burden)}`, yearsText(cast.hardship)].filter(Boolean).join(" · "),
+    visual: [
+      `짐이 되는 ${elementWord(cast.burden)}`,
+      showsYears(cast.hardship) ? yearsText(cast.hardship) : "",
+    ]
+      .filter(Boolean)
+      .join(" · "),
     material: [
       `짐처럼 느껴질 수 있는 기운: ${elementWord(cast.burden)}`,
-      ...(cast.hardship ? [`가장 무거울 수 있는 시절: ${hardshipWhen(cast.hardship, now)}`] : []),
+      ...hardshipMaterial(cast.hardship, now),
     ],
     caption: rule(7, [1, 2]),
   };
@@ -213,15 +253,20 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
   }
   scenes.push(meeting, crossroads);
   if (!concern) {
+    // 먼 노년의 평안한 대운은 그때까지 산다는 가정이 되므로 '지금 할 일'로 바꾼다(W05 취지).
+    const peace = showsYears(cast.peace) ? cast.peace : null;
+    const childhood = peace !== null && lifeStage(peace.startAge) === "childhood" && !isNowDecade(peace, now);
     scenes.push({
       id: "meadow",
-      name: cast.peace ? "평안한 들판" : "지금 할 일",
+      name: peace ? "평안한 들판" : "지금 할 일",
       seconds: 7,
       mood: "평안",
-      visual: cast.peace ? `넓은 들판 · ${yearsText(cast.peace)}` : "작은 길 위의 한 걸음",
-      material: cast.peace
-        ? [`가장 평안할 수 있는 시절: ${yearsText(cast.peace)}`]
-        : ["지금 열 해에서 할 일 하나"],
+      visual: peace ? `넓은 들판 · ${yearsText(peace)}` : "작은 길 위의 한 걸음",
+      material: !peace
+        ? ["지금 열 해에서 할 일 하나"]
+        : childhood
+          ? [`어린 시절의 환경이 평안했을 수 있는 때: ${yearsText(peace)}`, CHILDHOOD_NOTE]
+          : [`가장 평안할 수 있는 시절: ${yearsText(peace)}`],
       caption: rule(7, [1, 2]),
     });
   }

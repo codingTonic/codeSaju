@@ -1,13 +1,15 @@
 import { elementWord, toneGroupOfKey } from "@paseo/saju-core";
 import { describe, expect, it } from "vitest";
-import { buildBookPlan, type ChapterId, totalLength } from "../src/book-plan.ts";
+import { buildBookPlan, CHAPTER_FOCUS, type ChapterId, totalLength } from "../src/book-plan.ts";
 import { buildCards } from "../src/cards.ts";
 import type { Concern } from "../src/concern.ts";
-import { goodElement, windowFacts } from "../src/facts.ts";
+import { goodElement, lifeStage, nowDecade, windowFacts } from "../src/facts.ts";
 import {
   buildStoryboard,
   CAPTION_LINE_CHARS,
   CAPTION_SCENE_MAX_CHARS,
+  CHILDHOOD_NOTE,
+  ELDER_NOTE,
   VIDEO_MAX_SECONDS,
   VIDEO_TARGET_SECONDS,
 } from "../src/storyboard.ts";
@@ -101,8 +103,73 @@ describe("storyboard over every golden input", () => {
       if (current) {
         expected.add(Number(current.transitionDate.slice(0, 4))).add(Number(current.endDate.slice(0, 4)));
       }
-      for (const d of [cast?.hardship, cast?.peace]) if (d) expected.add(d.startYear).add(d.endYear);
+      // 노년(76세부터) 대운은 자막에 연도를 쓰지 않으므로 허용 연도에도 없다.
+      for (const d of [cast?.hardship, cast?.peace]) {
+        if (d && lifeStage(d.startAge) !== "elder") expected.add(d.startYear).add(d.endYear);
+      }
       expect(board?.captionYears, id).toEqual([...expected].sort((a, b) => a - b));
+    }
+  });
+
+  it("frames past childhood decades as the childhood environment and never as lived hardship", () => {
+    const seen = { childhood: 0, elder: 0, elderPeace: 0 };
+    for (const concern of [null, { kind: "money" as const, hasText: false }]) {
+      for (const { id, reading } of readings) {
+        const board = buildStoryboard(reading, concern);
+        const { cast } = reading;
+        if (!board || !cast) continue;
+        const now = nowDecade(reading);
+        const isNow = (startYear: number) => now.kind !== "after" && now.decade.startYear === startYear;
+        const burden = board.scenes.find((s) => s.id === "burden")?.material.join("\n") ?? "";
+        // 어떤 장면 재료에도 겪어 낸 일로 단정하는 말이 없다
+        for (const scene of board.scenes)
+          expect(scene.material.join(" "), id).not.toMatch(/버텼|견뎠|이겨 냈/u);
+        const hardship = cast.hardship;
+        if (hardship) {
+          const stage = lifeStage(hardship.startAge);
+          if (stage === "childhood" && !isNow(hardship.startYear)) {
+            seen.childhood += 1;
+            expect(burden, id).toContain(CHILDHOOD_NOTE);
+            expect(burden, id).toContain("어린 시절의 환경이 무거웠을 수 있는 때");
+            expect(burden, id).not.toContain("가장 무거울 수 있는 시절");
+          } else if (stage === "elder") {
+            seen.elder += 1;
+            expect(burden, id).toContain(ELDER_NOTE);
+            expect(burden, id).not.toMatch(/\d/u);
+          } else {
+            expect(burden, id).not.toContain(CHILDHOOD_NOTE);
+            expect(burden, id).toContain("가장 무거울 수 있는 시절");
+          }
+        }
+        const meadow = board.scenes.find((s) => s.id === "meadow");
+        if (meadow && cast.peace) {
+          const stage = lifeStage(cast.peace.startAge);
+          if (stage === "elder") {
+            seen.elderPeace += 1;
+            expect(meadow.name, id).toBe("지금 할 일");
+            expect(meadow.material.join(" "), id).not.toMatch(/\d/u);
+          } else if (stage === "childhood" && !isNow(cast.peace.startYear)) {
+            expect(meadow.material, id).toContain(CHILDHOOD_NOTE);
+          }
+        }
+      }
+    }
+    expect(seen.childhood).toBeGreaterThan(0);
+    expect(seen.elder).toBeGreaterThan(0);
+    expect(seen.elderPeace).toBeGreaterThan(0);
+  });
+
+  it("never shows a decade with its end year in cards, captions material or the deep teaser", () => {
+    const range = /\d{4}\s*~\s*\d{4}|\d{4}년부터\s*\d{4}년까지/u;
+    for (const concern of CONCERNS) {
+      for (const { id, reading } of readings) {
+        for (const card of buildCards(reading, concern)) {
+          expect([...card.body, card.evidence, card.headline].join(" "), id).not.toMatch(range);
+        }
+        const board = buildStoryboard(reading, concern);
+        for (const scene of board?.scenes ?? []) expect(scene.material.join(" "), id).not.toMatch(range);
+        expect(buildBookPlan(reading, concern).deepTeaser, id).not.toMatch(range);
+      }
     }
   });
 });
@@ -227,5 +294,66 @@ describe("book plan over every golden input", () => {
       expect(sentenceProblems(plan.deepTeaser), id).toEqual([]);
     }
     expect([...modes].sort()).toEqual(["fresh", "next", "remaining"]);
+  });
+
+  it("tells chapter 6 to frame past childhood decades as environment and elder decades gently", () => {
+    const seen = new Set<string>();
+    for (const { id, reading } of readings) {
+      const plan = buildBookPlan(reading);
+      const guide = plan.chapters.find((c) => c.id === "contrast-times")?.guide.join(" ") ?? "";
+      for (const decade of [plan.contrast.hardship, plan.contrast.peace]) {
+        if (!decade) continue;
+        expect(decade.lifeStage, id).toBe(lifeStage(decade.startAge));
+        if (decade.when === "now") continue;
+        if (decade.lifeStage === "childhood") {
+          seen.add("childhood");
+          expect(guide, id).toContain("어린 시절의 환경·배경");
+          expect(guide, id).toContain("버텨 낸 일");
+        }
+        if (decade.lifeStage === "elder") {
+          seen.add("elder");
+          expect(guide, id).toContain("수명을 가정하지 않고");
+        }
+      }
+      const staged = [plan.contrast.hardship, plan.contrast.peace].filter((d) => d && d.when !== "now");
+      if (staged.every((d) => d?.lifeStage === "adult")) expect(guide, id).toBe("");
+      // 권유 문장에는 어른 시절 대운만 내세운다
+      for (const decade of [plan.contrast.hardship, plan.contrast.peace]) {
+        if (decade && decade.lifeStage !== "adult") {
+          expect(plan.deepTeaser, id).not.toContain(`${decade.startYear}년부터의 열 해`);
+        }
+      }
+    }
+    expect([...seen].sort()).toEqual(["childhood", "elder"]);
+  });
+
+  it("gives chapters that share a decade distinct focuses, and none when nothing is shared", () => {
+    let shared = 0;
+    for (const concern of [null, { kind: "money" as const, hasText: true }]) {
+      for (const { id, reading } of readings) {
+        const plan = buildBookPlan(reading, concern);
+        const focus = (chapter: ChapterId) => plan.chapters.find((c) => c.id === chapter)?.focus ?? null;
+        const now = reading.luck.currentDecade?.transitionDate;
+        const freshIsNow = plan.newDecade.mode === "fresh";
+        const contrastKeys = [plan.contrast.hardship, plan.contrast.peace]
+          .concat(plan.contrast.mode !== "both" ? [plan.contrast.current] : [])
+          .flatMap((d) => (d ? [d.transitionDate] : []));
+        if (freshIsNow && now && contrastKeys.includes(now)) {
+          shared += 1;
+          expect(focus("contrast-times"), id).toBe(CHAPTER_FOCUS["contrast-times"]);
+          expect(focus("new-decade"), id).toBe(CHAPTER_FOCUS["new-decade"]);
+          if (concern) expect(focus("question"), id).toBe(CHAPTER_FOCUS.question);
+        }
+        const focuses = plan.chapters.flatMap((c) => (c.focus ? [c.focus] : []));
+        expect(new Set(focuses).size, id).toBe(focuses.length);
+        for (const chapter of ["intro", "months", "years", "contrast-life", "classics", "ritual"] as const) {
+          expect(focus(chapter), id).toBeNull();
+        }
+        if (!concern && !contrastKeys.includes(plan.newDecade.decade?.transitionDate ?? "-")) {
+          expect(focuses, id).toEqual([]);
+        }
+      }
+    }
+    expect(shared).toBeGreaterThan(0);
   });
 });

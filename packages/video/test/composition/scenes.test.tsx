@@ -1,16 +1,23 @@
 // 모든 장면이 10개 캐릭터 × 고민 상태(5종 + 없음)에서 그려지는지: Remotion 문맥 없이 정적 마크업으로 그린다.
-import { type ConcernKind, DECADE_GLOSS } from "@paseo/content";
+import { buildStoryboard, type ConcernKind, computeReading, DECADE_GLOSS } from "@paseo/content";
+import { readGolden, readInputs } from "@paseo/golden";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CHARACTERS, Character, EXPRESSIONS } from "../../src/composition/characters/index.tsx";
-import { DECADE_CHIP, doorDateLabel, STATIC_LABELS } from "../../src/composition/labels.ts";
+import {
+  calmerNextLabel,
+  DECADE_LABELS,
+  decadeTitleLabel,
+  doorDateLabel,
+  STATIC_LABELS,
+} from "../../src/composition/labels.ts";
 import { eyeOpen } from "../../src/composition/motion.ts";
 import { allSampleProps } from "../../src/composition/sample-props.ts";
 import { SCENE_COMPONENTS } from "../../src/composition/scenes/index.tsx";
 import { DOOR } from "../../src/composition/scenes/journey.tsx";
 import { middleFrame, sceneTimeline, visibleFrom } from "../../src/composition/timeline.ts";
 import { VideoFrame } from "../../src/composition/VideoFrame.tsx";
-import { VIDEO_FPS, type VideoProps } from "../../src/props.ts";
+import { buildVideoProps, VIDEO_FPS, type VideoProps } from "../../src/props.ts";
 
 const samples = allSampleProps();
 const withConcern = samples["lantern-love"] as VideoProps;
@@ -35,7 +42,7 @@ function expectClean(html: string) {
 describe("scene components", () => {
   it("has a component for every scene id", () => {
     expect(Object.keys(SCENE_COMPONENTS).sort()).toEqual(
-      ["burden", "concern", "crossroads", "doors", "hook", "meadow", "meeting", "nature", "ritual"].sort(),
+      ["burden", "concern", "decade", "hook", "meeting", "months", "nature", "ritual"].sort(),
     );
   });
 
@@ -56,19 +63,34 @@ describe("scene components", () => {
           } else {
             for (const line of scene.lines) expect(html, `${scene.id}`).toContain(line);
           }
-          if (scene.id === "doors") {
-            // 문 위에는 날짜를 크게("11월 7일"), 그 아래 절기 이름을 작게
+          if (scene.id === "months") {
+            // 문 위에는 날짜를 크게("11월 7일"), 그 아래 그 달에 할 일, 맨 아래 절기 이름을 작게
             for (const door of props.doors) {
-              expect(html).toContain(doorDateLabel(door.startDate));
-              expect(html).toMatch(/\d{1,2}월 \d{1,2}일/u);
-              expect(html).toContain(door.name);
-              expect(html.indexOf(doorDateLabel(door.startDate))).toBeLessThan(html.lastIndexOf(door.name));
+              const date = html.indexOf(`>${doorDateLabel(door.startDate)}<`);
+              expect(date).toBeGreaterThan(-1);
+              expect(html).toContain(`>${door.action}<`);
+              expect(html).toContain(`>${door.name}<`);
+              expect(date).toBeLessThan(html.indexOf(`>${door.action}<`, date));
+              expect(html.indexOf(`>${door.action}<`, date)).toBeLessThan(
+                html.indexOf(`>${door.name}<`, date),
+              );
             }
           }
-          if (scene.id === "meeting" && props.helpCard) {
-            for (const year of props.helpCard.years) expect(html).toContain(String(year));
-            expect(html).toContain(props.helpCard.months);
+          // 기운 장면에는 기운 이름 아래 생활의 뜻을 그린다(P15)
+          if (scene.id === "nature")
+            for (const m of props.meanings.companions) expect(html).toContain(`>${m}<`);
+          if (scene.id === "burden") expect(html).toContain(`>${props.meanings.burden}<`);
+          if (scene.id === "meeting") {
+            expect(html).toContain(`>${props.meanings.meeting}<`);
+            // 도움 카드는 있으면 늘 그린다
+            if (props.helpCard) {
+              for (const year of props.helpCard.years) expect(html).toContain(String(year));
+              expect(html).toContain(props.helpCard.months);
+              expect(html).toContain(props.helpCard.zodiac.join(" · "));
+            }
           }
+          // 대운 연도와 풀이는 지금의 대운 장면에만
+          expect(html.includes(DECADE_LABELS.gloss), scene.id).toBe(scene.id === "decade");
           if (scene.id === "ritual") expect(html).toContain(STATIC_LABELS.cta);
         }
       });
@@ -98,8 +120,8 @@ describe("scene components", () => {
     for (const window of windows) {
       expectClean(renderToStaticMarkup(<VideoFrame video={noCard} frame={middleFrame(window)} />));
     }
-    const doors = windows.find((w) => w.scene.id === "doors");
-    if (!doors) throw new Error("doors");
+    const doors = windows.find((w) => w.scene.id === "months");
+    if (!doors) throw new Error("months");
     const zero = { ...noCard, doors: [] };
     const html = renderToStaticMarkup(<VideoFrame video={zero} frame={middleFrame(doors)} />);
     expectClean(html);
@@ -107,30 +129,78 @@ describe("scene components", () => {
     expect(html).not.toContain(` A ${DOOR.width / 2} ${DOOR.width / 2} `);
   });
 
-  it("draws the 대운 chip exactly in the first decade-mentioning scene of every sample", () => {
-    expect(DECADE_CHIP.gloss).toBe(DECADE_GLOSS);
-    const seen = new Set<string>();
+  it("draws the decade years, gloss and a calmer next decade only in the decade scene", () => {
+    expect(DECADE_LABELS.gloss).toBe(DECADE_GLOSS);
+    const seen = { calmer: 0, plain: 0 };
     for (const [key, props] of Object.entries(samples)) {
-      expect(props.decadeScene, key).not.toBeNull();
-      seen.add(props.decadeScene ?? "");
       const windows = sceneTimeline(props);
-      const first = windows.find((w) => /십 년|대운/u.test(w.scene.lines.join(" ")));
-      expect(first?.scene.id, key).toBe(props.decadeScene);
-      for (const window of windows) {
+      const decade = windows.find((w) => w.scene.id === "decade");
+      if (!decade) throw new Error(key);
+      const html = renderToStaticMarkup(
+        <VideoFrame video={props} frame={middleFrame(decade)} windows={windows} />,
+      );
+      const years = props.decade.years;
+      if (!years) throw new Error(key);
+      expect(decadeTitleLabel(props.decade)).toBe(`지금의 대운 · ${years[0]}~${years[0] + 9}년`);
+      expect(html, key).toContain(`>${decadeTitleLabel(props.decade)}<`);
+      expect(html, key).toContain(`>${DECADE_LABELS.gloss}<`);
+      const calmer = calmerNextLabel(props.decade);
+      if (calmer) {
+        seen.calmer += 1;
+        expect(calmer).toBe(`다음 대운 · ${props.decade.calmerNextYear}년부터 · 더 편안한 흐름`);
+        expect(html, key).toContain(`>${calmer}<`);
+      } else {
+        seen.plain += 1;
+        expect(html, key).not.toContain(DECADE_LABELS.next);
+      }
+      // 자막은 '대운'을 말하고 연도는 쓰지 않는다
+      expect(decade.scene.lines.join(" "), key).toContain("대운");
+      expect(decade.scene.lines.join(" "), key).not.toMatch(/\p{Nd}/u);
+    }
+    expect(seen.calmer).toBeGreaterThan(0);
+    expect(seen.plain).toBeGreaterThan(0);
+  });
+
+  it("draws the help card (when present), meanings and decade years for every golden input", () => {
+    const rejected = new Set(
+      readGolden<{ id: string; error?: string }>("story")
+        .filter((r) => r.error)
+        .map((r) => r.id),
+    );
+    let cards = 0;
+    for (const input of readInputs().filter((i) => !rejected.has(i.id))) {
+      const reading = computeReading(input, "2026-11-28", input.id);
+      const board = buildStoryboard(reading, null);
+      if (!board) continue;
+      const script = { scenes: board.scenes.map((s) => ({ id: s.id, lines: [`${s.name} 자막이에요`] })) };
+      const props = buildVideoProps(reading, null, board, script);
+      const windows = sceneTimeline(props);
+      for (const id of ["meeting", "decade"] as const) {
+        const window = windows.find((w) => w.scene.id === id);
+        if (!window) throw new Error(`${input.id}/${id}`);
+        const Scene = SCENE_COMPONENTS[id];
         const html = renderToStaticMarkup(
-          <VideoFrame video={props} frame={middleFrame(window)} windows={windows} />,
+          <Scene
+            video={props}
+            scene={window.scene}
+            frame={middleFrame(window) - window.from}
+            sceneFrames={window.to - window.from}
+            intro={window.intro}
+            fps={VIDEO_FPS}
+          />,
         );
-        const has = html.includes(DECADE_CHIP.gloss);
-        expect(has, `${key}/${window.scene.id}`).toBe(window.scene.id === props.decadeScene);
-        if (has) {
-          expect(html).toContain(`>${DECADE_CHIP.term}<`);
-          // 첫 언급 장면의 자막은 '대운'을 말한다
-          expect(window.scene.lines.join(" "), key).toContain(DECADE_CHIP.term);
+        if (id === "meeting") {
+          expect(html, input.id).toContain(`>${props.meanings.meeting}<`);
+          if (props.helpCard) {
+            cards += 1;
+            expect(html, input.id).toContain(props.helpCard.months);
+          }
+        } else {
+          expect(html, input.id).toContain(`>${decadeTitleLabel(props.decade)}<`);
         }
       }
     }
-    // 짐 장면이 먼저인 견본과 갈림길이 먼저인 견본이 모두 있다
-    expect(seen).toEqual(new Set(["burden", "crossroads"]));
+    expect(cards).toBeGreaterThan(0);
   });
 
   it("renders every frame of one full video without errors", () => {

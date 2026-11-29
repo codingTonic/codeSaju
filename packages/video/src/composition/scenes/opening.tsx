@@ -1,10 +1,10 @@
-// 첫 장면(훅) · 타고난 모습 · 무거운 짐.
+// 첫 장면(훅) · 타고난 모습 · 무거운 짐. 기운 이름 아래에는 그 기운이 생활에서 뜻하는 것을 작게 그린다(P15).
 import { interpolate } from "remotion";
 import { Character } from "../characters/index.tsx";
 import { ease, pop, wave } from "../motion.ts";
 import { ElementSprite } from "../sprites.tsx";
 import { Backdrop, BottomFade, Glow, GROUND_Y } from "../stage.tsx";
-import { Caption, HookTitle, SceneHeader, Tag } from "../text.tsx";
+import { Caption, ElementLabel, HookTitle, SceneHeader, Tag } from "../text.tsx";
 import { COLORS, ELEMENT_WORDS, mix, SEASON_PALETTES, tones } from "../theme.ts";
 import { SceneLayout, type SceneProps } from "./common.tsx";
 
@@ -55,7 +55,7 @@ export function HookScene({ video, scene, frame, intro }: SceneProps) {
 
 export function NatureScene({ video, scene, frame, sceneFrames, intro, fps }: SceneProps) {
   const t = frame + intro;
-  const { character, companions } = video;
+  const { character, companions, meanings } = video;
   const spots: [number, number][] = [
     [205, 850],
     [868, 780],
@@ -98,14 +98,13 @@ export function NatureScene({ video, scene, frame, sceneFrames, intro, fps }: Sc
       {companions.map((element, i) => {
         const [x, y] = spots[i] ?? [540, 800];
         return (
-          <Tag
+          <ElementLabel
             key={`tag${element}${x}`}
-            text={ELEMENT_WORDS[element]}
+            name={ELEMENT_WORDS[element]}
+            meaning={meanings.companions[i] ?? ""}
             x={x}
             y={y + 124}
             color={tones(element).light}
-            size={36}
-            weight={700}
             opacity={ease(t, 26 + i * 10, 12)}
           />
         );
@@ -210,13 +209,12 @@ export function BurdenScene({ video, scene, frame, sceneFrames, intro, fps }: Sc
       }
     >
       <SceneHeader title={scene.name} frame={t} />
-      <Tag
-        text={ELEMENT_WORDS[burden]}
+      <ElementLabel
+        name={ELEMENT_WORDS[burden]}
+        meaning={video.meanings.burden}
         x={sx}
-        y={sy - 320}
+        y={sy - 400}
         color={load.light}
-        size={36}
-        weight={700}
         opacity={ease(t, 24, 12)}
       />
       <Caption lines={scene.lines} frame={frame} sceneFrames={sceneFrames} fps={fps} />

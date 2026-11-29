@@ -66,6 +66,11 @@ export interface CheckContext {
   place?: string;
   /** 자막 제목(첫 장면 훅 겸용): W01 해요체 검사에서 뺀다(B fable.rs:651). */
   isTitle?: boolean;
+  /**
+   * 자막 모드: 이 줄이 속한 장면의 '대운' 규칙(CaptionRule.decade). "forbidden"이면 '대운'을 쓸 수 없다(W21 decade-scene).
+   * 주지 않으면 장면을 모르는 낱줄로 보고 보지 않는다.
+   */
+  decade?: "required" | "forbidden";
   /** 글 전체가 행동 칸(doOne·doNot·stopCondition 등): 목록 줄이 아니어도 W11 행동 줄로 본다. */
   isAction?: boolean;
 }

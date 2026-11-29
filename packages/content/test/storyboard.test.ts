@@ -1,4 +1,4 @@
-import { elementWord, toneGroupOfKey } from "@paseo/saju-core";
+import { categoryOfElement, elementWord, toneGroupOfKey } from "@paseo/saju-core";
 import { describe, expect, it } from "vitest";
 import { buildBookPlan, CHAPTER_FOCUS, type ChapterId, totalLength } from "../src/book-plan.ts";
 import { buildCards } from "../src/cards.ts";
@@ -9,12 +9,13 @@ import {
   buildStoryboard,
   CAPTION_LINE_CHARS,
   CAPTION_SCENE_MAX_CHARS,
-  CHILDHOOD_NOTE,
   DECADE_TERM,
-  ELDER_NOTE,
+  monthsSceneName,
+  storyDecade,
   VIDEO_MAX_SECONDS,
   VIDEO_TARGET_SECONDS,
 } from "../src/storyboard.ts";
+import { CATEGORY_LIFE, elementMeaning, TONE_ACTIONS, TONE_BADGES } from "../src/words.ts";
 import {
   CONCERNS,
   DECADE_WORD,
@@ -30,6 +31,9 @@ import {
 const readings = goldenReadings();
 const label = (concern: Concern) =>
   concern ? `${concern.kind}${concern.hasText ? "" : " (종류만)"}` : "없음";
+/** 자막 재료에서 대운(10년)을 가리키는 말 — 지금의 대운 장면에만 있어야 한다(P15). */
+const DECADE_MENTION = /대운|십\s?년|열\s?해|10\s?년/u;
+const SUPPORT = ["support", "lean_support"];
 
 describe("storyboard over every golden input", () => {
   it.each(CONCERNS.map((concern) => [label(concern), concern] as const))("고민 %s", (_label, concern) => {
@@ -38,30 +42,33 @@ describe("storyboard over every golden input", () => {
       expect(board, id).not.toBeNull();
       if (!board) continue;
       const ids = board.scenes.map((s) => s.id);
+      const windows = windowFacts(reading);
 
-      // 길이: 장면 + 전환 ≤ 60초(목표 58초)
+      // 장면 구성(P15): 고민이 있으면 8개, 없으면 7개(세 절기가 있을 때). 평안한 들판·갈림길 장면은 없다.
+      expect(ids, id).toEqual([
+        "hook",
+        "nature",
+        "burden",
+        ...(concern ? ["concern" as const] : []),
+        "meeting",
+        "decade",
+        ...(windows.length > 0 ? ["months" as const] : []),
+        "ritual",
+      ]);
+      if (windows.length === 3) expect(ids.length, id).toBe(concern ? 8 : 7);
+      // 길이: 장면 + 전환 ≤ 60초(목표 58초), 첫 3초 훅
       expect(board.totalSeconds, id).toBeLessThanOrEqual(VIDEO_MAX_SECONDS);
       expect(board.totalSeconds, id).toBeLessThanOrEqual(VIDEO_TARGET_SECONDS);
-      // 첫 3초 훅, 맺음은 마지막, 장면 id는 한 번씩
-      expect(ids[0], id).toBe("hook");
       expect(board.scenes[0]?.seconds, id).toBeLessThanOrEqual(3);
-      expect(ids.at(-1), id).toBe("ritual");
-      expect(new Set(ids).size, id).toBe(ids.length);
-      // 고민 장면은 무거운 짐 바로 뒤, 고민이 없으면 평안한 들판
-      if (concern) {
-        expect(ids.indexOf("concern"), id).toBe(ids.indexOf("burden") + 1);
-        expect(ids, id).not.toContain("meadow");
-      } else {
-        expect(ids, id).not.toContain("concern");
-        expect(ids, id).toContain("meadow");
-      }
-      // 세 문 장면 = 세 절기 수. 자막이 꼭 넣을 말은 절기 이름이 아니라 상대 표현('이번 달'…)
-      const windows = windowFacts(reading);
-      const doors = board.scenes.find((s) => s.id === "doors");
-      if (windows.length === 0) expect(doors, id).toBeUndefined();
+      // 달마다 할 일 = 세 절기 수. 자막이 꼭 넣을 말은 '이번 달', 문마다 날짜와 할 일 낱말(카드 5 배지와 같은 뜻)
+      const months = board.scenes.find((s) => s.id === "months");
+      if (windows.length === 0) expect(months, id).toBeUndefined();
       else {
-        expect(doors?.caption.mustInclude, id).toEqual(windows.map((w) => w.relative));
-        expect(doors?.caption.mustInclude[0], id).toBe("이번 달");
+        expect(months?.caption.mustInclude, id).toEqual(["이번 달"]);
+        expect(months?.name, id).toBe(monthsSceneName(windows.length));
+        expect(board.doors, id).toEqual(
+          windows.map((w) => ({ name: w.name, startDate: w.startDate, action: TONE_ACTIONS[w.toneKey] })),
+        );
       }
 
       for (const scene of board.scenes) {
@@ -76,17 +83,20 @@ describe("storyboard over every golden input", () => {
         expect(caption.maxChars, where).toBeLessThanOrEqual(caption.lineChars[1] * caption.lines[1]);
         const needed = caption.mustInclude.reduce((sum, word) => sum + [...word].length + 1, 0);
         expect(needed, where).toBeLessThanOrEqual(caption.maxChars);
-        // 재료: 한자 0자, 숫자는 자막 허용 연도(네 자리)만, 도움 카드의 달은 넣지 않음
+        // 재료: 한자 0자, 숫자 0자(연도·날짜는 화면이 그린다 — P15), 도움 카드의 달은 넣지 않음
         const material = scene.material.join("\n");
         expect(material, where).not.toMatch(HAN);
+        expect(material, where).not.toMatch(/\p{Nd}/u);
         expect(particleProblems(material), where).toEqual([]);
-        for (const run of material.match(/\d+/g) ?? []) {
-          expect(run, where).toMatch(/^\d{4}$/);
-          expect(board.captionYears, where).toContain(Number(run));
-        }
         if (board.helpCard) expect(material, where).not.toContain(board.helpCard.months);
-        // 5단계 독자 피드백: 자막 재료에 '열 해'·'10년'(숫자)·절기 이름·'절기'라는 말이 없다. 꼭 넣을 말에도 없다.
+        // 대운은 지금의 대운 장면에만, 늘 '대운'으로(P15). 그 장면만 '대운'을 꼭 넣는다(W21 decade-scene).
+        expect(caption.decade, where).toBe(scene.id === "decade" ? "required" : "forbidden");
+        expect(caption.mustInclude, where).not.toContain(DECADE_TERM);
+        if (scene.id === "decade") expect(material, where).toContain(DECADE_TERM);
+        else expect(material, where).not.toMatch(DECADE_MENTION);
+        // 5단계 독자 피드백: 자막 재료에 '열 해'·'십 년'·절기 이름·'절기'라는 말이 없다. 꼭 넣을 말에도 없다.
         expect(material, where).not.toMatch(DECADE_WORD);
+        expect(material, where).not.toMatch(/십\s?년/u);
         expect(material, where).not.toMatch(SOLAR_TERM);
         for (const name of [...SOLAR_TERM_NAMES, "절기"]) {
           expect(material, where).not.toContain(name);
@@ -98,80 +108,80 @@ describe("storyboard over every golden input", () => {
       expect(board.scenes[0]?.caption.lines, id).toEqual([1, 1]);
       expect(board.scenes[0]?.caption.maxChars, id).toBeLessThanOrEqual(CAPTION_LINE_CHARS[1]);
 
-      // 만나는 기운 = 카드 3의 좋은 기운 = 도움 카드 오행
+      // 나를 돕는 기운 = 카드 3의 좋은 기운 = 도움 카드 오행
       const good = goodElement(reading);
       expect(board.helpCard?.element, id).toBe(good.primary);
       const meeting = board.scenes.find((s) => s.id === "meeting");
+      expect(meeting?.name, id).toBe("나를 돕는 기운");
       expect(meeting?.caption.mustInclude, id).toEqual([elementWord(good.primary)]);
       expect(buildCards(reading, concern)[2]?.body.join(" "), id).toContain(
         `보태면 좋은 기운은 ${elementWord(good.primary)}`,
       );
+
+      // 기운 장면(2·3·5)에는 생활의 뜻이 재료와 그림 글에 모두 있다
+      const cast = reading.cast;
+      if (!cast) throw new Error(id);
+      const meaning = (element: typeof cast.element) => elementMeaning(cast.element, element);
+      const text = (sceneId: string) => board.scenes.find((s) => s.id === sceneId)?.material.join("\n") ?? "";
+      for (const element of cast.companions) expect(text("nature"), id).toContain(meaning(element).long);
+      expect(text("burden"), id).toContain(meaning(cast.burden).long);
+      expect(text("meeting"), id).toContain(meaning(good.primary).long);
+      expect(board.meanings, id).toEqual({
+        companions: [meaning(cast.companions[0]).short, meaning(cast.companions[1]).short],
+        burden: meaning(cast.burden).short,
+        meeting: meaning(good.primary).short,
+      });
+      expect(board.decade, id).toEqual(storyDecade(reading));
     }
   });
 
-  it("allows only this year, the current or first decade, and the hardship and peace decades as caption years", () => {
+  it("maps companions to 비겁·인성 and the burden to 관성, with plain life meanings", () => {
     for (const { id, reading } of readings) {
-      const board = buildStoryboard(reading);
-      const { cast } = reading;
-      const expected = new Set([Number(reading.story.referenceDate.slice(0, 4))]);
-      const current = reading.luck.currentDecade ?? reading.luck.nextDecade;
-      if (current) {
-        expected.add(Number(current.transitionDate.slice(0, 4))).add(Number(current.endDate.slice(0, 4)));
-      }
-      // 노년(76세부터) 대운은 자막에 연도를 쓰지 않으므로 허용 연도에도 없다.
-      for (const d of [cast?.hardship, cast?.peace]) {
-        if (d && lifeStage(d.startAge) !== "elder") expected.add(d.startYear).add(d.endYear);
-      }
-      expect(board?.captionYears, id).toEqual([...expected].sort((a, b) => a - b));
+      const cast = reading.cast;
+      if (!cast) continue;
+      expect(categoryOfElement(cast.element, cast.companions[0]), id).toBe("비겁");
+      expect(categoryOfElement(cast.element, cast.companions[1]), id).toBe("인성");
+      expect(categoryOfElement(cast.element, cast.burden), id).toBe("관성");
+    }
+    expect(elementMeaning("화", "금")).toEqual({ category: "재성", ...CATEGORY_LIFE.재성 });
+    expect(elementMeaning("화", "토").long).toBe("표현·재능·하고 싶은 일");
+    expect(elementMeaning("목", "금").long).toBe("책임·규칙·남의 기대");
+    for (const { short, long } of Object.values(CATEGORY_LIFE)) {
+      expect([...short].length).toBeLessThanOrEqual(8);
+      expect(long).not.toMatch(HAN);
+      expect(short).not.toMatch(HAN);
     }
   });
 
-  it("frames past childhood decades as the childhood environment and never as lived hardship", () => {
-    const seen = { childhood: 0, elder: 0, elderPeace: 0 };
-    for (const concern of [null, { kind: "money" as const, hasText: false }]) {
-      for (const { id, reading } of readings) {
-        const board = buildStoryboard(reading, concern);
-        const { cast } = reading;
-        if (!board || !cast) continue;
-        const now = nowDecade(reading);
-        const isNow = (startYear: number) => now.kind !== "after" && now.decade.startYear === startYear;
-        const burden = board.scenes.find((s) => s.id === "burden")?.material.join("\n") ?? "";
-        // 어떤 장면 재료에도 겪어 낸 일로 단정하는 말이 없다
-        for (const scene of board.scenes)
-          expect(scene.material.join(" "), id).not.toMatch(/버텼|견뎠|이겨 냈/u);
-        const hardship = cast.hardship;
-        if (hardship) {
-          const stage = lifeStage(hardship.startAge);
-          if (stage === "childhood" && !isNow(hardship.startYear)) {
-            seen.childhood += 1;
-            expect(burden, id).toContain(CHILDHOOD_NOTE);
-            expect(burden, id).toContain("어린 시절의 환경이 무거웠을 수 있는 때");
-            expect(burden, id).not.toContain("가장 무거울 수 있는 시절");
-          } else if (stage === "elder") {
-            seen.elder += 1;
-            expect(burden, id).toContain(ELDER_NOTE);
-            expect(burden, id).not.toMatch(/\d/u);
-          } else {
-            expect(burden, id).not.toContain(CHILDHOOD_NOTE);
-            expect(burden, id).toContain("가장 무거울 수 있는 시절");
-          }
-        }
-        const meadow = board.scenes.find((s) => s.id === "meadow");
-        if (meadow && cast.peace) {
-          const stage = lifeStage(cast.peace.startAge);
-          if (stage === "elder") {
-            seen.elderPeace += 1;
-            expect(meadow.name, id).toBe("지금 할 일");
-            expect(meadow.material.join(" "), id).not.toMatch(/\d/u);
-          } else if (stage === "childhood" && !isNow(cast.peace.startYear)) {
-            expect(meadow.material, id).toContain(CHILDHOOD_NOTE);
-          }
-        }
+  it("draws the decade years as start..start+9 and a calmer next decade only when it is calmer and not in old age", () => {
+    const seen = { calmer: 0, notCalmer: 0 };
+    for (const { id, reading } of readings) {
+      const now = nowDecade(reading);
+      const drawn = storyDecade(reading);
+      const material =
+        buildStoryboard(reading)
+          ?.scenes.find((s) => s.id === "decade")
+          ?.material.join(" ") ?? "";
+      if (now.kind === "after") {
+        expect(drawn, id).toEqual({ title: "지나온 대운", years: null, calmerNextYear: null });
+        continue;
       }
+      expect(drawn.years, id).toEqual([now.decade.startYear, now.decade.startYear + 9]);
+      expect(drawn.title, id).toBe(now.kind === "now" ? "지금의 대운" : "곧 시작될 첫 대운");
+      const next = now.kind === "now" ? now.next : null;
+      const calmer =
+        next !== null &&
+        !SUPPORT.includes(now.decade.toneKey) &&
+        SUPPORT.includes(next.toneKey) &&
+        lifeStage(next.startAge) !== "elder";
+      expect(drawn.calmerNextYear, id).toBe(calmer ? next?.startYear : null);
+      expect(material.includes("다음 대운"), id).toBe(calmer);
+      expect(material, id).toContain(TONE_BADGES[now.decade.toneKey]);
+      if (calmer) seen.calmer += 1;
+      else seen.notCalmer += 1;
     }
-    expect(seen.childhood).toBeGreaterThan(0);
-    expect(seen.elder).toBeGreaterThan(0);
-    expect(seen.elderPeace).toBeGreaterThan(0);
+    expect(seen.calmer).toBeGreaterThan(0);
+    expect(seen.notCalmer).toBeGreaterThan(0);
   });
 
   it("never shows a decade with its end year in cards, captions material or the deep teaser", () => {
@@ -204,48 +214,6 @@ function basicKey(concern: Concern): string {
 }
 
 describe("plain words for a general reader (5단계 피드백)", () => {
-  it("says '십 년' in caption material for the current or first decade", () => {
-    for (const { id, reading } of readings) {
-      const board = buildStoryboard(reading);
-      const crossroads = board?.scenes.find((s) => s.id === "crossroads")?.material.join(" ") ?? "";
-      const now = nowDecade(reading);
-      if (now.kind !== "after") {
-        expect(crossroads, id).toContain(`${now.decade.startYear}년부터 이어지는 십 년`);
-      } else {
-        expect(crossroads, id).toContain("십 년마다");
-      }
-    }
-  });
-
-  it("introduces '십 년 대운' in the first scene that mentions a decade (사용자 피드백: 대운이라는 말이 없었다)", () => {
-    const mentions = (lines: string[]) => /십 년|대운/u.test(lines.join(" "));
-    const seen = new Set<string>();
-    for (const concern of CONCERNS) {
-      for (const { id, reading } of readings) {
-        const board = buildStoryboard(reading, concern);
-        if (!board) continue;
-        const first = board.scenes.find((s) => mentions(s.material));
-        expect(board.decadeScene, id).toBe(first?.id ?? null);
-        if (!first) continue;
-        seen.add(first.id);
-        // 첫 장면(훅)은 '큰 흐름'으로만 말하고, 십 년은 풀이 칩이 함께 나오는 장면에서 처음 나온다
-        expect(["burden", "crossroads", "meadow"], id).toContain(first.id);
-        const material = first.material.join("\n");
-        expect(material, id).toMatch(/십 년 대운|대운을 모두 지나온/u);
-        expect(first.caption.mustInclude, id).toContain(DECADE_TERM);
-        for (const scene of board.scenes.filter((s) => s.id !== first.id)) {
-          expect(scene.caption.mustInclude, `${id}/${scene.id}`).not.toContain(DECADE_TERM);
-          expect(scene.material.join(" "), `${id}/${scene.id}`).not.toContain("십 년 대운");
-        }
-        const now = nowDecade(reading);
-        if (now.kind !== "after" && first.id === "crossroads") {
-          expect(material, id).toContain(`${now.decade.startYear}년부터 이어지는 십 년 대운`);
-        }
-      }
-    }
-    expect(seen).toEqual(new Set(["burden", "crossroads"]));
-  });
-
   it("labels windows relative to today: this month, then next, and the new year's first month", () => {
     expect(windowRelative(0, "2026-11-07", null)).toBe("이번 달");
     expect(windowRelative(1, "2026-12-07", "2026-11-07")).toBe("다음 달");

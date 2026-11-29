@@ -1,4 +1,4 @@
-// fixtures/golden/writing-cases.jsonl 389개 사례(0단계 352개 + 4단계 실측 뒤 추가한 W18~W20 24개 + 5단계 독자 피드백 뒤 추가한 W21 13개)를 모두 돌린다. 사례마다 셋 중 하나:
+// fixtures/golden/writing-cases.jsonl 394개 사례(0단계 352개 + 4단계 실측 뒤 추가한 W18~W20 24개 + 5단계 독자 피드백 뒤 추가한 W21 13개 + 숏폼 장면 재구성(P15) 뒤 추가한 W21 5개)를 모두 돌린다. 사례마다 셋 중 하나:
 // - 실행: 기대값과 같아야 함
 // - 결정 반영 실행: 결정(T10~T13, docs/decisions.md)으로 판정이 바뀐 사례 — 바뀐 기대값과 이유를 아래 OVERRIDES에 적었다
 // - 건너뜀: 이유 분류(product-specific / not-applicable-decision / structural-handled-by-generator)와 이유 문장이 있어야 함
@@ -69,6 +69,10 @@ const OVERRIDES: Record<string, { expect: Json; reason: string }> = {
   "add-w08-03": { expect: ["structure_mismatch"], reason: `${T11} — 해요체 '정관격이에요'를 잡는다` },
   "add-h4-04": { expect: "pass", reason: `${T11} — '사기충만'은 일상어 예외` },
   "add-h2-06": { expect: ["hanja"], reason: `${T13} — 괄호 밖 호환 한자 金도 한자` },
+  "add-w21-06": {
+    expect: ["decade_word"],
+    reason: "P15(2026-11-29 숏폼 장면 재구성): 자막은 '십 년' 대신 '대운'(지금의 대운 장면에서만)",
+  },
   "a-scope-004": {
     expect: ["finance_number"],
     reason: `${T12} — '예시 기준' 표시가 있어도 금액·비율 숫자는 위반`,
@@ -175,9 +179,18 @@ const expectOf = (c: Row): Json | undefined => OVERRIDES[str(c.id)]?.expect ?? c
 // ── 실행 ────────────────────────────────────────────────────────────────────────────
 /** 새 자막 한도(design 4장): 7초 장면 줄, 첫 장면(제목 겸용), 맺음(5초) */
 const CAPTION_SCENES: Record<string, { id: string; caption: CaptionRule }> = {
-  line: { id: "line", caption: { lines: [1, 2], maxChars: 44, lineChars: [12, 22], mustInclude: [] } },
-  title: { id: "title", caption: { lines: [1, 1], maxChars: 22, lineChars: [12, 22], mustInclude: [] } },
-  closing: { id: "closing", caption: { lines: [1, 2], maxChars: 31, lineChars: [12, 22], mustInclude: [] } },
+  line: {
+    id: "line",
+    caption: { lines: [1, 2], maxChars: 44, lineChars: [12, 22], mustInclude: [], decade: "forbidden" },
+  },
+  title: {
+    id: "title",
+    caption: { lines: [1, 1], maxChars: 22, lineChars: [12, 22], mustInclude: [], decade: "forbidden" },
+  },
+  closing: {
+    id: "closing",
+    caption: { lines: [1, 2], maxChars: 31, lineChars: [12, 22], mustInclude: [], decade: "forbidden" },
+  },
 };
 
 function contextOf(c: Row): CheckContext {
@@ -336,8 +349,8 @@ const outcomes = cases.map((c) => ({ c, outcome: classify(c) }));
 const executed = outcomes.filter(({ outcome }) => outcome.kind !== "skip");
 
 describe("writing-cases.jsonl", () => {
-  it("389개 사례가 모두 실행되거나 이유와 함께 건너뛴다", () => {
-    expect(cases).toHaveLength(389);
+  it("394개 사례가 모두 실행되거나 이유와 함께 건너뛴다", () => {
+    expect(cases).toHaveLength(394);
     const counts = new Map<string, number>();
     for (const { outcome } of outcomes) {
       const key = outcome.kind === "skip" ? `skip:${outcome.category}` : outcome.kind;

@@ -16,7 +16,12 @@ const props: VideoProps = {
   ],
   transitionSeconds: 0.5,
   helpCard: null,
-  decadeScene: null,
+  decade: { title: "지금의 대운", years: [2025, 2034], calmerNextYear: null },
+  meanings: {
+    companions: ["닮은 사람·동료", "배움·돌봄·쉼"],
+    burden: "책임·남의 기대",
+    meeting: "표현·재능",
+  },
 };
 
 describe("videoPlayerProps", () => {

@@ -4,7 +4,7 @@ import { checkCaptionLines, checkText, videoCheckContext } from "@paseo/writer";
 import { describe, expect, it } from "vitest";
 import {
   allSampleProps,
-  doorsScenePlan,
+  monthsScenePlan,
   SAMPLE_DEFINITIONS,
   SAMPLE_REFERENCE_DATE,
   sampleProps,
@@ -25,6 +25,13 @@ describe("sample props", () => {
     expect(props.some((p) => p.helpCard === null)).toBe(true);
     expect(props.some((p) => p.helpCard !== null)).toBe(true);
     expect(sampleProps).toEqual(all[SAMPLE_DEFINITIONS[0]?.key ?? ""]);
+    // 다음 대운이 더 편안한 견본과 아닌 견본이 모두 있다(지금의 대운 장면 두 번째 줄)
+    expect(props.some((p) => p.decade.calmerNextYear !== null)).toBe(true);
+    expect(props.some((p) => p.decade.calmerNextYear === null)).toBe(true);
+    // 고민이 있으면 8장면, 없으면 7장면(세 문일 때)
+    for (const p of props.filter((x) => x.doors.length === 3)) {
+      expect(p.scenes.length).toBe(p.concernKind ? 8 : 7);
+    }
   });
 
   it("keeps every video at most 60 seconds and serialisable", () => {
@@ -47,17 +54,20 @@ describe("sample props", () => {
         const plan = board.scenes.find((s) => s.id === scene.id);
         if (!plan) throw new Error(scene.id);
         const caption =
-          scene.id === "doors"
+          scene.id === "months"
             ? {
                 ...plan.caption,
-                maxChars: Math.min(44, Math.floor(doorsScenePlan(props.doors.length).seconds * 6.3)),
-                mustInclude: plan.caption.mustInclude.slice(0, props.doors.length),
+                maxChars: Math.min(44, Math.floor(monthsScenePlan(props.doors.length).seconds * 6.3)),
               }
             : plan.caption;
         expect(checkCaptionLines(scene.lines, { id: scene.id, caption }), scene.id).toEqual([]);
         for (const line of scene.lines) {
+          // P15: 숫자 0자, '십 년' 없음, '대운'은 지금의 대운 장면에만
+          expect(line, scene.id).not.toMatch(/\p{Nd}|십\s?년/u);
+          if (scene.id !== "decade") expect(line, scene.id).not.toContain("대운");
           const hard = checkText(line, {
             ...context,
+            decade: plan.caption.decade,
             place: scene.id,
             isTitle: scene.id === "hook",
           }).violations.filter((v) => v.severity === "hard");

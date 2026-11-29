@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "revised": "2026-11-28 — claudedocs/review-phase0-resolution.md (리뷰 H1·H2·H3·H4·H6, L5, M4 반영) · 2026-11-28 4단계 실측 뒤 W18~W20 패턴 추가(regex.generalLaw·abstractWord·doubleSpace·repeatedPhrase) · 2026-11-29 5단계 독자 피드백 뒤 W21 패턴 추가(regex.decadeWord·solarTermCaption)",
+  "revised": "2026-11-28 — claudedocs/review-phase0-resolution.md (리뷰 H1·H2·H3·H4·H6, L5, M4 반영) · 2026-11-28 4단계 실측 뒤 W18~W20 패턴 추가(regex.generalLaw·abstractWord·doubleSpace·repeatedPhrase) · 2026-11-29 5단계 독자 피드백 뒤 W21 패턴 추가(regex.decadeWord·solarTermCaption) · 2026-11-29 숏폼 장면 재구성(P15) 뒤 W21 패턴 추가(regex.decadeCaption·decadeTermCaption)",
   "written": "2026-11-28",
   "doc": "docs/rules/03-writing.md",
   "sources": {
@@ -426,8 +426,29 @@
       "scope": "generic",
       "origin": "added",
       "kind": "decade_word",
-      "use": "W21 hard(두 모드, 문장 안 — 문장 고치기 대상). '열 해'(띄어 쓰지 않은 '열해' 포함) 뒤가 비한글·글 끝이거나 조사(는·가·를·의·에·도·와·로·만·예요, 마다·부터·동안)일 때. 본문은 '10년', 자막은 '십 년'으로 고친다. '열 해결책'처럼 낱말 조각은 넘긴다.",
+      "use": "W21 hard(두 모드, 문장 안 — 문장 고치기 대상). '열 해'(띄어 쓰지 않은 '열해' 포함) 뒤가 비한글·글 끝이거나 조사(는·가·를·의·에·도·와·로·만·예요, 마다·부터·동안)일 때. 본문은 '10년'으로 고친다(자막은 2026-11-29 P15부터 '십 년'도 금지 — decadeCaption, 지금의 대운 장면에서만 '대운'). '열 해결책'처럼 낱말 조각은 넘긴다.",
       "knownMisses": ["'열 해' 대신 쓴 다른 옛말(예: '십 년 세월')은 보지 않는다 — 본체는 프롬프트"]
+    },
+    "decadeCaption": {
+      "pattern": "(?<![가-힣])십\\s?년",
+      "flags": "gu",
+      "original": null,
+      "source": "03 W21 (added 2026-11-29, 결정 P15 숏폼 장면 재구성 — 자막에서 '십 년'·'대운'·'십 년 대운'으로 말이 갈렸다)",
+      "scope": "generic",
+      "origin": "added",
+      "kind": "decade_word",
+      "use": "W21 hard(자막 모드만, 문장 안). '십 년'('십년' 포함) — 앞이 한글이면 넘긴다('수십 년'·'몇십 년'). 자막은 10년 흐름을 지금의 대운 장면에서만 '대운'이라고 부른다. 본문은 '10년'을 쓰므로 보지 않는다.",
+      "knownMisses": ["'열 번의 해'처럼 다른 말로 돌려 쓴 10년은 보지 않는다 — 본체는 프롬프트"]
+    },
+    "decadeTermCaption": {
+      "pattern": "대운",
+      "flags": "gu",
+      "original": null,
+      "source": "03 W21 (added 2026-11-29, 결정 P15 숏폼 장면 재구성)",
+      "scope": "generic",
+      "origin": "added",
+      "kind": "decade_scene",
+      "use": "W21 hard(자막 모드, 장면 규칙). 지금의 대운 장면(CaptionRule.decade = required)에는 꼭 있어야 하고(없으면 decade-missing, 장면 단위), 다른 장면(forbidden)에는 없어야 한다(있으면 decade-scene — 줄 검사는 CheckContext.decade가 forbidden일 때, 장면 검사는 checkCaptionLines)."
     },
     "solarTermCaption": {
       "pattern": "(?<![가-힣])(?:입춘|우수|경칩|춘분|청명|곡우|입하|소만|망종|하지(?![도는만]|\\s*(?:않|말|마|못|아니))|소서|대서|입추|처서|백로|추분|한로|상강|입동|소설|대설|동지|소한|대한(?<!에\\s?대한)|절기)(?=[^가-힣]|$|[을를이가은는과와의도로에엔만]|부터|까지|처럼|무렵|마다)",

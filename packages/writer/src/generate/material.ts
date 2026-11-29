@@ -107,17 +107,21 @@ function targetWord(target: TenGod | Category): string {
 
 // ── 숏폼 ─────────────────────────────────────────────────────
 
-/** 장면별 재료(storyboard가 이미 쉬운 말·자막 허용 연도만으로 만들어 둠). 고민은 종류만(P11). */
+/** 장면별 재료(storyboard가 이미 쉬운 말·숫자 없이 만들어 둠). 고민은 종류만(P11). */
 export function videoMaterial(board: Storyboard): string {
   return board.scenes
     .map((scene) => [`[${scene.id}] ${scene.name}`, ...scene.material.map((line) => `- ${line}`)].join("\n"))
     .join("\n");
 }
 
-export function videoCheckContext(reading: FullReading, concern: Concern, board: Storyboard): CheckContext {
+/**
+ * 자막 검사 맥락. 자막에는 아라비아 숫자를 하나도 쓰지 않는다(2026-11-29 P15 — 연도·날짜는 화면이 그린다): 허용 숫자는 빈 목록.
+ * 장면별 '대운' 규칙(decade)은 생성기가 줄마다 장면의 CaptionRule.decade로 더한다.
+ */
+export function videoCheckContext(reading: FullReading, concern: Concern, _board: Storyboard): CheckContext {
   return {
     mode: "caption",
-    allowedNumbers: board.captionYears,
+    allowedNumbers: [],
     concernKind: concern?.kind ?? null,
     concernText: null,
     glossedTerms: [],

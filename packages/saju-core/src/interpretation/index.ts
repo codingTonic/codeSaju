@@ -33,5 +33,6 @@ export {
 } from "./summary.ts";
 export { buildCrossing, buildSynthesis, findConflict, helperElements } from "./synthesis.ts";
 export type { Category, Position } from "./tables.ts";
+export { categoryOfElement } from "./tables.ts";
 export type * from "./types.ts";
 export { pickUseful, roleOfElement, rolesFor } from "./useful-god.ts";

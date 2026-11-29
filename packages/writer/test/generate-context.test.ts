@@ -140,12 +140,14 @@ describe("plain words for a general reader (5단계 피드백)", () => {
         }
         const prompt = videoPrompt({ board, concern: state, material, shown, feedback: [] });
         for (const w of windowFacts(reading)) expect(prompt).not.toContain(w.name);
-        // 십 년이 처음 나오는 장면: 재료에 '대운', 장면 계획 줄에 꼭 넣을 낱말 '대운'(사용자 피드백)
-        const decade = board.scenes.find((s) => s.id === board.decadeScene);
+        // 지금의 대운 장면(P15): 재료에 '대운', 장면 계획 줄에 꼭 넣을 낱말 '대운'. 자막 재료에는 숫자가 없다.
+        const decade = board.scenes.find((s) => s.id === "decade");
         if (!decade) throw new Error("decade scene");
         expect(material).toContain(`[${decade.id}]`);
         expect(decade.material.join(" ")).toContain("대운");
-        expect(prompt).toMatch(new RegExp(`- ${decade.id}\\(.*꼭 넣을 낱말: .*대운`, "u"));
+        expect(prompt).toMatch(/- decade\(.*꼭 넣을 낱말: 대운/u);
+        expect(material).not.toMatch(/\p{Nd}/u);
+        expect(prompt).toContain("자막에는 아라비아 숫자를 하나도 쓰지 않아요");
       }
     }
   });
@@ -187,7 +189,7 @@ describe("check context per call", () => {
         const video = videoCheckContext(reading, state, board);
         expect(video).toMatchObject({
           mode: "caption",
-          allowedNumbers: board.captionYears,
+          allowedNumbers: [],
           concernText: null,
         });
         expect(video.glossedTerms).toEqual([]);

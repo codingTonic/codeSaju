@@ -1,25 +1,29 @@
-// ② 숏폼 장면 계획. 장면·배역·그림은 계산이 정하고, AI는 장면마다 자막만 쓴다. docs/content/design.md 3장.
-// AI에 주는 재료(material)는 쉬운 말 · 한자 0자 · 숫자는 자막 허용 연도만. 도움 카드(띠·해·달)는 화면이 그린다.
-// 10년(대운)은 '십 년'으로, 다가오는 구간은 절기 이름 없이 '이번 달·다음 달·새해 첫 달'로 준다 — 일반 독자는
-// '열 해'와 절기 이름(입동·대설·소한)을 몰랐다(5단계 피드백). 절기 이름은 문 장면 그림(날짜 아래 작은 글씨)에만 있다.
-// 십 년이 처음 나오는 장면(decadeScene)은 재료에 '십 년 대운'을 주고 자막에 '대운'을 꼭 넣게 하며, 화면은 그 장면에
-// 풀이 칩("대운 · 10년마다 바뀌는 큰 운의 흐름")을 그린다 — '십 년'만 있고 '대운'이 없어 무엇의 십 년인지 몰랐다(5단계 피드백).
-import { attachParticle, type Element } from "@paseo/saju-core";
+// ② 숏폼 장면 계획. 장면·배역·그림은 계산이 정하고, AI는 장면마다 자막만 쓴다. docs/content/design.md 4장.
+// AI에 주는 재료(material)는 쉬운 말 · 한자 0자 · 숫자 0자. 연도·날짜·도움 카드(띠·달·해)는 화면이 그린다.
+// 2026-11-29 장면 재구성(결정 P15, 사용자 피드백):
+// - 대운은 '지금의 대운' 장면 하나에서만, 늘 '대운'이라고 부른다('십 년'·'열 해'·'10년'은 자막에 없음 — 세 장면에 흩어져
+//   '십 년'·'대운'·'십 년 대운'으로 말이 갈렸다). 연도("2025~2034년")와 대운 풀이는 그 장면 그림이 그린다(Storyboard.decade).
+// - 기운 장면(타고난 모습·무거운 짐·나를 돕는 기운)은 그 기운이 생활에서 무엇인지(elementMeaning)를 재료로 주고, 화면도
+//   기운 이름 아래에 작게 그린다(Storyboard.meanings).
+// - '갈림길'(무엇을 고르는지 몰랐다)은 '지금의 대운'으로, '다가오는 문'(왜 나오는지 몰랐다)은 '앞으로 석 달, 달마다 할 일'로
+//   바꾸고 문마다 날짜 + 할 일 낱말을 그린다. 평안한 들판 장면은 뺐다.
+import { attachParticle, type Element, type ToneKey } from "@paseo/saju-core";
 import { CONCERN_LABELS, type Concern, type ConcernKind } from "./concern";
-import { goodElement, lifeStage, type NowDecade, nowDecade, referenceYear, windowFacts } from "./facts";
+import { type DecadeFacts, goodElement, type NowDecade, nowDecade, windowFacts } from "./facts";
 import type { FullReading } from "./reading";
-import { decadeCaption, elementWord, joinWords, monthDay, TONE_WORDS } from "./words";
+import { temperamentLine } from "./temperament";
+import {
+  elementMeaning,
+  elementWord,
+  isIt,
+  joinWords,
+  monthDay,
+  TONE_ACTIONS,
+  TONE_BADGES,
+  TONE_WORDS,
+} from "./words";
 
-export type SceneId =
-  | "hook"
-  | "nature"
-  | "burden"
-  | "concern"
-  | "meeting"
-  | "crossroads"
-  | "meadow"
-  | "doors"
-  | "ritual";
+export type SceneId = "hook" | "nature" | "burden" | "concern" | "meeting" | "decade" | "months" | "ritual";
 
 export type Mood = "시작" | "고비" | "평안";
 
@@ -30,8 +34,10 @@ export interface CaptionRule {
   maxChars: number;
   /** 한 줄 글자 수 [최소, 최대] */
   lineChars: [number, number];
-  /** 자막에 꼭 들어갈 낱말(만나는 기운의 낱말, 세 문의 상대 표현 '이번 달'·'다음 달' 등) */
+  /** 자막에 꼭 들어갈 낱말(나를 돕는 기운의 낱말, 달마다 할 일 장면의 '이번 달' 등) */
   mustInclude: string[];
+  /** '대운'(W21 decade-scene): 지금의 대운 장면은 required(꼭 넣음), 다른 장면은 forbidden(쓰지 않음) */
+  decade: "required" | "forbidden";
 }
 
 export interface ScenePlan {
@@ -46,7 +52,7 @@ export interface ScenePlan {
   caption: CaptionRule;
 }
 
-/** 만나는 기운 장면 위에 화면이 겹쳐 그리는 도움 카드. AI 자막 재료에는 넣지 않는다(W07). */
+/** 나를 돕는 기운 장면 위에 화면이 겹쳐 그리는 도움 카드. AI 자막 재료에는 넣지 않는다(W07). */
 export interface HelpCard {
   element: Element;
   word: string;
@@ -55,25 +61,43 @@ export interface HelpCard {
   years: number[];
 }
 
-/** 문 장면이 그리는 문 하나(화면 고정 글 — AI 재료가 아님): 날짜를 크게, 절기 이름을 작게. */
+/** 달마다 할 일 장면이 그리는 문 하나(화면 고정 글 — AI 재료가 아님): 날짜를 크게, 할 일 낱말과 절기 이름을 작게. */
 export interface StoryDoor {
   name: string;
   startDate: string;
+  /** 그 달에 할 일 낱말(TONE_ACTIONS, 카드 5 배지와 같은 뜻), 예: "넓혀 보기" */
+  action: string;
+}
+
+/** 지금의 대운 장면이 그리는 글(화면 고정 글 — 숫자를 쓴다). */
+export interface StoryDecade {
+  /** "지금의 대운" · "곧 시작될 첫 대운" · "지나온 대운"(열한 번째 대운이 끝난 뒤) */
+  title: string;
+  /** [시작 연도, 시작 연도 + 9] — 끝 연도(다음 대운 전환일의 연도)를 쓰면 열한 해로 읽힌다. 지나온 뒤면 null */
+  years: [number, number] | null;
+  /** 다음 대운이 지금보다 편안하면(지금은 보탬 쪽이 아니고 다음은 보탬 쪽) 그 시작 연도. 아니거나 다음이 노년이면 null */
+  calmerNextYear: number | null;
+}
+
+/** 기운 장면이 기운 이름 아래 작게 그리는 생활의 뜻(elementMeaning().short). */
+export interface StoryMeanings {
+  companions: [string, string];
+  burden: string;
+  meeting: string;
 }
 
 export interface Storyboard {
   scenes: ScenePlan[];
-  /** 문 장면의 문들(0~3개, windowFacts 순서). 문 장면이 없으면 빈 목록 */
+  /** 달마다 할 일 장면의 문들(0~3개, windowFacts 순서). 그 장면이 없으면 빈 목록 */
   doors: StoryDoor[];
+  /** 지금의 대운 장면 그림 글 */
+  decade: StoryDecade;
+  meanings: StoryMeanings;
   /** 장면 사이 전환 하나의 길이(초) */
   transitionSeconds: number;
   /** 장면 + 전환 합계(초). 상한 60, 목표 58 이하 */
   totalSeconds: number;
   helpCard: HelpCard | null;
-  /** 자막에 써도 되는 네 자리 연도(오름차순) */
-  captionYears: number[];
-  /** 십 년(대운)이 처음 나오는 장면: 재료에 '십 년 대운', 자막 꼭 넣을 낱말에 '대운', 화면에 풀이 칩. 없으면 null */
-  decadeScene: SceneId | null;
   /** 고민 장면 자막 규칙(고민 종류가 있을 때만) */
   concernRule: string | null;
 }
@@ -83,6 +107,9 @@ export const VIDEO_TARGET_SECONDS = 58;
 export const TRANSITION_SECONDS = 0.5;
 export const CAPTION_LINE_CHARS: [number, number] = [12, 22];
 export const CAPTION_SCENE_MAX_CHARS = 44;
+
+/** 대운을 자막에서 부르는 말. 지금의 대운 장면에만 쓰고(꼭 넣음), 다른 장면에는 쓰지 않는다(W21 decade-scene). */
+export const DECADE_TERM = "대운";
 
 const CONCERN_SCENES: Record<ConcernKind, { name: string; visual: string }> = {
   love: { name: "마주 보는 두 마음", visual: "마주 선 두 그림자와 그 사이의 거리" },
@@ -100,115 +127,71 @@ const SEASON_OF_ELEMENT: Record<Element, string> = {
   수: "겨울",
 };
 
-function rule(seconds: number, lines: [number, number], mustInclude: string[] = []): CaptionRule {
+const SUPPORT_TONES: readonly ToneKey[] = ["support", "lean_support"];
+
+/** 기운 장면 재료 끝에 붙이는 주의: 기운 이름만 말하지 말고 생활의 뜻으로. */
+export const MEANING_NOTE =
+  "주의: '물 기운'처럼 기운 이름에서 멈추지 말고, 위의 '생활에서는' 뜻으로 독자의 일상에 닿게 풀어 말해요.";
+/** 대운 장면 밖 재료의 주의(연도·대운은 그 장면 그림이 맡는다). */
+const NO_DECADE_NOTE = "연도나 시절, 큰 운의 흐름 이야기는 이 장면에서 빼요.";
+
+function rule(
+  seconds: number,
+  lines: [number, number],
+  mustInclude: string[] = [],
+  decade: CaptionRule["decade"] = "forbidden",
+): CaptionRule {
   // 모바일 읽기 속도(초당 여섯 자 안팎)에 맞춰 장면 길이로 상한을 줄인다.
   const maxChars = Math.min(CAPTION_SCENE_MAX_CHARS, Math.floor(seconds * 6.3));
-  return { lines, maxChars, lineChars: CAPTION_LINE_CHARS, mustInclude };
+  return { lines, maxChars, lineChars: CAPTION_LINE_CHARS, mustInclude, decade };
 }
 
-/** 10년 표기(자막 재료): "2026년부터 이어지는 십 년"(끝 연도를 붙이면 열한 해로 읽힌다, 숫자 10은 자막에 못 쓴다). */
-function yearsText(d: { startYear: number } | null): string {
-  return d ? decadeCaption(d.startYear) : "";
+/** 다음 대운이 지금보다 편안한가: 지금은 보탬 쪽이 아니고 다음은 보탬 쪽, 다음이 노년(수명을 가정하지 않음)이 아님. */
+function calmerNext(now: NowDecade): DecadeFacts | null {
+  if (now.kind !== "now" || !now.next) return null;
+  const { decade, next } = now;
+  if (SUPPORT_TONES.includes(decade.toneKey) || !SUPPORT_TONES.includes(next.toneKey)) return null;
+  return next.lifeStage === "elder" ? null : next;
 }
 
-/** 고단한 대운이 갈림길 장면의 대운과 같으면 연도를 되풀이하지 않는다(층 안 반복 규칙). */
-function hardshipWhen(hardship: { startYear: number }, now: NowDecade): string {
-  if (now.kind !== "after" && now.decade.startYear === hardship.startYear) {
-    return now.kind === "now" ? "지금의 십 년" : "곧 시작될 첫 십 년";
-  }
-  return yearsText(hardship);
-}
-
-/** 어린 시절 대운을 겪어 낸 일처럼 쓰지 않게 하는 재료 문장(무거운 짐·평안한 들판 장면). */
-export const CHILDHOOD_NOTE =
-  "주의: 이 시절은 어린 시절이에요. 독자가 고르거나 버텨 낸 일처럼 쓰지 말고 어린 시절의 환경·배경으로만 말해요.";
-/** 노년(76세부터) 대운: 연도 없이, 어려움을 예고하거나 키우지 않게 하는 재료 문장. */
-export const ELDER_NOTE =
-  "주의: 노년의 시절이라 연도·나이를 쓰지 않아요. 그때의 어려움을 예고하거나 키우지 말고 이 기운을 가볍게 다루는 법으로만 부드럽게 말해요.";
-
-type CastPick = { startYear: number; endYear: number; startAge: number };
-
-/** 지금 지나는(또는 곧 시작될 첫) 대운인가 — 지금의 시절은 어린 시절 틀로 말하지 않는다. */
-function isNowDecade(d: CastPick, now: NowDecade): boolean {
-  return now.kind !== "after" && now.decade.startYear === d.startYear;
-}
-
-/** 무거운 짐 장면의 시절 재료. 지나간 어린 시절은 환경으로, 먼 노년은 연도 없이. */
-function hardshipMaterial(hardship: CastPick | null, now: NowDecade): string[] {
-  if (!hardship) return [];
-  const stage = lifeStage(hardship.startAge);
-  if (stage === "elder") return [ELDER_NOTE];
-  if (stage === "childhood" && !isNowDecade(hardship, now)) {
-    return [`어린 시절의 환경이 무거웠을 수 있는 때: ${hardshipWhen(hardship, now)}`, CHILDHOOD_NOTE];
-  }
-  return [`가장 무거울 수 있는 시절: ${hardshipWhen(hardship, now)}`];
-}
-
-/** 자막에서 연도를 쓰는 대운인가(먼 노년 대운은 연도를 빼므로 허용 연도에도 넣지 않는다). */
-function showsYears(d: CastPick | null): d is CastPick {
-  return d !== null && lifeStage(d.startAge) !== "elder";
-}
-
-/**
- * 자막 허용 연도: 올해 + 지금(또는 첫) 대운 + 고단한·평안한 대운의 시작·끝. 도움 카드의 해는 넣지 않는다.
- * 재료는 끝 연도를 보이지 않지만(decadeCaption) 지금 대운의 끝 연도는 카드 4의 '다음 10년 흐름으로 바뀌는 때'라 허용을 유지한다.
- * 먼 노년(76세부터) 대운은 자막에 연도를 쓰지 않으므로 넣지 않는다.
- */
-export function captionYears(reading: FullReading): number[] {
-  const { cast } = reading;
-  const years = new Set<number>([referenceYear(reading)]);
+/** 지금의 대운 장면 그림 글. */
+export function storyDecade(reading: Pick<FullReading, "chart" | "luck">): StoryDecade {
   const now = nowDecade(reading);
-  if (now.kind !== "after") years.add(now.decade.startYear).add(now.decade.endYear);
-  for (const d of [cast?.hardship ?? null, cast?.peace ?? null]) {
-    if (showsYears(d)) years.add(d.startYear).add(d.endYear);
+  if (now.kind === "after") return { title: "지나온 대운", years: null, calmerNextYear: null };
+  const { startYear } = now.decade;
+  return {
+    title: now.kind === "now" ? "지금의 대운" : "곧 시작될 첫 대운",
+    years: [startYear, startYear + 9],
+    calmerNextYear: calmerNext(now)?.startYear ?? null,
+  };
+}
+
+/** 지금의 대운 장면 재료(숫자 없음). */
+function decadeMaterial(now: NowDecade): string[] {
+  const note = `주의: 자막에 '${DECADE_TERM}'을 꼭 넣고 늘 '${DECADE_TERM}'이라고 불러요. 연도·숫자는 쓰지 않아요(연도와 대운의 뜻은 화면이 그려요).`;
+  if (now.kind === "after") {
+    return ["열한 번의 대운을 모두 지나온 시기", "해마다 바뀌는 흐름을 살피는 때", note];
   }
-  return [...years].sort((a, b) => a - b);
-}
-
-/** 대운을 자막에서 부르는 말. 첫 언급은 '십 년 대운', 그 뒤로는 '이 대운'이나 '십 년'. */
-export const DECADE_TERM = "대운";
-/** 재료 문장이 십 년(대운)을 말하는가 */
-const DECADE_MENTION = /십 년|대운/u;
-/** 첫 언급에서 '대운'을 붙일 '십 년'(뒤에 '마다'·'대운'이 오지 않는 것) */
-const BARE_DECADE = /십 년(?!마다| 대운)/gu;
-
-/** 재료 한 줄의 마지막 '십 년'에 '대운'을 붙인다("2025년부터 이어지는 십 년" → "… 십 년 대운"). */
-function withDecadeTerm(line: string): string {
-  const matches = [...line.matchAll(BARE_DECADE)];
-  const last = matches.at(-1);
-  if (last === undefined) return line;
-  const end = last.index + last[0].length;
-  return `${line.slice(0, end)} ${DECADE_TERM}${line.slice(end)}`;
-}
-
-/**
- * 십 년이 처음 나오는 장면(장면 순서대로 재료를 보고 정한다)에 '십 년 대운'을 넣는다: 재료의 첫 언급을 바꾸고
- * 자막에 '대운'을 꼭 넣게 한다. 뒤 장면은 '이 대운'이나 '십 년'으로 써도 된다(프롬프트).
- */
-function introduceDecade(scenes: ScenePlan[]): SceneId | null {
-  const scene = scenes.find((s) => s.material.some((line) => DECADE_MENTION.test(line)));
-  if (!scene) return null;
-  const index = scene.material.findIndex((line) => DECADE_MENTION.test(line));
-  const line = withDecadeTerm(scene.material[index] ?? "");
-  const year = /(\d{4})년부터 이어지는 십 년/u.exec(line)?.[1];
-  const example = year ? ` 예: '${year}년부터 이어지는 십 년 대운이에요'.` : "";
-  scene.material = [
-    ...scene.material.slice(0, index),
-    line,
-    ...scene.material.slice(index + 1),
-    `주의: 십 년이 처음 나오는 장면이에요. 자막에 '십 년 ${DECADE_TERM}'처럼 '${DECADE_TERM}'을 꼭 넣어요.${example} 대운의 뜻은 화면이 작은 풀이로 보여 줘요.`,
+  const { toneKey } = now.decade;
+  const which = now.kind === "now" ? "지금 지나는 대운" : "곧 시작될 첫 대운";
+  const next = calmerNext(now);
+  return [
+    `${which}의 흐름: ${TONE_WORDS[toneKey]}`,
+    `이 흐름에서 힘을 쓰는 법: ${TONE_BADGES[toneKey]}`,
+    ...(next ? ["다음 대운: 지금보다 더 편안한 흐름(시작 연도는 화면이 보여 줘요)"] : []),
+    note,
   ];
-  scene.caption = { ...scene.caption, mustInclude: [...scene.caption.mustInclude, DECADE_TERM] };
-  return scene.id;
 }
 
-/** 첫 장면 재료. 십 년(대운)은 풀이 칩이 함께 나오는 뒤 장면에서 처음 말하도록 여기서는 '큰 흐름'으로만 말한다. */
-function hookLine(reading: FullReading, concern: Concern): string {
-  if (concern) return `${CONCERN_LABELS[concern.kind]} 고민을 안고 온 오늘`;
-  const now = nowDecade(reading);
-  if (now.kind === "now") return `지금 지나는 큰 흐름은 ${TONE_WORDS[now.decade.toneKey]}`;
-  if (now.kind === "first") return "곧 시작될 첫 큰 흐름";
-  return "긴 흐름을 지나온 오늘";
+/** 첫 장면 재료. 고민이 없으면 캐릭터 소개 한 줄("당신은 늦여름의 등불이에요"). */
+function hookMaterial(reading: FullReading, character: string, concern: Concern): string[] {
+  if (concern) return [`캐릭터: ${character}`, `${CONCERN_LABELS[concern.kind]} 고민을 안고 온 오늘`];
+  const season = reading.story.season.label;
+  return [
+    `캐릭터: ${character}`,
+    `태어난 계절: ${season}`,
+    `예: '당신은 ${season}의 ${isIt(character)}'처럼 독자를 캐릭터로 소개해요.`,
+  ];
 }
 
 /** 영상을 만들 수 없으면(배역 계산 실패) null — 카드는 그대로 남는다(T15). */
@@ -216,9 +199,15 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
   const { cast, story } = reading;
   if (!cast) return null;
   const character = cast.character;
+  const me = cast.element;
   const good = goodElement(reading);
   const now = nowDecade(reading);
   const windows = windowFacts(reading);
+  const [same, mother] = cast.companions;
+  const companionMeanings = [elementMeaning(me, same), elementMeaning(me, mother)] as const;
+  const burdenMeaning = elementMeaning(me, cast.burden);
+  const meetingMeaning = elementMeaning(me, good.primary);
+  const temperament = temperamentLine(cast.stemKo, reading.luck.summaryPick.strong);
 
   const hook: ScenePlan = {
     id: "hook",
@@ -226,7 +215,7 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
     seconds: 3,
     mood: "시작",
     visual: `${attachParticle(character, "이", "가")} 화면 가운데 등장, 첫 자막 한 줄`,
-    material: [`캐릭터: ${character}`, hookLine(reading, concern)],
+    material: hookMaterial(reading, character, concern),
     caption: { ...rule(3, [1, 1]), maxChars: CAPTION_LINE_CHARS[1] },
   };
   const nature: ScenePlan = {
@@ -234,10 +223,14 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
     name: "타고난 모습",
     seconds: 7,
     mood: "시작",
-    visual: `${story.season.label} 풍경 속 ${character}, 곁의 ${joinWords(cast.companions.map(elementWord))}`,
+    visual: `${story.season.label} 풍경 속 ${character}, 곁의 ${joinWords(cast.companions.map(elementWord))}(기운 이름 아래 생활의 뜻)`,
     material: [
-      `태어난 계절: ${story.season.label}`,
-      `곁에서 힘이 되는 기운: ${joinWords(cast.companions.map(elementWord))}`,
+      ...cast.companions.map(
+        (element, i) =>
+          `곁에서 힘이 되는 기운: ${elementWord(element)} — 생활에서는 ${companionMeanings[i]?.long ?? ""}`,
+      ),
+      ...(temperament ? [`타고난 기질(카드에서 이미 보여 줌, 짧게만): ${temperament}`] : []),
+      `${MEANING_NOTE} 두 줄 가운데 한 줄은 곁에서 힘이 되는 것(위의 생활 뜻)을 말해요. 예: '곁에 비슷한 사람이 있을 때 힘이 나요'.`,
     ],
     caption: rule(7, [1, 2]),
   };
@@ -246,48 +239,48 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
     name: "무거운 짐",
     seconds: 7,
     mood: "고비",
-    visual: [
-      `짐이 되는 ${elementWord(cast.burden)}`,
-      showsYears(cast.hardship) ? yearsText(cast.hardship) : "",
-    ]
-      .filter(Boolean)
-      .join(" · "),
+    visual: `짐이 되는 ${elementWord(cast.burden)}(아래 '${burdenMeaning.short}'), 힘들어하는 표정`,
     material: [
       `짐처럼 느껴질 수 있는 기운: ${elementWord(cast.burden)}`,
-      ...hardshipMaterial(cast.hardship, now),
+      `생활에서는: ${burdenMeaning.long}`,
+      `${MEANING_NOTE} ${NO_DECADE_NOTE}`,
     ],
     caption: rule(7, [1, 2]),
   };
   const meeting: ScenePlan = {
     id: "meeting",
-    name: "만나는 기운",
+    name: "나를 돕는 기운",
     seconds: 7,
     mood: "평안",
-    visual: `${elementWord(good.primary)} 기운이 다가옴 + 도움 카드 겹침`,
+    visual: `${elementWord(good.primary)} 기운이 다가옴(아래 '${meetingMeaning.short}') + 도움 카드 겹침`,
     material: [
-      `만나면 좋은 기운: ${elementWord(good.primary)}`,
+      `나를 돕는 기운: ${elementWord(good.primary)}`,
+      `생활에서는: ${meetingMeaning.long}`,
       ...(good.secondary ? [`상황에 따라 도움이 되는 기운: ${elementWord(good.secondary)}`] : []),
       ...(cast.helper ? [`도와주는 띠: ${joinWords(cast.helper.zodiac)}`] : []),
       `그 기운이 짙은 계절: ${SEASON_OF_ELEMENT[good.primary]}`,
+      ...(good.primary === cast.burden
+        ? ["주의: 무거운 짐 장면과 같은 기운이에요. 알맞게 받아들이면 힘이 된다는 쪽으로 말해요."]
+        : []),
+      `${MEANING_NOTE} 예: '…을 채워 주는 사람과 함께해 보세요'.`,
     ],
     caption: rule(7, [1, 2], [elementWord(good.primary)]),
   };
-  const crossroads: ScenePlan = {
-    id: "crossroads",
-    name: "지금의 갈림길",
-    seconds: 7,
+  const decadeLabel = storyDecade(reading);
+  const decade: ScenePlan = {
+    id: "decade",
+    name: decadeLabel.title,
+    seconds: 8,
     mood: "평안",
-    visual:
-      now.kind === "after"
-        ? "지나온 열한 갈래 길을 돌아보는 언덕"
-        : `${now.decade.ganZhiKo} 대운 갈림길 · ${yearsText(now.decade)}`,
-    material:
-      now.kind === "now"
-        ? [`지금의 십 년: ${yearsText(now.decade)}`, `흐름: ${TONE_WORDS[now.decade.toneKey]}`]
-        : now.kind === "first"
-          ? [`곧 시작될 첫 십 년: ${yearsText(now.decade)}`, `흐름: ${TONE_WORDS[now.decade.toneKey]}`]
-          : ["십 년마다 바뀌는 큰 흐름인 대운을 모두 지나온 시기", "해마다 바뀌는 흐름을 살피는 때"],
-    caption: rule(7, [1, 2]),
+    visual: [
+      decadeLabel.years ? `${decadeLabel.title} · ${decadeLabel.years[0]}~${decadeLabel.years[1]}년` : "",
+      "10년마다 바뀌는 큰 운의 흐름",
+      decadeLabel.calmerNextYear ? `다음 대운 · ${decadeLabel.calmerNextYear}년부터 · 더 편안한 흐름` : "",
+    ]
+      .filter(Boolean)
+      .join(" / "),
+    material: decadeMaterial(now),
+    caption: rule(8, [1, 2], [], "required"),
   };
 
   const scenes: ScenePlan[] = [hook, nature, burden];
@@ -303,40 +296,22 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
       caption: rule(7, [1, 2]),
     });
   }
-  scenes.push(meeting, crossroads);
-  if (!concern) {
-    // 먼 노년의 평안한 대운은 그때까지 산다는 가정이 되므로 '지금 할 일'로 바꾼다(W05 취지).
-    const peace = showsYears(cast.peace) ? cast.peace : null;
-    const childhood = peace !== null && lifeStage(peace.startAge) === "childhood" && !isNowDecade(peace, now);
-    scenes.push({
-      id: "meadow",
-      name: peace ? "평안한 들판" : "지금 할 일",
-      seconds: 7,
-      mood: "평안",
-      visual: peace ? `넓은 들판 · ${yearsText(peace)}` : "작은 길 위의 한 걸음",
-      material: !peace
-        ? ["지금의 십 년에서 할 일 하나"]
-        : childhood
-          ? [`어린 시절의 환경이 평안했을 수 있는 때: ${yearsText(peace)}`, CHILDHOOD_NOTE]
-          : [`가장 평안할 수 있는 시절: ${yearsText(peace)}`],
-      caption: rule(7, [1, 2]),
-    });
-  }
+  scenes.push(meeting, decade);
   if (windows.length > 0) {
     const seconds = windows.length === 3 ? 7 : windows.length === 2 ? 6 : 5;
-    // 자막은 절기 이름 대신 상대 표현만(재료·꼭 넣을 낱말 모두). 날짜와 절기 이름은 화면이 문 위에 그린다.
-    const relatives = windows.map((w) => w.relative);
+    // 자막은 절기 이름·날짜 없이 상대 표현만. 날짜·할 일 낱말·절기 이름은 화면이 문 위에 그린다.
     scenes.push({
-      id: "doors",
-      name: windows.length === 3 ? "다가오는 세 문" : "다가오는 문",
+      id: "months",
+      name: monthsSceneName(windows.length),
       seconds,
       mood: "평안",
-      visual: `문 위의 날짜(아래 작은 글씨로 절기 이름): ${windows.map((w) => `${monthDay(w.startDate)}(${w.name})`).join(" · ")}`,
+      visual: `문 위의 날짜와 할 일(아래 작은 글씨로 절기 이름): ${windows.map((w) => `${monthDay(w.startDate)} · ${TONE_ACTIONS[w.toneKey]}(${w.name})`).join(" / ")}`,
       material: [
-        ...windows.map((w) => `${w.relative}: ${TONE_WORDS[w.toneKey]}`),
-        "주의: 날짜나 계절 마디의 이름은 쓰지 않고, 위의 말('이번 달' 등)로만 가리켜요.",
+        ...windows.map((w) => `${w.relative}에 할 일: ${TONE_ACTIONS[w.toneKey]}(${TONE_WORDS[w.toneKey]})`),
+        "예: '석 달 동안 달마다 할 일을 하나씩 골라 봤어요'.",
+        "주의: 날짜나 계절 마디의 이름은 쓰지 않고, 위의 말('이번 달' 등)로만 가리켜요. 날짜와 할 일은 화면이 문 위에 그려요.",
       ],
-      caption: rule(seconds, [1, 2], relatives),
+      caption: rule(seconds, [1, 2], ["이번 달"]),
     });
   }
   scenes.push({
@@ -349,11 +324,16 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
     caption: rule(5, [1, 2]),
   });
 
-  const decadeScene = introduceDecade(scenes);
   const sceneSeconds = scenes.reduce((sum, s) => sum + s.seconds, 0);
   return {
     scenes,
-    doors: windows.map((w) => ({ name: w.name, startDate: w.startDate })),
+    doors: windows.map((w) => ({ name: w.name, startDate: w.startDate, action: TONE_ACTIONS[w.toneKey] })),
+    decade: decadeLabel,
+    meanings: {
+      companions: [companionMeanings[0].short, companionMeanings[1].short],
+      burden: burdenMeaning.short,
+      meeting: meetingMeaning.short,
+    },
     transitionSeconds: TRANSITION_SECONDS,
     totalSeconds: sceneSeconds + TRANSITION_SECONDS * (scenes.length - 1),
     helpCard: cast.helper
@@ -365,10 +345,14 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
           years: cast.helper.years,
         }
       : null,
-    captionYears: captionYears(reading),
-    decadeScene,
     concernRule: concern
       ? "고민 글 속 사람 이름·회사 이름·숫자는 자막에 옮기지 않아요. 고민 종류별 금지 표현(W14)을 자막에도 적용해요."
       : null,
   };
+}
+
+/** 달마다 할 일 장면 이름(문 수에 따라). 영상 견본이 문을 줄일 때도 쓴다. */
+export function monthsSceneName(count: number): string {
+  if (count >= 3) return "앞으로 석 달, 달마다 할 일";
+  return count === 2 ? "앞으로 두 달, 달마다 할 일" : "이번 달에 할 일";
 }

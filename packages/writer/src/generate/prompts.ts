@@ -7,6 +7,7 @@ import {
   CONCERN_LABELS,
   type Concern,
   type ConcernKind,
+  DECADE_TERM,
   type ScenePlan,
   type Storyboard,
 } from "@paseo/content";
@@ -32,7 +33,7 @@ export const BANNED_BLOCK = `[가장 먼저 지킬 것 — 아래 낱말·형태
 - '누구나 ~하기 마련이에요'·'누구에게나 찾아와요'·'~기 마련이에요'·'많은 분이'·'많은 사람이'·'대부분의 사람'·'흔히들'처럼 모든 사람에게 해당하는 일반 법칙으로 말하지 않아요. 이 사주의 근거로 독자에게 해당하는 말만 써요.
   예: '누구에게나 숨통이 트이는 시절이 찾아오기 마련이에요' → '이 시기에는 일상의 틀을 받쳐 주는 기운이 함께 와요'.
 - 같은 낱말·구절을 바로 이어 두 번 쓰지 않아요('마르지 않는 마르지 않는').
-- '열 해'라는 말은 쓰지 않아요(독자가 알아듣지 못해요). 10년 흐름은 본문에서는 '10년', 자막에서는 '십 년'으로 써요.`;
+- '열 해'라는 말은 쓰지 않아요(독자가 알아듣지 못해요). 10년 흐름은 본문에서는 '10년'으로 쓰고, 자막에서는 '지금의 대운' 장면에서만 '대운'이라고 불러요.`;
 
 /** 답을 내기 전 스스로 확인(사용자 프롬프트 끝). 확인 과정은 응답에 쓰지 않게 한다. */
 function selfCheck(extra: readonly string[]): string {
@@ -43,7 +44,7 @@ function selfCheck(extra: readonly string[]): string {
     "- 모든 문장이 해요체로 끝나나요?",
     "- '누구나 ~마련', '많은 분이' 같은 일반론, 바로 이어 되풀이한 낱말, 겹친 공백이 없나요?",
     "- '에너지'·'기회가 열린다'·'절호의 기회' 같은 추상어 대신 생활에서 달라지는 일을 썼나요?",
-    "- '열 해'라는 말이 없나요? 있으면 본문은 '10년', 자막은 '십 년'으로 고쳐요.",
+    "- '열 해'라는 말이 없나요? 있으면 본문은 '10년'으로, 자막은 '대운'(지금의 대운 장면에서만)으로 고쳐요.",
     ...extra.map((line) => `- ${line}`),
   ].join("\n");
 }
@@ -85,9 +86,10 @@ ${COMMON_RULES}
 [자막 쓰기 규칙]
 - 모든 문장은 해요체로 끝내요(~어요, ~해요, ~해 보세요). '~니다', '~니까'로 끝내지 않아요.
 - 한자는 한 글자도 쓰지 않아요(괄호 풀이도 안 돼요). 명리 용어 대신 쉬운 말을 써요.
-- 아라비아 숫자는 '자막에 써도 되는 연도'로 받은 네 자리 연도만 써요. 날짜·나이·횟수·시간은 한글로 쓰거나 빼요.
-- 10년 흐름은 'YYYY년부터 이어지는 십 년'처럼 '십 년'으로 써요. 십 년이 처음 나오는 장면(재료에 '십 년 대운'이 있는 장면)에서는 '십 년 대운'이라고 써요(예: '2025년부터 이어지는 십 년 대운이에요'). 그 뒤 장면에서는 '이 대운'이나 '십 년'으로 써요. 그 장면보다 앞 장면에는 십 년·대운을 쓰지 않아요. '10년'(숫자)·'열 해'는 자막에 쓰지 않아요. 대운의 뜻은 화면이 작은 풀이로 보여 줘요.
-- 절기 이름(입춘·입동 같은 스물네 계절 마디의 이름)과 '절기'라는 말은 자막에 쓰지 않아요. 날짜도 쓰지 않아요. 다가오는 달은 재료에 있는 '이번 달'·'다음 달'·'새해 첫 달' 같은 말로만 가리켜요(날짜와 이름은 화면이 문 위에 그려요).
+- 아라비아 숫자는 하나도 쓰지 않아요. 연도·날짜는 화면이 그려요. 나이·횟수·시간은 한글로 쓰거나 빼요.
+- 큰 운의 흐름(10년마다 바뀌는 흐름)은 '지금의 대운' 장면(id decade)에서만 말하고, 늘 '대운'이라고 불러요(예: '지금 대운은 조금씩 보탬이 되는 흐름이에요'). 그 장면 자막에는 '대운'을 꼭 넣어요. 다른 장면에는 대운·연도·시절 이야기를 쓰지 않아요. '십 년'·'열 해'·'10년'은 자막에 쓰지 않아요. 연도와 대운의 뜻은 화면이 그려요.
+- 기운(나무·불·흙·쇠·물)은 이름에서 멈추지 말고, 재료의 '생활에서는' 뜻(사람·책임·배움 같은 것)으로 독자의 일상에 닿게 풀어 써요.
+- 절기 이름(입춘·입동 같은 스물네 계절 마디의 이름)과 '절기'라는 말은 자막에 쓰지 않아요. 날짜도 쓰지 않아요. 다가오는 달은 재료에 있는 '이번 달'·'다음 달'·'새해 첫 달' 같은 말로만 가리켜요(날짜와 달마다 할 일은 화면이 문 위에 그려요).
 - 한 장면에 한 메시지. 장면마다 받은 재료 안에서만 써요. 카드 문장을 그대로 읽지 않아요.
 - 고민 장면에는 고민 종류만 담아요. 사람 이름·회사 이름·숫자는 옮기지 않아요.
 - 마지막 장면은 오늘 해 볼 작은 일 하나로 맺어요.
@@ -175,11 +177,14 @@ function join(parts: readonly string[]): string {
 // ── 숏폼 ─────────────────────────────────────────────────────
 
 const CAPTION_CHECKS = [
-  "한자, 허용 연도 밖의 아라비아 숫자가 없나요?",
+  "한자와 아라비아 숫자가 하나도 없나요?",
   "줄마다 글자 수와 꼭 넣을 낱말을 지켰나요?",
-  "절기 이름이나 '절기'라는 말, '열 해'를 쓰지 않았나요?",
-  "십 년이 처음 나오는 장면에 '십 년 대운'이라고 썼나요?",
+  "절기 이름이나 '절기'라는 말, '열 해'·'십 년'을 쓰지 않았나요?",
+  "'대운'은 지금의 대운 장면에만 넣었나요(그 장면에는 꼭)?",
+  "기운 이름만 말하지 않고 생활에서의 뜻으로 풀었나요?",
 ];
+
+const NO_DIGITS = "# 숫자\n자막에는 아라비아 숫자를 하나도 쓰지 않아요(연도·날짜는 화면이 그려요).";
 
 export interface VideoPromptInput {
   board: Storyboard;
@@ -201,9 +206,10 @@ export function captionAim([min, max]: readonly [number, number]): [number, numb
 
 /** 장면 계획 한 줄: 줄 수·줄당 글자 수(겨냥 분량)·장면 합계·꼭 넣을 낱말. */
 function sceneLine(scene: ScenePlan): string {
-  const { lines, lineChars, maxChars, mustInclude } = scene.caption;
+  const { lines, lineChars, maxChars, mustInclude, decade } = scene.caption;
   const lineCount = lines[0] === lines[1] ? `${lines[0]}줄` : `${lines[0]}~${lines[1]}줄`;
-  const must = mustInclude.length > 0 ? `, 꼭 넣을 낱말: ${mustInclude.join(" · ")}` : "";
+  const words = decade === "required" ? [...mustInclude, DECADE_TERM] : mustInclude;
+  const must = words.length > 0 ? `, 꼭 넣을 낱말: ${words.join(" · ")}` : "";
   const [aimFrom, aimTo] = captionAim(lineChars);
   return `- ${scene.id}(${scene.name}, ${scene.seconds}초, 분위기 ${scene.mood}): ${lineCount}, 한 줄 공백 포함 ${lineChars[0]}~${lineChars[1]}자(${aimFrom}~${aimTo}자를 노려요), 장면 합계 ${maxChars}자 이하${must}`;
 }
@@ -223,7 +229,7 @@ export function videoPrompt({ board, concern, material, shown, feedback }: Video
     "숏폼 영상의 장면별 자막을 써 주세요. 첫 장면 자막은 영상 제목을 겸해요.",
     ["# 장면 계획(이 순서·이 id 그대로, 장면마다 한 번씩)", ...scenes].join("\n"),
     ["# 장면별 재료(쉬운 말)", material].join("\n"),
-    list("# 자막에 써도 되는 연도(이 밖의 아라비아 숫자는 쓰지 않아요)", board.captionYears.map(String)),
+    NO_DIGITS,
     concernBlock(concern),
     list("# 이미 카드로 보여 준 문장(그대로 되풀이하지 않아요)", shown),
     '# 응답 형식\n{"scenes": [{"id": "장면 id", "lines": ["자막 줄"]}]} — 장면 계획의 순서대로, 다른 칸 없이.',
@@ -265,10 +271,7 @@ export function videoRepairPrompt(input: VideoRepairPromptInput): string {
       "# 그대로 둘 장면(참고만, 고치지 않아요)",
       input.kept.map(({ scene, lines }) => `${scene.id}(${scene.name}): ${lines.join(" / ")}`),
     ),
-    list(
-      "# 자막에 써도 되는 연도(이 밖의 아라비아 숫자는 쓰지 않아요)",
-      input.board.captionYears.map(String),
-    ),
+    NO_DIGITS,
     concernBlock(input.concern),
     list("# 이미 카드로 보여 준 문장(그대로 되풀이하지 않아요)", input.shown),
     `# 응답 형식\n{"scenes": [{"id": "장면 id", "lines": ["자막 줄"]}]} — 다시 쓸 장면(${input.scenes.map((s) => s.scene.id).join(", ")})만 하나씩, 다른 칸 없이.`,

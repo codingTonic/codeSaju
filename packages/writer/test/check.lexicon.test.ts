@@ -43,6 +43,9 @@ const SAME_AS: Array<[string, RegExp]> = [
   // 5단계 독자 피드백 뒤 추가(W21)
   ["decadeWord", P.DECADE_WORD],
   ["solarTermCaption", P.SOLAR_TERM],
+  // 숏폼 장면 재구성 뒤 추가(W21, P15)
+  ["decadeCaption", P.DECADE_CAPTION],
+  ["decadeTermCaption", P.DECADE_TERM_CAPTION],
 ];
 
 describe("writing-lexicon.json 대조", () => {

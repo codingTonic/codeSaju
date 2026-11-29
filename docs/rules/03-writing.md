@@ -1,12 +1,12 @@
 # 03. 글쓰기·안전 규칙
 
-작성: 2026-11-28 · 0단계 규칙 추출 · 짝 파일: `fixtures/golden/writing-lexicon.json`(낱말·정규식), `fixtures/golden/writing-cases.jsonl`(검사 사례 389개), 형식 확인 `scripts/golden/check_writing_fixtures.py`
+작성: 2026-11-28 · 0단계 규칙 추출 · 짝 파일: `fixtures/golden/writing-lexicon.json`(낱말·정규식), `fixtures/golden/writing-cases.jsonl`(검사 사례 394개), 형식 확인 `scripts/golden/check_writing_fixtures.py`
 
 고침: 2026-11-28 리뷰 반영(`claudedocs/review-phase0-resolution.md` H1~H4·H6, M2·M4, L5) — W02·W05·W07·W08·W09·W11·W12, P05·P06·P07, 3장 무료 요약 위치, 4장 C12~C15. 사례 65개 추가(`add-h1-*`~`add-h6-*`, `add-l5-01`).
 
 고침: 2026-11-28 4단계 실측 뒤(`claudedocs/phase4-live-run.md` 7·8장) — **규칙 추가만, 기존 규칙은 그대로**: W18 일반론(hard)·W19 추상어(soft)·W20 표기(auto/hard, 장 분량 상한), W11 장 사이 비슷한 문장(soft), W17-6·8에 기계 검사 연결, P05에 문장·장면 고치기. 사례 24개 추가(`add-w18-*`·`add-w19-*`·`add-w20-*`), 사전 `regex.generalLaw`·`abstractWord`·`doubleSpace`·`repeatedPhrase`.
 
-고침: 2026-11-29 5단계 독자 피드백 뒤 — **규칙 추가만, 기존 규칙은 그대로**: W21 독자가 모르는 말(hard — '열 해' 두 모드, 자막의 절기 이름), P05 문장·장면 고치기 대상에 W21 추가. 사례 13개 추가(`add-w21-*`), 사전 `regex.decadeWord`·`solarTermCaption`.
+고침: 2026-11-29 5단계 독자 피드백 뒤 — **규칙 추가만, 기존 규칙은 그대로**: W21 독자가 모르는 말(hard — '열 해' 두 모드, 자막의 절기 이름), P05 문장·장면 고치기 대상에 W21 추가. 사례 13개 추가(`add-w21-*`), 사전 `regex.decadeWord`·`solarTermCaption`. 같은 날 숏폼 장면 재구성(P15) 뒤 — W21 강화(자막의 '십 년', '대운'은 지금의 대운 장면에만), 사례 5개 추가, 사전 `regex.decadeCaption`·`decadeTermCaption`.
 
 AI가 쓴 글(카드 문구 제외 — 카드는 AI 없이 만든다)이 지켜야 하는 규칙과, 그 글을 만드는 과정의 규칙을 두 원본에서 뽑았다.
 
@@ -257,6 +257,11 @@ AI가 쓴 글(카드 문구 제외 — 카드는 AI 없이 만든다)이 지켜�
 - 문장 안 규칙이라 2번째 시도에서 **문장·장면 고치기** 대상이다(P05).
 - 프롬프트: 시스템 금지 블록에 '열 해' 금지, 자막 규칙에 '십 년'·절기 이름·'절기' 금지와 상대 표현, 대운 첫 언급(2026-11-29 독자 피드백 — '십 년'만 있고 '대운'이 없어 무엇의 십 년인지 몰랐다: 십 년이 처음 나오는 장면은 '십 년 대운', 그 장면 자막 꼭 넣을 낱말 '대운'(W12), 뒤 장면은 '이 대운'·'십 년', 화면이 그 장면에 풀이 칩을 그림), 본문 규칙에 '10년'·대운 첫 언급 풀이 "대운(10년마다 바뀌는 큰 흐름)"·날짜 먼저·절기 첫 언급 풀이 "절기(계절이 바뀌는 마디)"·'한국식 나이'.
 - 사례: add-w21-01~13
+- **강화(2026-11-29, 결정 P15 숏폼 장면 재구성 — 규칙 추가만)**: 영상에서 10년이 세 장면에 흩어져 '십 년'·'대운'·'십 년 대운'으로 말이 갈렸다. 자막은 10년 흐름을 '지금의 대운' 장면에서만 '대운'이라고 부른다.
+  - **decade-word (자막 모드 추가)**: '십 년'('십년' 포함) — 앞이 한글이면 넘긴다('수십 년'·'몇십 년')(lexicon `regex.decadeCaption`). 본문은 보지 않는다(본문은 '10년').
+  - **decade-scene (자막 모드, 장면 규칙)**: '대운'(lexicon `regex.decadeTermCaption`)은 장면 자막 규칙 `CaptionRule.decade`가 `required`인 장면(지금의 대운)에만 쓰고 그 장면에는 꼭 넣는다. 줄 검사(`checkText`)는 `CheckContext.decade`가 `forbidden`일 때 '대운'을 hard로 잡고(문장 안 — 장면 고치기 대상), 장면 검사(`checkCaptionLines`)는 forbidden 장면의 '대운'(decade-scene)과 required 장면에 '대운'이 없음(decade-missing)을 잡는다. 생성기는 required 장면의 '대운'을 꼭 넣을 낱말로 함께 본다.
+  - 자막 숫자: 자막 허용 연도 목록을 비웠다(W07 자막 모드는 그대로 — 허용 목록이 빈 목록이라 숫자는 모두 hard). 연도·날짜는 화면 고정 글이 그린다.
+  - 사례: add-w21-14~18(add-w21-06 '십 년' 자막 통과 → 위반으로 판정을 바꿈: 검사 사례 테스트 OVERRIDES에 이유와 함께).
 
 ---
 

@@ -1,6 +1,29 @@
-import type { Storyboard } from "@paseo/content";
+import { monthDay, type SceneId, type Storyboard } from "@paseo/content";
 
-/** ② 숏폼 장면 계획. 자막 재료(AI로 감)와 도움 카드(화면이 그림)를 나눠 보여 준다. */
+/** 장면 위에 화면이 그리는 고정 글(AI로 보내지 않음): 기운의 생활 뜻, 대운 연도, 문마다 날짜·할 일. */
+function drawnLines(board: Storyboard, id: SceneId): string[] {
+  const { meanings, decade } = board;
+  switch (id) {
+    case "nature":
+      return meanings.companions.map((m) => `곁의 기운 아래: ${m}`);
+    case "burden":
+      return [`짐 기운 아래: ${meanings.burden}`];
+    case "meeting":
+      return [`돕는 기운 아래: ${meanings.meeting}`];
+    case "decade":
+      return [
+        decade.years ? `${decade.title} · ${decade.years[0]}~${decade.years[1]}년` : decade.title,
+        "10년마다 바뀌는 큰 운의 흐름",
+        ...(decade.calmerNextYear ? [`다음 대운 · ${decade.calmerNextYear}년부터 · 더 편안한 흐름`] : []),
+      ];
+    case "months":
+      return board.doors.map((d) => `${monthDay(d.startDate)} · ${d.action} (${d.name})`);
+    default:
+      return [];
+  }
+}
+
+/** ② 숏폼 장면 계획. 자막 재료(AI로 감)와 화면 고정 글·도움 카드(화면이 그림)를 나눠 보여 준다. */
 export function StoryboardView({ board }: { board: Storyboard }) {
   return (
     <div className="space-y-5">
@@ -20,6 +43,16 @@ export function StoryboardView({ board }: { board: Storyboard }) {
                 ))}
               </ul>
             </div>
+            {drawnLines(board, scene.id).length > 0 && (
+              <div className="mt-2 rounded-xl border border-dashed border-line px-2.5 py-2 text-xs leading-relaxed">
+                <p className="text-[11px] text-muted">화면 고정 글 (AI로 보내지 않음)</p>
+                {drawnLines(board, scene.id).map((line) => (
+                  <p key={line} className="mt-1">
+                    {line}
+                  </p>
+                ))}
+              </div>
+            )}
             {scene.id === "meeting" && board.helpCard && (
               <div className="mt-2 rounded-xl border border-dashed border-line px-2.5 py-2 text-xs leading-relaxed">
                 <p className="text-[11px] text-muted">도움 카드 (화면이 겹쳐 그림 · AI로 보내지 않음)</p>
@@ -38,14 +71,15 @@ export function StoryboardView({ board }: { board: Storyboard }) {
               줄 · 장면 {scene.caption.maxChars}자 이하 · 줄당 {scene.caption.lineChars[0]}~
               {scene.caption.lineChars[1]}자
               {scene.caption.mustInclude.length > 0 && ` · 꼭 넣기: ${scene.caption.mustInclude.join("·")}`}
+              {scene.caption.decade === "required" && " · 꼭 넣기: 대운"}
             </p>
           </li>
         ))}
       </ol>
       <dl className="grid gap-2 text-sm sm:grid-cols-2">
         <div>
-          <dt className="text-xs text-muted">자막에 써도 되는 연도</dt>
-          <dd>{board.captionYears.join(" · ")}</dd>
+          <dt className="text-xs text-muted">자막 숫자</dt>
+          <dd>쓰지 않음 (연도·날짜는 화면이 그림) · '대운'은 지금의 대운 장면에만</dd>
         </div>
         <div>
           <dt className="text-xs text-muted">길이</dt>

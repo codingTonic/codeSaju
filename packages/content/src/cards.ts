@@ -64,7 +64,7 @@ const GOOD_BASIS: Record<GoodElement["basis"], string> = {
   balance: "힘의 균형으로 고른 기운",
 };
 
-/** 카드 3 아래쪽: 좋은 기운 + (렌즈가 엇갈리면) 보조 기운 한 줄. 숏폼 만나는 기운과 같은 값. */
+/** 카드 3 아래쪽: 좋은 기운 + (렌즈가 엇갈리면) 보조 기운 한 줄. 숏폼 나를 돕는 기운과 같은 값. */
 function goodLines(good: GoodElement): string[] {
   const lines = [`보태면 좋은 기운은 ${isIt(elementWord(good.primary))}.`];
   if (good.secondary) lines.push(`상황에 따라 ${elementWord(good.secondary)} 기운도 도움이 돼요.`);

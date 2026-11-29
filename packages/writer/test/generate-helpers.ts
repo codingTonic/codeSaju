@@ -132,8 +132,12 @@ export function videoReply(
   return {
     json: {
       scenes: board.scenes.map((scene) => {
-        const words = scene.caption.mustInclude;
-        // 꼭 넣을 말이 여럿이면(세 문의 '이번 달'·'다음 달'·'새해 첫 달') 두 개씩 한 줄로 나눠 줄 길이를 지킨다.
+        // 지금의 대운 장면은 '대운'도 꼭 넣는다(W21 decade-scene).
+        const words =
+          scene.caption.decade === "required"
+            ? [...scene.caption.mustInclude, "대운"]
+            : scene.caption.mustInclude;
+        // 꼭 넣을 말이 여럿이면 두 개씩 한 줄로 나눠 줄 길이를 지킨다.
         const lines =
           words.length <= 1
             ? [`오늘도 ${words[0] ? `${words[0]} ` : ""}흐름을 따라가요`]

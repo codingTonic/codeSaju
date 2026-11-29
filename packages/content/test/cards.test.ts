@@ -79,7 +79,7 @@ describe("cards over every golden input", () => {
         }
       }
 
-      // 카드 3의 좋은 기운 = 영상의 만나는 기운(cast.meeting)
+      // 카드 3의 좋은 기운 = 영상의 나를 돕는 기운(cast.meeting)
       const third = cards[2];
       const good = goodElement(reading);
       expect(good.primary, id).toBe(reading.cast?.meeting);

@@ -1,4 +1,5 @@
-// 만나는 기운: 좋은 기운이 날아와 캐릭터 곁에 머문다. 도움 카드(띠·달·해)는 자막과 따로 화면이 그린다.
+// 나를 돕는 기운: 좋은 기운이 날아와 캐릭터 곁에 머물고, 그 아래 기운 이름과 생활의 뜻을 작게 그린다(P15).
+// 도움 카드(띠·달·해)는 있으면 늘 자막과 따로 화면이 그린다.
 import type { HelpCard as HelpCardData } from "@paseo/content";
 import type { ReactNode } from "react";
 import { interpolate } from "remotion";
@@ -8,18 +9,17 @@ import { HEADER_TOP, TEXT_COLUMN } from "../layout.ts";
 import { ease, settle, wave } from "../motion.ts";
 import { ElementSprite } from "../sprites.tsx";
 import { Backdrop, BottomFade, Glow, GROUND_Y } from "../stage.tsx";
-import { Caption, SceneHeader } from "../text.tsx";
-import { COLORS, FONT_FAMILY, tones } from "../theme.ts";
+import { Caption, ElementLabel, SceneHeader } from "../text.tsx";
+import { COLORS, ELEMENT_WORDS, FONT_FAMILY, tones } from "../theme.ts";
 import { SceneLayout, type SceneProps } from "./common.tsx";
 
 export const HELP_CARD_TOP = HEADER_TOP + 72;
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div style={{ display: "flex", alignItems: "baseline", gap: 26 }}>
-      <span style={{ width: 44, flexShrink: 0, fontSize: 32, fontWeight: 500, color: COLORS.muted }}>
-        {label}
-      </span>
+    // 라벨을 위에, 값을 아래에 둔다: 라벨이 "이런 해에 태어난 사람"처럼 길어도 뜻이 바로 읽히게(쉬운 말 원칙).
+    <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+      <span style={{ fontSize: 28, fontWeight: 500, color: COLORS.muted }}>{label}</span>
       <div
         style={{ display: "flex", flexWrap: "wrap", columnGap: 18, rowGap: 4, fontSize: 38, fontWeight: 700 }}
       >
@@ -144,6 +144,14 @@ export function MeetingScene({ video, scene, frame, sceneFrames, intro, fps }: S
     >
       <SceneHeader title={scene.name} frame={t} />
       {helpCard ? <HelpCard card={helpCard} frame={t} /> : null}
+      <ElementLabel
+        name={ELEMENT_WORDS[meeting]}
+        meaning={video.meanings.meeting}
+        x={restX}
+        y={restY + 130}
+        color={glow.light}
+        opacity={ease(t, 28, 12)}
+      />
       <Caption lines={scene.lines} frame={frame} sceneFrames={sceneFrames} fps={fps} />
     </SceneLayout>
   );

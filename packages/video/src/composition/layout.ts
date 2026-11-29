@@ -88,3 +88,14 @@ export function splitTitle(text: string, maxWidth: number, base: number): string
 export function captionBoxHeight(lineCount: number, fontSize: number = CAPTION_BOX.fontSize): number {
   return Math.round(lineCount * fontSize * CAPTION_BOX.lineHeight + CAPTION_BOX.paddingY * 2);
 }
+
+/**
+ * 가운데 기준 글(이름표·작은 글)의 x를 글자 띠(TEXT_COLUMN) 안으로 당긴다. 오른쪽 12%는 릴스·쇼츠 버튼이 덮는다.
+ * extra = 글 밖 여백(띠 테두리·안쪽 여백 등, 한쪽 기준 px).
+ */
+export function clampCenterX(x: number, text: string, fontSize: number, extra = 0): number {
+  const half = (textEm(text) * fontSize) / 2 + extra;
+  const min = TEXT_COLUMN.left + half;
+  const max = TEXT_COLUMN.right - half;
+  return min > max ? TEXT_COLUMN.center : Math.min(max, Math.max(min, x));
+}

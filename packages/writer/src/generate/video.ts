@@ -3,7 +3,7 @@
 // - 장면 고치기(2번째 시도): 첫 응답의 형식·장면 순서가 맞고 일부 장면만 걸렸으면 그 장면의 자막만 다시 받아 끼우고
 //   영상 전체를 다시 검사한다(책의 문장 고치기와 같은 생각 — 통과한 장면을 다시 흔들지 않는다). T14 시도 수·예산은 그대로.
 // - 자막 호출은 추론 깊이를 낮춘다(CAPTION_THINKING). 4단계 실측에서 추론 토큰이 0~8천으로 갈려 지연이 64초까지 갔다.
-import { buildStoryboard, type FullReading, type SceneId, type ScenePlan } from "@paseo/content";
+import { buildStoryboard, DECADE_TERM, type FullReading, type SceneId, type ScenePlan } from "@paseo/content";
 import {
   type AttemptOutcome,
   attemptRecord,
@@ -84,7 +84,9 @@ function sceneProblems(scene: ScenePlan, lines: string[]): string[] {
     );
   }
   const joined = lines.join(" ");
-  const missing = caption.mustInclude.filter((word) => !joined.includes(word));
+  // 지금의 대운 장면은 '대운'을 꼭 넣는다(W21 decade-scene의 장면 쪽 — 다른 장면의 '대운'은 줄 검사가 막는다).
+  const must = caption.decade === "required" ? [...caption.mustInclude, DECADE_TERM] : caption.mustInclude;
+  const missing = must.filter((word) => !joined.includes(word));
   if (missing.length > 0) problems.push(`[${where}] 자막에 ‘${missing.join("’, ‘")}’ 낱말을 넣어 주세요.`);
   return problems;
 }
@@ -119,7 +121,7 @@ function evaluate(
     const found: string[] = [];
     for (const raw of got[index]?.lines ?? []) {
       if (raw.trim() === "") continue;
-      const lineContext = { ...context, priorActions: [...priorActions] };
+      const lineContext = { ...context, decade: scene.caption.decade, priorActions: [...priorActions] };
       const checked = checkFragment(deps.check, raw, lineContext);
       const located = locate(deps.check, raw, lineContext, checked.hard);
       found.push(...violationFeedback(sceneWhere(scene), raw, located));

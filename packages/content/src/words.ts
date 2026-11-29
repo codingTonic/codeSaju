@@ -1,6 +1,14 @@
 // 세 층(카드·숏폼·책)이 함께 쓰는 낱말과 한글 읽기. docs/content/design.md 1·2장.
 // 엔진 값 중 한자만 담긴 칸(대운·월운·세운의 ganZhi, monthCommand.branch)은 여기서 한글로 바꾼다.
-import { attachParticle, type Element, elementWord, type TenGod, type ToneKey } from "@paseo/saju-core";
+import {
+  attachParticle,
+  type Category,
+  categoryOfElement,
+  type Element,
+  elementWord,
+  type TenGod,
+  type ToneKey,
+} from "@paseo/saju-core";
 
 export { elementWord };
 
@@ -25,6 +33,45 @@ export const TONE_BADGES: Record<ToneKey, string> = {
   lean_burden: "속도를 조금 줄이는 때",
   burden: "지키는 데 힘을 두는 때",
 };
+
+/**
+ * toneKey → 숏폼 '달마다 할 일' 장면의 문 위 행동 낱말(화면 고정 글). 카드 5 배지(TONE_BADGES)를 줄인 말이라 뜻이 같다.
+ * 문 하나의 폭(약 270px)에 들어가도록 짧게 둔다.
+ */
+export const TONE_ACTIONS: Record<ToneKey, string> = {
+  support: "움직여 보기",
+  lean_support: "넓혀 보기",
+  even: "하던 일 잇기",
+  mixed: "골라서 힘쓰기",
+  lean_burden: "속도 줄이기",
+  burden: "지키기",
+};
+
+/**
+ * 오행이 일간에게 어떤 무리(십신 다섯 무리)인가 → 생활에서의 뜻(2026-11-29 독자 피드백: 영상의 '기운'이 실제로 무엇인지 몰랐다).
+ * long = 숏폼 자막 재료(AI로 감), short = 화면이 기운 이름 아래 작게 그리는 글. 명리 이름(비겁·관성 등)은 쓰지 않는다.
+ */
+export const CATEGORY_LIFE: Record<Category, { short: string; long: string }> = {
+  비겁: { short: "닮은 사람·동료", long: "나와 닮은 사람·동료·스스로 버티는 힘" },
+  식상: { short: "표현·재능", long: "표현·재능·하고 싶은 일" },
+  재성: { short: "돈·현실 감각", long: "돈·현실 감각·결과를 내는 힘" },
+  관성: { short: "책임·남의 기대", long: "책임·규칙·남의 기대" },
+  인성: { short: "배움·돌봄·쉼", long: "배움·돌봄·어른의 도움·쉼" },
+};
+
+export interface ElementMeaning {
+  category: Category;
+  /** 화면 작은 글(기운 이름 아래) */
+  short: string;
+  /** 자막 재료 */
+  long: string;
+}
+
+/** 일간 오행(dayElement)에게 element가 생활에서 뜻하는 것. 같은 오행 → 비겁, 나를 낳는 오행 → 인성, 나를 누르는 오행 → 관성. */
+export function elementMeaning(dayElement: Element, element: Element): ElementMeaning {
+  const category = categoryOfElement(dayElement, element);
+  return { category, ...CATEGORY_LIFE[category] };
+}
 
 const STEM_KO: Record<string, string> = Object.fromEntries(
   [..."甲乙丙丁戊己庚辛壬癸"].map((c, i) => [c, "갑을병정무기경신임계"[i] as string]),
@@ -69,14 +116,6 @@ export function yearMonth(isoDate: string): string {
  */
 export function decadeSpan(startYear: number): string {
   return `${startYear}년부터 10년`;
-}
-
-/**
- * 숏폼 자막 재료의 10년 표기: "2026년부터 이어지는 십 년". 자막은 허용 연도 밖의 아라비아 숫자를 쓰지 않으므로(W07)
- * '10년' 대신 한글 '십 년'으로 준다. '열 해'는 쓰지 않는다.
- */
-export function decadeCaption(startYear: number): string {
-  return `${startYear}년부터 이어지는 십 년`;
 }
 
 /** 대운 풀이(카드 4 용어 칸, 책 첫 언급 괄호 풀이와 같은 뜻). */

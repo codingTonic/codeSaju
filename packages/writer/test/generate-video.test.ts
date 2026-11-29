@@ -34,12 +34,18 @@ describe("writeVideoScript", () => {
     expect(result.script?.closing).toBe(result.script?.scenes.at(-1)?.lines.join(" "));
     expect(provider.requests).toHaveLength(1);
     expect(budget.spent).toBe(1);
-    // 자막 모드 검사: 줄마다 한 번, 허용 숫자는 자막 허용 연도
+    // 자막 모드 검사: 줄마다 한 번, 허용 숫자 없음(P15), 장면의 '대운' 규칙을 줄마다 넘긴다
     expect(calls).toHaveLength(result.script?.scenes.reduce((n, s) => n + s.lines.length, 0) ?? -1);
     expect(calls[0]?.context.mode).toBe("caption");
-    expect(calls[0]?.context.allowedNumbers).toEqual(board.captionYears);
+    expect(calls[0]?.context.allowedNumbers).toEqual([]);
+    expect(calls.map((c) => c.context.decade)).toEqual(
+      board.scenes.flatMap((s) =>
+        (result.script?.scenes.find((x) => x.id === s.id)?.lines ?? []).map(() => s.caption.decade),
+      ),
+    );
     const prompt = provider.requests[0]?.prompt ?? "";
-    for (const year of board.captionYears) expect(prompt).toContain(String(year));
+    expect(prompt).toContain("자막에는 아라비아 숫자를 하나도 쓰지 않아요");
+    expect(prompt).not.toContain("자막에 써도 되는 연도");
     expect(prompt).not.toContain("직전 응답에서 고칠 점");
     expect(provider.requests[0]?.system).toContain("한자는 한 글자도 쓰지 않아요");
   });
@@ -166,7 +172,7 @@ describe("writeVideoScript", () => {
       // 장면 고치기 응답이 다시 쓸 장면(hook·meeting·ritual 등) 대신 다른 장면을 보냄 → 형식 오류
       {
         json: {
-          scenes: ["nature", "burden", "doors"].map((id) => ({ id, lines: ["오늘도 흐름을 따라가요"] })),
+          scenes: ["nature", "burden", "months"].map((id) => ({ id, lines: ["오늘도 흐름을 따라가요"] })),
         },
       },
     ]);
@@ -174,19 +180,19 @@ describe("writeVideoScript", () => {
     expect(result.status).toBe("failed");
     expect(result.call.failure).toBe("check");
     expect(result.script).toBeNull();
-    // 십 년이 처음 나오는 장면(decadeScene)은 '대운'이 빠져 함께 걸린다
-    const failing = new Set(["hook", board.decadeScene, "meeting", "doors", "ritual"]);
+    // 지금의 대운 장면은 '대운'이 빠져 함께 걸린다(W21 decade-scene)
+    const failing = new Set(["hook", "decade", "meeting", "months", "ritual"]);
     expect(result.call.attempts.map((a) => [a.mode, a.requested])).toEqual([
       ["write", ["video"]],
       ["repair", board.scenes.map((s) => s.id).filter((id) => failing.has(id))],
     ]);
     const second = provider.requests[1]?.prompt ?? "";
-    const decade = board.scenes.find((s) => s.id === board.decadeScene);
+    const decade = board.scenes.find((s) => s.id === "decade");
     expect(second).toContain(`[${decade?.name} 장면] 자막에 ‘대운’ 낱말을 넣어 주세요.`);
     expect(second).toContain("[첫 장면] 자막은 1줄로 써 주세요(지금 2줄).");
     const meeting = board.scenes.find((s) => s.id === "meeting");
     expect(second).toContain(
-      `[만나는 기운 장면] 자막에 ‘${meeting?.caption.mustInclude[0]}’ 낱말을 넣어 주세요.`,
+      `[나를 돕는 기운 장면] 자막에 ‘${meeting?.caption.mustInclude[0]}’ 낱말을 넣어 주세요.`,
     );
     expect(second).toContain("“짧아요”은 3자");
     expect(result.call.attempts[1]?.problems[0]).toContain("응답 형식");

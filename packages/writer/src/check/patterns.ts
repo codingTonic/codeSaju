@@ -103,6 +103,16 @@ export function has(pattern: RegExp, text: string): boolean {
 export const DECADE_WORD = /(?<![가-힣])열\s?해(?=[^가-힣]|$|[는가를의에도와로만예]|마다|부터|동안)/gu;
 
 /**
+ * W21 '십 년'(hard, 자막 모드 — added 2026-11-29, 결정 P15 숏폼 장면 재구성): 자막은 10년 흐름을 '대운'으로만 부르고
+ * 지금의 대운 장면에서만 쓴다('십 년'·'대운'·'십 년 대운'으로 말이 갈렸다). lexicon `decadeCaption`.
+ * 앞이 한글이면 넘긴다('수십 년'·'몇십 년'은 대운이 아니다).
+ */
+export const DECADE_CAPTION = /(?<![가-힣])십\s?년/gu;
+
+/** W21 '대운'(자막 모드, 장면 규칙): 지금의 대운 장면에만 쓰고 그 장면에는 꼭 넣는다. lexicon `decadeTermCaption`. */
+export const DECADE_TERM_CAPTION = /대운/gu;
+
+/**
  * W21 절기 이름(hard, 자막 모드): 스물네 절기 이름과 '절기'라는 말. 자막은 '이번 달·다음 달·새해 첫 달'로 가리킨다
  * (날짜와 이름은 화면이 문 위에 그린다). lexicon `solarTermCaption`.
  * 일상어 겹침: '하지 않아요·하지만·하지도'(하지), '~에 대한'(대한)은 넘긴다. 뒤가 한글이면 조사일 때만('우수한'·'대한민국' 통과).

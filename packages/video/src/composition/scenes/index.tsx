@@ -3,7 +3,7 @@ import type { SceneId } from "@paseo/content";
 import type { ComponentType } from "react";
 import type { SceneProps } from "./common.tsx";
 import { ConcernScene } from "./concern.tsx";
-import { CrossroadsScene, DoorsScene, MeadowScene } from "./journey.tsx";
+import { DecadeScene, MonthsScene } from "./journey.tsx";
 import { MeetingScene } from "./meeting.tsx";
 import { BurdenScene, HookScene, NatureScene } from "./opening.tsx";
 import { RitualScene } from "./ritual.tsx";
@@ -16,8 +16,7 @@ export const SCENE_COMPONENTS: Record<SceneId, ComponentType<SceneProps>> = {
   burden: BurdenScene,
   concern: ConcernScene,
   meeting: MeetingScene,
-  crossroads: CrossroadsScene,
-  meadow: MeadowScene,
-  doors: DoorsScene,
+  decade: DecadeScene,
+  months: MonthsScene,
   ritual: RitualScene,
 };

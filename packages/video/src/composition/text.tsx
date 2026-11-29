@@ -4,6 +4,7 @@ import { VIDEO_FPS } from "../props.ts";
 import {
   CAPTION_BOX,
   captionBoxHeight,
+  clampCenterX,
   fitFontSize,
   HEADER_TOP,
   SAFE_AREA,
@@ -224,6 +225,7 @@ export function SmallLabel({
   color = COLORS.muted,
   size = 26,
   opacity = 1,
+  weight = 500,
 }: {
   text: string;
   x: number;
@@ -231,6 +233,7 @@ export function SmallLabel({
   color?: string;
   size?: number;
   opacity?: number;
+  weight?: 500 | 700;
 }) {
   return (
     <div
@@ -240,7 +243,7 @@ export function SmallLabel({
         top: y,
         transform: "translate(-50%, -50%)",
         fontSize: size,
-        fontWeight: 500,
+        fontWeight: weight,
         color,
         opacity,
         textShadow: "0 2px 8px rgba(5, 6, 6, 0.85)",
@@ -251,45 +254,121 @@ export function SmallLabel({
   );
 }
 
-/** 대운 풀이 칩이 놓이는 높이(장면 머리글 아래). 십 년이 처음 나오는 장면에만 그린다(VideoProps.decadeScene). */
-export const DECADE_CHIP_TOP = HEADER_TOP + 84;
+/** 지금의 대운 장면 그림 글판이 놓이는 높이(장면 머리글 아래). */
+export const DECADE_PANEL_TOP = HEADER_TOP + 84;
 
 /**
- * 대운 풀이 칩: "대운 · 10년마다 바뀌는 큰 운의 흐름". 화면 고정 글(AI 자막이 아님)이라 숫자를 쓴다.
- * 머리글 아래 가운데에 두어 자막판·캐릭터와 겹치지 않는다. frame = 장면이 보인 지 몇 프레임.
+ * 지금의 대운 장면 그림 글판: "지금의 대운 · 2025~2034년" / "10년마다 바뀌는 큰 운의 흐름" / (있으면) "다음 대운 · 2035년부터 · 더 편안한 흐름".
+ * 화면 고정 글(AI 자막이 아님)이라 숫자를 쓴다. 머리글 아래 가운데에 두어 자막판·캐릭터와 겹치지 않는다. frame = 장면이 보인 지 몇 프레임.
  */
-export function DecadeChip({ term, gloss, frame }: { term: string; gloss: string; frame: number }) {
-  const shown = ease(frame, 14, 14);
+export function DecadePanel({
+  title,
+  gloss,
+  next,
+  nextColor,
+  frame,
+}: {
+  title: string;
+  gloss: string;
+  next: string | null;
+  nextColor: string;
+  frame: number;
+}) {
+  const shown = ease(frame, 8, 14);
+  const later = ease(frame, 30, 14);
   if (shown <= 0) return null;
+  const titleSize = fitFontSize(title, TEXT_COLUMN.width - 96, 48, 34);
   return (
     <div
       style={{
         ...base,
-        top: DECADE_CHIP_TOP,
+        top: DECADE_PANEL_TOP,
         left: TEXT_COLUMN.left,
         width: TEXT_COLUMN.width,
+        boxSizing: "border-box",
+        padding: "28px 40px 30px",
+        borderRadius: 30,
+        backgroundColor: "rgba(20, 22, 22, 0.84)",
+        border: `2px solid ${COLORS.line}`,
         display: "flex",
-        justifyContent: "center",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: 12,
         opacity: shown,
         transform: `translateY(${(1 - shown) * -10}px)`,
       }}
     >
-      <div
+      <span
         style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 16,
-          padding: "10px 28px",
-          borderRadius: 999,
-          backgroundColor: "rgba(20, 22, 22, 0.82)",
-          border: `2px solid ${COLORS.line}`,
-          fontSize: 34,
+          fontSize: titleSize,
+          fontWeight: 700,
+          color: COLORS.text,
+          fontVariantNumeric: "tabular-nums",
         }}
       >
-        <span style={{ fontWeight: 700, color: COLORS.text }}>{term}</span>
-        <span style={{ width: 2, height: 28, backgroundColor: COLORS.line }} />
-        <span style={{ fontWeight: 500, color: COLORS.muted }}>{gloss}</span>
-      </div>
+        {title}
+      </span>
+      <span style={{ fontSize: 32, fontWeight: 500, color: COLORS.muted }}>{gloss}</span>
+      {next ? (
+        <span
+          style={{
+            marginTop: 10,
+            padding: "8px 26px",
+            borderRadius: 999,
+            border: `2px solid ${nextColor}`,
+            fontSize: fitFontSize(next, TEXT_COLUMN.width - 140, 34, 26),
+            fontWeight: 700,
+            color: nextColor,
+            opacity: later,
+          }}
+        >
+          {next}
+        </span>
+      ) : null}
     </div>
+  );
+}
+
+/**
+ * 기운 이름표 + 그 아래 생활의 뜻(작은 글): "물" / "책임·남의 기대". 기운 장면(타고난 모습·무거운 짐·나를 돕는 기운)이 쓴다.
+ * 둘 다 글자 띠 안으로 당겨 오른쪽 버튼 자리와 겹치지 않게 한다. y = 이름표 가운데.
+ */
+export function ElementLabel({
+  name,
+  meaning,
+  x,
+  y,
+  color,
+  opacity = 1,
+}: {
+  name: string;
+  meaning: string;
+  x: number;
+  y: number;
+  color: string;
+  opacity?: number;
+}) {
+  const nameSize = 36;
+  const meaningSize = 30;
+  return (
+    <>
+      <Tag
+        text={name}
+        x={clampCenterX(x, name, nameSize, 22)}
+        y={y}
+        color={color}
+        size={nameSize}
+        weight={700}
+        opacity={opacity}
+      />
+      <SmallLabel
+        text={meaning}
+        x={clampCenterX(x, meaning, meaningSize, 4)}
+        y={y + 56}
+        color={COLORS.text}
+        size={meaningSize}
+        opacity={opacity}
+      />
+    </>
   );
 }

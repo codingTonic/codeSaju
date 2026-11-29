@@ -7,7 +7,9 @@ import type {
   Mood,
   SceneId,
   Storyboard,
+  StoryDecade,
   StoryDoor,
+  StoryMeanings,
 } from "@paseo/content";
 import type { Element } from "@paseo/saju-core";
 
@@ -26,8 +28,8 @@ export interface VideoScene {
 }
 
 /**
- * 다가오는 문 하나: 문 위에 날짜("11월 7일")를 크게, 그 아래 절기 이름을 작게 그린다(일반 독자는 절기 이름을 몰랐다 — 5단계 피드백).
- * name = 절기 이름(보조), startDate = 구간 시작일 "YYYY-MM-DD".
+ * 달마다 할 일 장면의 문 하나: 문 위에 날짜("11월 7일")를 크게, 그 아래 할 일 낱말("넓혀 보기")과 절기 이름을 작게 그린다.
+ * name = 절기 이름(보조), startDate = 구간 시작일 "YYYY-MM-DD", action = 할 일 낱말(카드 5 배지와 같은 뜻).
  */
 export type VideoDoor = StoryDoor;
 
@@ -48,14 +50,16 @@ export interface VideoProps {
   /** 모든 층에서 같은 '좋은 기운'(cast.meeting) */
   meeting: Element;
   concernKind: ConcernKind | null;
-  /** 세 문(0~3개): 문 장면 자막과 같은 구간(장면 계획 Storyboard.doors) */
+  /** 달마다 할 일의 문(0~3개): 그 장면 자막과 같은 구간(장면 계획 Storyboard.doors) */
   doors: VideoDoor[];
   scenes: VideoScene[];
   transitionSeconds: number;
   /** 화면 도움 카드(띠·달·해). 자막과 별도로 서버가 그린다. */
   helpCard: HelpCard | null;
-  /** 십 년(대운)이 처음 나오는 장면(Storyboard.decadeScene). 이 장면에 대운 풀이 칩을 그린다. 없으면 null */
-  decadeScene: SceneId | null;
+  /** 지금의 대운 장면이 그리는 글(연도 "2025~2034년", 더 편안한 다음 대운). 자막에는 연도·대운 풀이가 없다(P15). */
+  decade: StoryDecade;
+  /** 기운 장면이 기운 이름 아래 작게 그리는 생활의 뜻 */
+  meanings: StoryMeanings;
 }
 
 export interface VideoScriptInput {
@@ -105,6 +109,7 @@ export function buildVideoProps(
     scenes,
     transitionSeconds: storyboard.transitionSeconds,
     helpCard: storyboard.helpCard,
-    decadeScene: storyboard.decadeScene,
+    decade: storyboard.decade,
+    meanings: storyboard.meanings,
   };
 }

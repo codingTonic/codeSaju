@@ -275,10 +275,12 @@ describe("프롬프트 보강과 예산 기본값", () => {
     }
   });
 
-  it("tells captions to say '십 년' and relative months, and the book to say '10년' and lead with dates", () => {
-    expect(CAPTION_SYSTEM).toContain("'십 년'으로 써요");
-    expect(CAPTION_SYSTEM).toContain("'십 년 대운'이라고 써요");
-    expect(CAPTION_SYSTEM).not.toContain("'대운'은 자막에 쓰지 않아요");
+  it("tells captions to say '대운' only in the decade scene and relative months, and the book to say '10년' and lead with dates", () => {
+    expect(CAPTION_SYSTEM).toContain("'지금의 대운' 장면(id decade)에서만 말하고, 늘 '대운'이라고 불러요");
+    expect(CAPTION_SYSTEM).toContain("'십 년'·'열 해'·'10년'은 자막에 쓰지 않아요");
+    expect(CAPTION_SYSTEM).toContain("아라비아 숫자는 하나도 쓰지 않아요");
+    expect(CAPTION_SYSTEM).toContain("'생활에서는' 뜻");
+    expect(CAPTION_SYSTEM).not.toContain("'십 년'으로 써요");
     expect(CAPTION_SYSTEM).toContain("'절기'라는 말은 자막에 쓰지 않아요");
     expect(CAPTION_SYSTEM).toContain("'이번 달'·'다음 달'·'새해 첫 달'");
     expect(BODY_SYSTEM).toContain("'대운(10년마다 바뀌는 큰 흐름)'");

@@ -23,10 +23,17 @@ describe("buildVideoProps", () => {
       expect(totalFrames(props) / VIDEO_FPS).toBeLessThanOrEqual(60);
       expect(props.scenes.map((s) => s.id)).toEqual(storyboard.scenes.map((s) => s.id));
       expect(props.doors.length).toBeLessThanOrEqual(3);
-      // 문은 장면 계획과 같은 구간: 날짜(시작일)와 절기 이름을 함께 싣는다
+      // 문은 장면 계획과 같은 구간: 날짜(시작일)·할 일 낱말·절기 이름을 함께 싣는다
       expect(props.doors).toEqual(storyboard.doors);
-      for (const door of props.doors) expect(door.startDate).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
-      expect(props.doors.length > 0).toBe(storyboard.scenes.some((s) => s.id === "doors"));
+      for (const door of props.doors) {
+        expect(door.startDate).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
+        expect(door.action.length).toBeGreaterThan(0);
+      }
+      expect(props.doors.length > 0).toBe(storyboard.scenes.some((s) => s.id === "months"));
+      // 지금의 대운 그림 글과 기운의 생활 뜻은 장면 계획 그대로
+      expect(props.decade).toEqual(storyboard.decade);
+      expect(props.meanings).toEqual(storyboard.meanings);
+      expect(props.scenes.length).toBeLessThanOrEqual(8);
     }
   });
 

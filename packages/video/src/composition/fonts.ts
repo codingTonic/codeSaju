@@ -2,7 +2,7 @@
 // 한글 폰트는 유니코드 구간마다 파일이 나뉘어(약 120개) 있어, 화면 글자가 든 구간만 받는다.
 import { getInfo, loadFont } from "@remotion/google-fonts/NotoSansKR";
 import type { VideoProps } from "../props.ts";
-import { DECADE_CHIP, doorDateLabel, STATIC_LABELS } from "./labels.ts";
+import { calmerNextLabel, DECADE_LABELS, decadeTitleLabel, doorDateLabel, STATIC_LABELS } from "./labels.ts";
 import { ELEMENT_WORDS } from "./theme.ts";
 
 export type FontWeight = "500" | "700" | "900";
@@ -44,18 +44,28 @@ export function textByWeight(props: VideoProps): Record<FontWeight, string> {
   const card = props.helpCard;
   const identity = `${props.seasonLabel}의 ${props.character.name}`;
   const cardText = card ? [card.word, card.months, card.zodiac.join(" · "), card.years.join(" · ")] : [];
+  const { meanings, decade } = props;
+  const drawn = [
+    decadeTitleLabel(decade),
+    calmerNextLabel(decade) ?? "",
+    ...props.doors.flatMap((d) => [doorDateLabel(d.startDate), d.action]),
+  ];
+  const meaningText = [...meanings.companions, meanings.burden, meanings.meeting];
   const labels = [
     ...Object.values(ELEMENT_WORDS),
     ...Object.values(STATIC_LABELS),
-    ...Object.values(DECADE_CHIP),
+    ...Object.values(DECADE_LABELS),
     identity,
   ];
   return {
     "900": [...(hook?.lines ?? []), STATIC_LABELS.cta].join(""),
-    "700": [...captions, ...props.doors.map((d) => doorDateLabel(d.startDate)), ...cardText, ...labels].join(
-      "",
-    ),
-    "500": [...props.scenes.map((s) => s.name), ...props.doors.map((d) => d.name), ...labels].join(""),
+    "700": [...captions, ...drawn, ...cardText, ...labels].join(""),
+    "500": [
+      ...props.scenes.map((s) => s.name),
+      ...props.doors.map((d) => d.name),
+      ...meaningText,
+      ...labels,
+    ].join(""),
   };
 }
 

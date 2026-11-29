@@ -1,4 +1,4 @@
-// 다섯 기운의 작은 정령: 곁의 기운·짐·만나는 기운에 쓴다. 단위 좌표 반지름 약 45, 가운데 (0, 0).
+// 다섯 기운의 작은 정령: 곁의 기운·짐·나를 돕는 기운에 쓴다. 단위 좌표 반지름 약 45, 가운데 (0, 0).
 import type { Element } from "@paseo/saju-core";
 import { eyeOpen, wave } from "./motion.ts";
 import { Glow } from "./stage.tsx";

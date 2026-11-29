@@ -62,11 +62,17 @@ describe("입력 전처리 (T13)", () => {
 });
 
 describe("자막 한도 (docs/content/design.md 4장)", () => {
-  const scene = (seconds: number, lines: [number, number], mustInclude: string[] = []): CaptionRule => ({
+  const scene = (
+    seconds: number,
+    lines: [number, number],
+    mustInclude: string[] = [],
+    decade: CaptionRule["decade"] = "forbidden",
+  ): CaptionRule => ({
     lines,
     maxChars: Math.min(CAPTION_SCENE_MAX_CHARS, Math.floor(seconds * 6.3)),
     lineChars: CAPTION_LINE_CHARS,
     mustInclude,
+    decade,
   });
   const seven = { id: "nature", caption: scene(7, [1, 2]) };
   const hook = { id: "hook", caption: { ...scene(3, [1, 1]), maxChars: CAPTION_LINE_CHARS[1] } };
@@ -106,17 +112,53 @@ describe("자막 한도 (docs/content/design.md 4장)", () => {
     expect(check(["", " "], seven)).toEqual(["empty-field"]);
   });
 
-  it("꼭 들어갈 낱말(만나는 기운, 세 문의 상대 표현)", () => {
-    const doors = { id: "doors", caption: scene(7, [1, 2], ["이번 달", "다음 달", "새해 첫 달"]) };
-    expect(check(["이번 달과 다음 달엔 걸어가요"], doors)).toEqual(["must-include"]);
-    expect(check(["이번 달과 다음 달엔 걸어가요", "새해 첫 달엔 천천히 숨을 골라요"], doors)).toEqual([]);
+  it("꼭 들어갈 낱말(나를 돕는 기운의 낱말, 달마다 할 일의 '이번 달')", () => {
+    const months = { id: "months", caption: scene(7, [1, 2], ["이번 달", "다음 달"]) };
+    expect(check(["이번 달엔 천천히 걸어가요"], months)).toEqual(["must-include"]);
+    expect(check(["이번 달과 다음 달엔 걸어가요"], months)).toEqual([]);
   });
 
+  it("W21 decade-scene(P15): '대운'은 지금의 대운 장면에만, 그 장면에는 꼭", () => {
+    const decade = { id: "decade", caption: scene(8, [1, 2], [], "required") };
+    expect(check(["지금 대운은 보탬이 되는 흐름이에요"], decade)).toEqual([]);
+    expect(check(["지금은 보탬이 되는 흐름이에요"], decade)).toEqual(["decade-missing"]);
+    expect(check(["이 대운엔 짐이 무겁게 느껴져요"], seven)).toEqual(["decade-scene"]);
+    const [missing] = checkCaptionLines(["지금은 보탬이 되는 흐름이에요"], decade);
+    expect(missing?.rule).toBe("W21");
+    expect(missing?.message).toContain("decade 장면(지금의 대운) 자막에 ‘대운’ 낱말을 넣으세요");
+  });
   it("문구에 장면 id와 새 한도가 들어간다", () => {
     const [problem] = checkCaptionLines([line(23)], seven);
     expect(problem?.message).toBe("nature 장면 1번째 줄이 23자입니다. 줄마다 공백 포함 12~22자로 쓰세요.");
     expect(problem?.rule).toBe("W12");
     expect(problem?.severity).toBe("hard");
+  });
+});
+
+describe("W21 자막의 대운 표기 (결정 P15)", () => {
+  const noYears: CheckContext = { ...body, mode: "caption", allowedNumbers: [] };
+  const w21 = (text: string, decade?: "required" | "forbidden") =>
+    checkText(text, decade ? { ...noYears, decade } : noYears)
+      .violations.filter((v) => v.rule === "W21")
+      .map((v) => v.code);
+
+  it("자막의 '십 년'은 장면과 관계없이 위반, '수십 년'은 넘긴다", () => {
+    expect(w21("지금의 십 년은 고른 흐름이에요", "required")).toEqual(["decade-word"]);
+    expect(w21("이어지는 십년 동안 천천히 가요")).toEqual(["decade-word"]);
+    expect(w21("수십 년 묵은 나무처럼 단단해요")).toEqual([]);
+    expect(checkText("지금의 십 년은 고른 흐름이에요", body).violations.map((v) => v.code)).not.toContain(
+      "decade-word",
+    );
+  });
+
+  it("'대운'은 forbidden 장면 줄에서만 위반(장면을 모르는 낱줄은 보지 않는다)", () => {
+    expect(w21("지금 대운은 고른 흐름이에요", "forbidden")).toEqual(["decade-scene"]);
+    expect(w21("지금 대운은 고른 흐름이에요", "required")).toEqual([]);
+    expect(w21("지금 대운은 고른 흐름이에요")).toEqual([]);
+  });
+
+  it("자막의 숫자는 허용 연도가 없어 모두 W07", () => {
+    expect(checkText("2025년부터 고른 흐름이에요", noYears).violations.map((v) => v.rule)).toContain("W07");
   });
 });
 

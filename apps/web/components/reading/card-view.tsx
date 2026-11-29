@@ -15,7 +15,8 @@ export function CardView({
   primary?: boolean;
 }) {
   return (
-    <article className="flex aspect-[4/5] flex-col rounded-[28px] border border-line bg-surface p-5">
+    // 화면에서는 내용 길이만큼만(휴대폰에서 빈 공간이 생기지 않게), 넓은 화면에서는 공유 그림과 같은 4:5. 저장 그림은 따로 4:5로 그린다.
+    <article className="flex min-h-[280px] flex-col rounded-[28px] border border-line bg-surface p-5 sm:aspect-[4/5]">
       <p className="text-xs text-muted">
         {index + 1} · {card.title}
       </p>

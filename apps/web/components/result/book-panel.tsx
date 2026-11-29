@@ -134,7 +134,7 @@ export function BookPanel({
     <section
       id="book"
       aria-labelledby="book-title"
-      className="rounded-3xl border border-line bg-surface p-5 print:border-0 print:bg-transparent print:p-0"
+      className="-mx-2 rounded-3xl border border-line bg-surface px-4 py-5 sm:mx-0 sm:p-6 print:border-0 print:bg-transparent print:p-0"
     >
       <h2 id="book-title" className="text-xl font-semibold print:text-2xl">
         <span className="print:hidden">책으로 읽기</span>

@@ -10,6 +10,8 @@ if (existsSync(rootEnv)) {
 }
 
 const nextConfig: NextConfig = {
+  // E2E는 따로 빌드한다(실행 중인 `next start`가 쓰는 .next를 덮지 않게). 비우면 기본 .next
+  ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
   transpilePackages: ["@paseo/db", "@paseo/saju-core", "@paseo/content", "@paseo/contract", "@paseo/video"],
   serverExternalPackages: ["postgres", "pg-boss"],
   poweredByHeader: false,

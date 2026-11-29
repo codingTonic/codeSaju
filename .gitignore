@@ -34,3 +34,7 @@ fixtures/golden/cast.jsonl
 # next / ts
 next-env.d.ts
 *.tsbuildinfo
+
+# e2e (Playwright)
+e2e/test-results/
+e2e/playwright-report/

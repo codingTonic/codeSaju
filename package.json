@@ -14,6 +14,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "check": "pnpm lint && pnpm typecheck && pnpm test",
+    "e2e": "pnpm --filter @paseo/e2e e2e",
     "db:generate": "pnpm --filter @paseo/db generate",
     "db:migrate": "pnpm --filter @paseo/db migrate"
   },

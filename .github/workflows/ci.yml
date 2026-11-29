@@ -38,3 +38,41 @@ jobs:
       - run: pnpm build
       - name: golden writing fixtures are well-formed
         run: python3 scripts/golden/check_writing_fixtures.py
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: paseo_saju_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/paseo_saju_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # 검사용 Chromium + 리눅스 라이브러리(영상 렌더용 Chrome Headless Shell도 같은 라이브러리를 쓴다)
+      - run: pnpm --filter @paseo/e2e exec playwright install --with-deps chromium
+      - run: pnpm --filter @paseo/video browser:ensure
+      # web은 e2e가 apps/web/.next/e2e에 직접 빌드한다
+      - run: pnpm e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-test-results
+          path: e2e/test-results/
+          retention-days: 7

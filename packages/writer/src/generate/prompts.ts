@@ -90,9 +90,12 @@ ${COMMON_RULES}
 - 큰 운의 흐름(10년마다 바뀌는 흐름)은 '지금의 대운' 장면(id decade)에서만 말하고, 늘 '대운'이라고 불러요(예: '지금 대운은 조금씩 보탬이 되는 흐름이에요'). 그 장면 자막에는 '대운'을 꼭 넣어요. 다른 장면에는 대운·연도·시절 이야기를 쓰지 않아요. '십 년'·'열 해'·'10년'은 자막에 쓰지 않아요. 연도와 대운의 뜻은 화면이 그려요.
 - 기운(나무·불·흙·쇠·물)은 이름에서 멈추지 말고, 재료의 '생활에서는' 뜻(사람·책임·배움 같은 것)으로 독자의 일상에 닿게 풀어 써요.
 - 절기 이름(입춘·입동 같은 스물네 계절 마디의 이름)과 '절기'라는 말은 자막에 쓰지 않아요. 날짜도 쓰지 않아요. 다가오는 달은 재료에 있는 '이번 달'·'다음 달'·'새해 첫 달' 같은 말로만 가리켜요(날짜와 달마다 할 일은 화면이 문 위에 그려요).
-- 한 장면에 한 메시지. 장면마다 받은 재료 안에서만 써요. 카드 문장을 그대로 읽지 않아요.
-- 고민 장면에는 고민 종류만 담아요. 사람 이름·회사 이름·숫자는 옮기지 않아요.
-- 마지막 장면은 오늘 해 볼 작은 일 하나로 맺어요.
+- 한 장면에 한 메시지. 장면마다 받은 재료 안에서만 써요. 카드 문장과 화면이 그리는 글(이름표·도움 카드·날짜)을 그대로 읽지 않아요.
+- 독자의 지금 사정이나 마음을 맞히는 척하지 않아요. 독자가 알려 준 것은 고민 종류뿐이에요.
+- 한 문장에 반대 성격을 나란히 놓아 누구에게나 맞는 말로 만들지 않아요(예: '꼼꼼하면서도 대범해요').
+- 위로하는 말('괜찮아요'·'~지 않아도 돼요')은 무거운 짐 장면에서만 한 번 써요.
+- 고민 장면에는 고민 종류만 담아요. 사람 이름·회사 이름·숫자는 옮기지 않아요. 고민 종류만 보고 누구에게나 할 수 있는 조언은 쓰지 않고, 그 장면 재료의 모양(태어난 달의 힘·남겨 둘 것)에서 나온 말만 써요.
+- 마지막 장면은 이번 달 할 일과 같은 방향의, 오늘 해 볼 작은 행동 하나로 맺어요. 습관을 두 가지 늘어놓지 않아요.
 - 응답은 주어진 JSON 형식 하나로만 내요.`;
 
 /** 책형 리포트(본문 모드). */
@@ -187,6 +190,7 @@ const CAPTION_CHECKS = [
   "절기 이름이나 '절기'라는 말, '열 해'·'십 년'을 쓰지 않았나요?",
   "'대운'은 지금의 대운 장면에만 넣었나요(그 장면에는 꼭)?",
   "기운 이름만 말하지 않고 생활에서의 뜻으로 풀었나요?",
+  "위로하는 말은 무거운 짐 장면에만 있나요? 마지막 장면의 행동은 하나인가요?",
 ];
 
 const NO_DIGITS = "# 숫자\n자막에는 아라비아 숫자를 하나도 쓰지 않아요(연도·날짜는 화면이 그려요).";
@@ -203,10 +207,16 @@ export interface VideoPromptInput {
  * 자막 한 줄의 겨냥 분량: 허용 범위 안쪽(아래 +3, 위 -2). 실측에서 범위 끝을 주면 다시 쓸 때 반대쪽 끝을 넘었다
  * (9~11자 → 23~25자). 검사 기준(lineChars)은 그대로다.
  */
-export function captionAim([min, max]: readonly [number, number]): [number, number] {
-  const from = min + 3;
-  const to = max - 2;
-  return from <= to ? [from, to] : [min, max];
+export function captionAim(
+  [min, max]: readonly [number, number],
+  scene?: { maxChars: number; lines: number },
+): [number, number] {
+  // 두 줄을 겨냥 끝까지 채워도 장면 합계를 넘지 않게, 한 자 여유를 둔다(6초 장면 37자 ÷ 두 줄 − 1 → 17자).
+  // 2026-11-29 실측: 짐·맺음 장면이 6초가 된 뒤 겨냥(15~18자)보다 한 자씩 길게 와 합계 37자를 넘었다(38·39자).
+  const share = scene && scene.lines > 1 ? Math.floor(scene.maxChars / scene.lines) - 1 : max;
+  const to = Math.min(max - 2, share);
+  const from = Math.min(min + 3, to);
+  return from >= min ? [from, to] : [min, max];
 }
 
 /** 장면 계획 한 줄: 줄 수·줄당 글자 수(겨냥 분량)·장면 합계·꼭 넣을 낱말. */
@@ -215,7 +225,7 @@ function sceneLine(scene: ScenePlan): string {
   const lineCount = lines[0] === lines[1] ? `${lines[0]}줄` : `${lines[0]}~${lines[1]}줄`;
   const words = decade === "required" ? [...mustInclude, DECADE_TERM] : mustInclude;
   const must = words.length > 0 ? `, 꼭 넣을 낱말: ${words.join(" · ")}` : "";
-  const [aimFrom, aimTo] = captionAim(lineChars);
+  const [aimFrom, aimTo] = captionAim(lineChars, { maxChars, lines: lines[1] });
   return `- ${scene.id}(${scene.name}, ${scene.seconds}초, 분위기 ${scene.mood}): ${lineCount}, 한 줄 공백 포함 ${lineChars[0]}~${lineChars[1]}자(${aimFrom}~${aimTo}자를 노려요), 장면 합계 ${maxChars}자 이하${must}`;
 }
 
@@ -223,6 +233,7 @@ function concernBlock(concern: Concern): string {
   return concern
     ? list(`# 고민 장면 주의(고민 종류: ${CONCERN_LABELS[concern.kind]})`, [
         "고민 글은 받지 않았어요. 종류만으로 써요.",
+        "고민 종류만으로 누구에게나 쓸 수 있는 일반 조언은 쓰지 않아요. 고민 장면 재료의 모양(태어난 달의 힘으로 드러나기 쉬운 모양 · 남겨 둘 것)에서 나온 말만 써요.",
         ...KIND_GUARDS[concern.kind],
       ])
     : "";

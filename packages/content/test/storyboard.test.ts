@@ -2,33 +2,54 @@ import { categoryOfElement, elementWord, toneGroupOfKey } from "@paseo/saju-core
 import { describe, expect, it } from "vitest";
 import { buildBookPlan, CHAPTER_FOCUS, type ChapterId, totalLength } from "../src/book-plan.ts";
 import { buildCards } from "../src/cards.ts";
-import type { Concern } from "../src/concern.ts";
+import { CONCERN_LABELS, type Concern } from "../src/concern.ts";
 import {
+  ELDER_FROM_AGE,
   goodElement,
   goodFacts,
   LENS_ORDER,
   lifeStage,
   nowDecade,
+  surfaceElements,
   windowFacts,
   windowRelative,
 } from "../src/facts.ts";
+import { lensWhen } from "../src/plain.ts";
 import { computeReading } from "../src/reading.ts";
 import {
   BURDEN_HEAVY,
-  BURDEN_ROLE_NOTES,
   buildStoryboard,
   CAPTION_LINE_CHARS,
   CAPTION_SCENE_MAX_CHARS,
+  CONCERN_BADGE_LABEL,
+  CONCERN_DIRECTION_LABEL,
+  characterPlate,
   DECADE_TERM,
+  decadeContrast,
   doorActions,
   monthsSceneName,
+  NATURE_USE_PREFIX,
   SAME_BURDEN_MEETING,
+  SCENE_SECONDS,
+  STRUCTURE_AXIS,
   storyDecade,
+  TONE_TERRAIN,
   VERDICT_SHORT,
   VIDEO_MAX_SECONDS,
   VIDEO_TARGET_SECONDS,
 } from "../src/storyboard.ts";
-import { CATEGORY_LIFE, elementMeaning, TONE_ACTIONS, TONE_BADGES, TONE_MONTH_WORDS } from "../src/words.ts";
+import { DIRECTIONS } from "../src/temperament.ts";
+import {
+  AXIS_TOPICS,
+  axisOf,
+  CATEGORY_LIFE,
+  CONCERN_SHAPES,
+  ELEMENT_ORDER,
+  elementMeaning,
+  TONE_ACTIONS,
+  TONE_BADGES,
+  TONE_MONTH_WORDS,
+} from "../src/words.ts";
 import {
   CONCERNS,
   DECADE_WORD,
@@ -68,7 +89,14 @@ describe("storyboard over every golden input", () => {
         ...(windows.length > 0 ? ["months" as const] : []),
         "ritual",
       ]);
-      if (windows.length === 3) expect(ids.length, id).toBe(concern ? 8 : 7);
+      if (windows.length === 3) {
+        expect(ids.length, id).toBe(concern ? 8 : 7);
+        // P20: 짐 6초 · 맺음 6초 — 고민 있음 51초 + 전환 3.5초, 없음 44초 + 전환 3초
+        expect(board.totalSeconds, id).toBe(concern ? 56.5 : 49);
+      }
+      for (const scene of board.scenes) {
+        if (scene.id !== "months") expect(scene.seconds, `${id}/${scene.id}`).toBe(SCENE_SECONDS[scene.id]);
+      }
       // 길이: 장면 + 전환 ≤ 60초(목표 58초), 첫 3초 훅
       expect(board.totalSeconds, id).toBeLessThanOrEqual(VIDEO_MAX_SECONDS);
       expect(board.totalSeconds, id).toBeLessThanOrEqual(VIDEO_TARGET_SECONDS);
@@ -143,26 +171,65 @@ describe("storyboard over every golden input", () => {
       if (!cast) throw new Error(id);
       const meaning = (element: typeof cast.element) => elementMeaning(cast.element, element);
       const text = (sceneId: string) => board.scenes.find((s) => s.id === sceneId)?.material.join("\n") ?? "";
-      for (const element of cast.companions) expect(text("nature"), id).toContain(meaning(element).long);
       expect(text("burden"), id).toContain(meaning(cast.burden).long);
       expect(text("meeting"), id).toContain(meaning(good.primary).long);
       const counts = reading.chart.elementCounts;
-      const role = (Object.entries(reading.story.force.roles).find(
-        ([, r]) => r.element === cast.burden,
-      )?.[0] ?? "한신") as keyof typeof BURDEN_ROLE_NOTES;
       expect(board.meanings, id).toEqual({
-        companions: [meaning(cast.companions[0]).short, meaning(cast.companions[1]).short],
         burden: meaning(cast.burden).short,
         meeting: same ? SAME_BURDEN_MEETING.meetingMeaning : meaning(good.primary).short,
-        counts: {
-          companions: [counts[cast.companions[0]], counts[cast.companions[1]]],
-          burden: counts[cast.burden],
-        },
-        verdict: VERDICT_SHORT[reading.story.force.verdict],
-        burdenNote: BURDEN_ROLE_NOTES[role],
+        burdenCount: counts[cast.burden],
         burdenIsMeeting: same,
       });
       expect(board.decade, id).toEqual(storyDecade(reading));
+
+      // 첫 장면(P20): 큰 글은 날씨+계절+캐릭터, 고민 칩은 작게. 자막 재료는 고민 낱말 + 이름, 없으면 이 사람만의 사실 하나.
+      expect(board.plateName, id).toBe(characterPlate(reading.story.season, cast.character));
+      expect(board.concernLabel, id).toBe(concern ? `${CONCERN_LABELS[concern.kind]} 고민` : null);
+      const hookText = text("hook");
+      expect(hookText, id).toContain(board.plateName);
+      if (concern) expect(hookText, id).toContain(`고민 종류: ${CONCERN_LABELS[concern.kind]}`);
+      else expect(hookText.match(/이 사람만의 사실: /gu)?.length, id).toBe(1);
+      expect(hookText, id).toContain("짐작으로 단정 짓지 않아요");
+
+      // 타고난 모습(P20): 다섯 기운 줄 = 겉 글자 수, 생활의 뜻은 가장 많은 기운(셋 이상 겹치면 없음)·겉에 없는 기운에만
+      const surface = surfaceElements(reading);
+      const tops = surface.tops.length <= 2 ? surface.tops : [];
+      expect(
+        board.nature.rows.map((r) => r.element),
+        id,
+      ).toEqual([...ELEMENT_ORDER]);
+      for (const row of board.nature.rows) {
+        expect(row.count, id).toBe(counts[row.element]);
+        const labelled = row.count === 0 || tops.includes(row.element);
+        expect(row.meaning, id).toBe(labelled ? meaning(row.element).short : null);
+      }
+      expect(board.nature.verdict, id).toBe(VERDICT_SHORT[reading.story.force.verdict]);
+      expect(board.nature.useLine, id).toBe(
+        `${NATURE_USE_PREFIX} · ${AXIS_TOPICS[STRUCTURE_AXIS[reading.story.structure.rule]]}`,
+      );
+      // 격 이름은 화면 글에도 재료에도 없다
+      expect(board.nature.useLine, id).not.toContain(reading.story.structure.name);
+      expect(text("nature"), id).not.toContain("타고난 기질");
+      expect(text("nature"), id).toContain("반대 성격을 한 문장에 나란히 놓지 않고");
+
+      // 나를 돕는 기운(P20): '이럴 때'(좋은 기운을 찾는 첫 렌즈의 때), 도움 카드에 태어난 해 없음, 연애 고민이면 띠 숨김
+      const lens = goodFacts(reading).stances[0]?.wantedBy[0] ?? "force";
+      expect(text("meeting"), id).toContain(`이럴 때 찾으면 좋아요: ${lensWhen(reading.story, lens)}`);
+      expect(board.helpCard, id).not.toHaveProperty("years");
+      expect(board.helpCard?.zodiac, id).toEqual(
+        concern?.kind === "love" || !cast.helper ? [] : cast.helper.zodiac,
+      );
+      for (const animal of cast.helper?.zodiac ?? [])
+        expect(text("meeting"), id).not.toContain(`${animal}띠`);
+
+      // 맺음(P20): 오늘 행동 하나 = 이번 달 할 일과 같은 방향 + 돕는 기운의 생활 뜻, 습관 둘 금지
+      const ritual = text("ritual");
+      const firstWindow = windows[0];
+      if (firstWindow) expect(ritual, id).toContain(`이번 달에 할 일: ${TONE_ACTIONS[firstWindow.toneKey]}`);
+      expect(ritual, id).toContain(
+        `나를 돕는 기운: ${elementWord(good.primary)} — 생활에서는 ${meaning(good.primary).long}`,
+      );
+      expect(ritual, id).toContain("두 가지 늘어놓지 않아요");
     }
   });
 
@@ -194,7 +261,12 @@ describe("storyboard over every golden input", () => {
           ?.scenes.find((s) => s.id === "decade")
           ?.material.join(" ") ?? "";
       if (now.kind === "after") {
-        expect(drawn, id).toEqual({ title: "지나온 대운", years: null, calmerNextYear: null });
+        expect(drawn, id).toEqual({
+          title: "지나온 대운",
+          years: null,
+          calmerNextYear: null,
+          cells: [{ role: "now", terrain: "flat", startYear: null }],
+        });
         continue;
       }
       expect(drawn.years, id).toEqual([now.decade.startYear, now.decade.startYear + 9]);
@@ -213,6 +285,157 @@ describe("storyboard over every golden input", () => {
     }
     expect(seen.calmer).toBeGreaterThan(0);
     expect(seen.notCalmer).toBeGreaterThan(0);
+  });
+
+  // P20: 지나온 대운(흐리게, 연도 없음) · 지금(연도) · 다음(더 편안해질 때만, 시작 연도). 지형은 흐름 무리로만, 나이는 없다.
+  it("lays out the decade cells: past only when there is one before 76, next only when calmer", () => {
+    const shapes = new Map<string, number>();
+    for (const { id, reading } of readings) {
+      const now = nowDecade(reading);
+      if (now.kind === "after") continue;
+      const { cells, calmerNextYear } = storyDecade(reading);
+      const roles = cells.map((c) => c.role);
+      shapes.set(roles.join("-"), (shapes.get(roles.join("-")) ?? 0) + 1);
+      // 지금 칸은 늘 하나, 순서는 앞 → 지금 → 다음
+      expect(
+        roles.filter((r) => r === "now"),
+        id,
+      ).toHaveLength(1);
+      expect(["past-now-next", "past-now", "now-next", "now"], id).toContain(roles.join("-"));
+      const nowCell = cells.find((c) => c.role === "now");
+      expect(nowCell, id).toEqual({
+        role: "now",
+        terrain: TONE_TERRAIN[now.decade.toneKey],
+        startYear: now.decade.startYear,
+      });
+      // 다음 칸 = 더 편안한 다음 대운(76세부터는 그리지 않음)과 같은 조건
+      const nextCell = cells.find((c) => c.role === "next");
+      expect(nextCell?.startYear ?? null, id).toBe(calmerNextYear);
+      if (nextCell && now.kind === "now" && now.next) {
+        expect(nextCell.terrain, id).toBe("breeze");
+        expect(now.next.startAge, id).toBeLessThan(ELDER_FROM_AGE);
+      }
+      // 지나온 칸 = 바로 앞 대운이 있고 76세 전에 시작함. 연도는 싣지 않는다.
+      const decades = reading.story.decades;
+      const index =
+        now.kind === "now" ? decades.findIndex((d) => d.transitionDate === now.decade.transitionDate) : -1;
+      const previous = index > 0 ? decades[index - 1] : undefined;
+      const pastCell = cells.find((c) => c.role === "past");
+      if (previous && previous.startAge < ELDER_FROM_AGE) {
+        expect(pastCell, id).toEqual({
+          role: "past",
+          terrain: TONE_TERRAIN[previous.toneKey],
+          startYear: null,
+        });
+      } else expect(pastCell, id).toBeUndefined();
+      // 칸에는 나이가 없다
+      for (const cell of cells)
+        expect(Object.keys(cell).sort(), id).toEqual(["role", "startYear", "terrain"]);
+    }
+    for (const shape of ["past-now-next", "past-now", "now-next", "now"])
+      expect(shapes.get(shape) ?? 0).toBeGreaterThan(0);
+  });
+
+  // P20: 대운 장면 둘째 줄은 코드가 고른 대비 한 가지(재료에 꼭 하나), 없으면 힘을 쓰는 법. 지나온 고비를 세지 않는다.
+  it("gives the decade scene exactly one contrast clause chosen by code", () => {
+    const kinds = new Map<string, number>();
+    for (const { id, reading } of readings) {
+      const board = buildStoryboard(reading);
+      const material = board?.scenes.find((s) => s.id === "decade")?.material ?? [];
+      const contrast = decadeContrast(reading);
+      kinds.set(contrast?.kind ?? "none", (kinds.get(contrast?.kind ?? "none") ?? 0) + 1);
+      const chosen = material.filter((line) => line.includes("계산이 고른 대비"));
+      if (nowDecade(reading).kind === "after") {
+        expect(contrast, id).toBeNull();
+        continue;
+      }
+      if (contrast) {
+        expect(chosen, id).toEqual([`둘째 줄 — 계산이 고른 대비 한 가지: ${contrast.clause}`]);
+        expect(
+          material.some((l) => l.startsWith("둘째 줄 — 이 흐름에서")),
+          id,
+        ).toBe(false);
+      } else {
+        expect(chosen, id).toEqual([]);
+        expect(
+          material.some((l) => l.startsWith("둘째 줄 — 이 흐름에서 힘을 쓰는 법")),
+          id,
+        ).toBe(true);
+      }
+      expect(contrast?.kind === "calmer-next", id).toBe(board?.decade.calmerNextYear != null);
+      expect(material.join(" "), id).toContain("지나온 고비를 세지 않아요");
+      expect(material.join(" "), id).not.toMatch(/지나온 대운[^ ]* (?:하나|둘|셋|두|세)/u);
+    }
+    for (const kind of [
+      "calmer-next",
+      "decade-up-months-down",
+      "decade-down-months-up",
+      "good-absent",
+      "burden-most",
+      "none",
+    ]) {
+      expect(kinds.get(kind) ?? 0, kind).toBeGreaterThan(0);
+    }
+  });
+
+  // P20: 첫 장면 큰 글 '날씨+계절+캐릭터'가 열두 계절 × 열 캐릭터 모두 문법에 맞다.
+  it("builds a grammatical plate name for every golden input", () => {
+    const seasons = new Set<string>();
+    for (const { id, reading } of readings) {
+      const cast = reading.cast;
+      if (!cast) continue;
+      const { weather, label } = reading.story.season;
+      seasons.add(`${weather}|${label}`);
+      const plate = buildStoryboard(reading)?.plateName ?? "";
+      expect(plate, id).toBe(`${weather} ${label}의 ${cast.character}`);
+      // 날씨 말은 'ㄴ' 받침 관형형(얼어붙은·더워지는·온화한)이라 계절 이름 앞에 바로 붙는다
+      const last = (weather.at(-1)?.codePointAt(0) ?? 0) - 0xac00;
+      expect(last >= 0 && last % 28 === 4, `${id}: ${weather}`).toBe(true);
+      expect(plate, id).toMatch(/^[가-힣]+(?: [가-힣]+)* [가-힣 ]+의 [가-힣 ]+$/u);
+      expect(plate, id).not.toMatch(HAN);
+      expect(particleProblems(plate), id).toEqual([]);
+      expect([...plate].length, id).toBeLessThanOrEqual(22);
+    }
+    // 열두 계절이 모두 나온다
+    expect(seasons.size).toBe(12);
+  });
+
+  // P20: 고민 장면 배지 = 고민 종류 × 태어난 달의 힘(월지 십신 축). 같은 종류라도 태어난 달에 따라 갈린다.
+  it("draws the concern badge from the month's ten-god axis, varying across people for the same kind", () => {
+    for (const kind of ["love", "work", "money", "people"] as const) {
+      const badges = new Set<string>();
+      for (const { id, reading } of readings) {
+        const board = buildStoryboard(reading, { kind, hasText: false });
+        if (!board) continue;
+        const axis = axisOf(reading.story.skeleton.monthTenGod);
+        expect(board.concernBadge, id).toEqual({
+          label: CONCERN_BADGE_LABEL,
+          text: CONCERN_SHAPES[kind][axis],
+        });
+        badges.add(board.concernBadge?.text ?? "");
+        // 재료: 첫 줄 = 태어난 달의 모양, 둘째 줄 = 돕는 기운 쪽 모양(같은 축이면 카드 3 방향)
+        const material = board.scenes.find((s) => s.id === "concern")?.material.join("\n") ?? "";
+        expect(material, id).toContain(`드러나기 쉬운 모양: ${CONCERN_SHAPES[kind][axis]}`);
+        const goodAxis = categoryOfElement(reading.story.dayMaster.element, goodElement(reading).primary);
+        const direction = DIRECTIONS[kind][reading.luck.summaryPick.toneGroup].headline;
+        expect(material, id).toContain(
+          goodAxis === axis
+            ? `남겨 둘 방향: ${direction}`
+            : `남겨 둘 것(나를 돕는 기운 쪽의 모양): ${CONCERN_SHAPES[kind][goodAxis]}`,
+        );
+        expect(material, id).toContain("누구에게나 할 수 있는 일반 조언은 쓰지 않고");
+      }
+      expect(badges.size, kind).toBe(5);
+    }
+    // '그 밖'은 모양 표가 없어 카드 3 방향만
+    for (const { id, reading } of readings.slice(0, 300)) {
+      const board = buildStoryboard(reading, { kind: "other", hasText: false });
+      const direction = DIRECTIONS.other[reading.luck.summaryPick.toneGroup].headline;
+      expect(board?.concernBadge, id).toEqual({ label: CONCERN_DIRECTION_LABEL, text: direction });
+      const material = board?.scenes.find((s) => s.id === "concern")?.material.join("\n") ?? "";
+      expect(material, id).toContain(`이 고민을 볼 방향: ${direction}`);
+      expect(material, id).not.toContain("드러나기 쉬운 모양");
+    }
   });
 
   it("never shows a decade with its end year in cards, captions material or the deep teaser", () => {
@@ -548,15 +771,12 @@ describe("good element, burden and companions are coherent and person-specific (
       const burden = board.scenes.find((s) => s.id === "burden")?.material.join("\n") ?? "";
       // 이 사주에 실제로 몇 개 있는지, 힘의 균형 판정 — 숫자 없이(자막 재료)
       expect(nature, id).toContain(`힘의 균형: ${VERDICT_SHORT[reading.story.force.verdict]}`);
-      expect(nature, id).toMatch(/이 사주(?: 겉에는 없어요|에 (?:하나|둘|셋|넷|다섯|여섯|일곱|여덟))/u);
+      expect(nature, id).toMatch(
+        /가장 많이 드러난 기운: (?:[가-힣]+ (?:하나|둘|셋|넷|다섯|여섯|일곱|여덟)|[가-힣·]+[이가] (?:하나|둘|셋)씩 비슷해요|다섯 기운이 고르게)/u,
+      );
       expect(burden, id).toMatch(/힘의 균형으로 보면: /u);
       expect(nature, id).not.toContain("예:");
-      natures.add(
-        nature
-          .split("\n")
-          .filter((l) => !l.startsWith("타고난 기질"))
-          .join("\n"),
-      );
+      natures.add(nature);
       burdens.add(burden);
     }
     // 배역(비겁·인성 / 관성)은 같아도 재료는 사람마다 갈린다

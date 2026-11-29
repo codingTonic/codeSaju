@@ -42,6 +42,8 @@ if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 const { values } = parseArgs({
   options: {
     deep: { type: "boolean", default: false },
+    // 영상 자막만 만든다(책을 쓰지 않아 요청 수를 아낀다)
+    "video-only": { type: "boolean", default: false },
     concern: { type: "string" },
     text: { type: "string" },
     nickname: { type: "string", default: "하루" },
@@ -166,7 +168,7 @@ summarize("영상", [video.call]);
 
 let basic: BookPartResult | null = null;
 let deep: BookPartResult | null = null;
-if (!video.halted) {
+if (!video.halted && !values["video-only"]) {
   basic = await writeBookBasic(reading, concern, deps, { nickname: values.nickname });
   console.log(`기본편: ${basic.status}`);
   summarize("기본편", basic.calls);
@@ -210,5 +212,6 @@ writeFileSync(
 );
 console.log(`시도 ${deps.budget.spent}번 · API 요청 ${apiRequests}번 · 저장: ${file}`);
 const ok =
-  video.status === "done" && basic?.status === "complete" && (!values.deep || deep?.status === "complete");
+  video.status === "done" &&
+  (values["video-only"] || (basic?.status === "complete" && (!values.deep || deep?.status === "complete")));
 process.exit(ok ? 0 : 2);

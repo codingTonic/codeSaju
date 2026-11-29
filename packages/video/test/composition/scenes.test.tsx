@@ -1,21 +1,34 @@
 // 모든 장면이 10개 캐릭터 × 고민 상태(5종 + 없음)에서 그려지는지: Remotion 문맥 없이 정적 마크업으로 그린다.
-import { buildStoryboard, type ConcernKind, computeReading, DECADE_GLOSS } from "@paseo/content";
+import {
+  buildStoryboard,
+  type ConcernKind,
+  computeReading,
+  DECADE_GLOSS,
+  RITUAL_FREEZE_SECONDS as PLAN_FREEZE_SECONDS,
+} from "@paseo/content";
 import { readGolden, readInputs } from "@paseo/golden";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CHARACTERS, Character, EXPRESSIONS } from "../../src/composition/characters/index.tsx";
 import {
-  calmerNextLabel,
+  burdenPlateLabel,
   DECADE_LABELS,
-  decadeTitleLabel,
+  decadeYearsLabel,
   doorDateLabel,
-  elementCountLabel,
+  natureRowNote,
+  nextDecadeLabel,
+  ritualMonthLabel,
   SERVICE_LABELS,
+  STATIC_LABELS,
 } from "../../src/composition/labels.ts";
+import { splitTitle } from "../../src/composition/layout.ts";
 import { eyeOpen } from "../../src/composition/motion.ts";
 import { allSampleProps } from "../../src/composition/sample-props.ts";
 import { SCENE_COMPONENTS } from "../../src/composition/scenes/index.tsx";
 import { DOOR } from "../../src/composition/scenes/journey.tsx";
+import { HELP_CARD_FONT } from "../../src/composition/scenes/meeting.tsx";
+import { RITUAL_FREEZE_SECONDS, ritualFreezeFrame } from "../../src/composition/scenes/ritual.tsx";
+import { TITLE_COLUMN, TITLE_SIZE } from "../../src/composition/text.tsx";
 import { ELEMENT_WORDS } from "../../src/composition/theme.ts";
 import { middleFrame, sceneTimeline, visibleFrom } from "../../src/composition/timeline.ts";
 import { VideoFrame } from "../../src/composition/VideoFrame.tsx";
@@ -35,6 +48,11 @@ function cast(base: VideoProps, index: number, kind: ConcernKind | null): VideoP
     character: { stem: c.stem, stemKo: c.stemKo, element: c.element, name: c.name },
     concernKind: kind,
   };
+}
+
+/** 첫 장면 큰 글은 두 줄까지 나뉘어 그려진다. */
+function plateRows(plate: string): string[] {
+  return splitTitle(plate, TITLE_COLUMN.width, TITLE_SIZE);
 }
 
 function expectClean(html: string) {
@@ -60,10 +78,11 @@ describe("scene components", () => {
           expectClean(html);
           expect(html).toContain("<svg");
           const { scene } = window;
+          for (const line of scene.lines) expect(html, `${scene.id}`).toContain(line);
           if (scene.id === "hook") {
-            expect(html).toContain(`${props.seasonLabel}의 ${c.name}`);
-          } else {
-            for (const line of scene.lines) expect(html, `${scene.id}`).toContain(line);
+            // 큰 글 = 날씨+계절+캐릭터, 고민 종류는 작은 칩(P20)
+            for (const row of plateRows(props.plateName)) expect(html).toContain(`>${row}<`);
+            if (kind) expect(html).toContain(`>${props.concernLabel}<`);
           }
           if (scene.id === "months") {
             // 문 위에는 날짜를 크게("11월 7일"), 그 아래 그 달에 할 일, 맨 아래 절기 이름을 작게
@@ -77,34 +96,38 @@ describe("scene components", () => {
                 html.indexOf(`>${door.name}<`, date),
               );
             }
+            // 배경 달(셋째 문 날짜와 겹쳤다)을 그리지 않는다(P20)
+            expect(html).not.toContain('r="74"');
           }
-          // 기운 장면에는 기운 이름 아래 생활의 뜻을 그린다(P15)
-          // 이 사주만의 사실(6단계 리뷰 C2): 기운 이름 옆 겉 글자 수, 힘의 균형 판정, 힘의 균형으로 본 짐 기운
+          // 타고난 모습(P20): 판정, 사회에서 쓰이는 방식, 다섯 기운 줄(겉 글자 수만큼 정령, 없으면 점선 빈 자리)과 줄 끝 생활의 뜻
           if (scene.id === "nature") {
-            for (const m of props.meanings.companions) expect(html).toContain(`>${m}<`);
-            expect(html).toContain(`>${props.meanings.verdict}<`);
-            props.companions.forEach((element, i) => {
-              const word = ELEMENT_WORDS[element];
-              expect(html).toContain(
-                `>${elementCountLabel(word, props.meanings.counts.companions[i] ?? -1)}<`,
-              );
-            });
+            expect(html).toContain(`>${props.nature.verdict}<`);
+            expect(html).toContain(`>${props.nature.useLine}<`);
+            for (const row of props.nature.rows) {
+              expect(html).toContain(`>${ELEMENT_WORDS[row.element]}<`);
+              if (row.meaning) expect(html).toContain(`>${natureRowNote(row.count, row.meaning)}<`);
+            }
+            const empty = props.nature.rows.filter((r) => r.count === 0).length;
+            expect(html.match(/stroke-dasharray="7 8"/g)?.length ?? 0).toBe(empty);
           }
           if (scene.id === "burden") {
-            expect(html).toContain(`>${props.meanings.burden}<`);
-            expect(html).toContain(`>${props.meanings.burdenNote}<`);
             expect(html).toContain(
-              `>${elementCountLabel(ELEMENT_WORDS[props.burden], props.meanings.counts.burden)}<`,
+              `>${burdenPlateLabel(ELEMENT_WORDS[props.burden], props.meanings.burdenCount, props.meanings.burden)}<`,
             );
+          }
+          if (scene.id === "concern" && props.concernBadge) {
+            expect(html).toContain(`>${props.concernBadge.label}<`);
+            expect(html).toContain(`>${props.concernBadge.text}<`);
           }
           if (scene.id === "meeting") {
             expect(html).toContain(`>${props.meanings.meeting}<`);
-            // 도움 카드는 있으면 늘 그린다
+            // 도움 카드는 있으면 늘 그린다. 태어난 해 줄은 없다(P20).
             if (props.helpCard) {
-              for (const year of props.helpCard.years) expect(html).toContain(String(year));
+              expect(html).toContain(props.helpCard.person);
               expect(html).toContain(props.helpCard.months);
-              expect(html).toContain(props.helpCard.zodiac.join(" · "));
+              if (props.helpCard.zodiac.length > 0) expect(html).toContain(props.helpCard.zodiac.join(" · "));
             }
+            expect(html).not.toContain("태어난 사람");
           }
           // 대운 연도와 풀이는 지금의 대운 장면에만
           expect(html.includes(DECADE_LABELS.gloss), scene.id).toBe(scene.id === "decade");
@@ -136,18 +159,20 @@ describe("scene components", () => {
     }
   });
 
-  it("shows the hook title, the character and its name fully at frame 0 (the shared thumbnail)", () => {
+  it("shows the plate name (weather + season + character) and the character fully at frame 0 (the shared thumbnail)", () => {
     for (const props of Object.values(samples)) {
       const html = renderToStaticMarkup(<VideoFrame video={props} frame={0} />);
-      const hook = props.scenes[0];
-      if (!hook) throw new Error("hook");
-      for (const word of hook.lines.join(" ").split(" ")) expect(html).toContain(word);
-      expect(html).toContain(`${props.seasonLabel}의 ${props.character.name}`);
-      // 제목 줄·이름표·캐릭터에 투명도 0이 없다(전에는 0프레임에 모두 투명했다)
+      for (const row of plateRows(props.plateName)) expect(html).toContain(`>${row}<`);
+      // 큰 글 줄·고민 칩·캐릭터에 투명도 0이 없다(전에는 0프레임에 모두 투명했다)
       for (const m of html.matchAll(/<div style="([^"]*)">([^<]+)<\/div>/g)) {
-        if (hook.lines.join(" ").includes(m[2] ?? "\u0000")) expect(m[1]).not.toMatch(/opacity:0(?:[;.]|$)/u);
+        if (props.plateName.includes(m[2] ?? "\u0000")) expect(m[1]).not.toMatch(/opacity:0(?:[;.]|$)/u);
+      }
+      if (props.concernLabel) {
+        const chip = html.match(new RegExp(`<div style="([^"]*)">${props.concernLabel}</div>`, "u"));
+        expect(chip?.[1]).not.toMatch(/opacity:0(?:[;.]|$)/u);
       }
       expect(html).not.toMatch(/<g opacity="0(?:\.0+)?"[^>]*><g transform="translate\(540/u);
+      expect(html).toMatch(/<g transform="translate\(540 /u);
     }
   });
 
@@ -182,9 +207,9 @@ describe("scene components", () => {
     expect(html).not.toContain(` A ${DOOR.width / 2} ${DOOR.width / 2} `);
   });
 
-  it("draws the decade years, gloss and a calmer next decade only in the decade scene", () => {
+  it("draws the decade cells (past dimmed without a year, now with its years, next only when calmer) only in the decade scene", () => {
     expect(DECADE_LABELS.gloss).toBe(DECADE_GLOSS);
-    const seen = { calmer: 0, plain: 0 };
+    const seen = { three: 0, two: 0 };
     for (const [key, props] of Object.entries(samples)) {
       const windows = sceneTimeline(props);
       const decade = windows.find((w) => w.scene.id === "decade");
@@ -194,27 +219,97 @@ describe("scene components", () => {
       );
       const years = props.decade.years;
       if (!years) throw new Error(key);
-      expect(decadeTitleLabel(props.decade)).toBe(`지금의 대운 · ${years[0]}~${years[0] + 9}년`);
-      expect(html, key).toContain(`>${decadeTitleLabel(props.decade)}<`);
+      expect(decadeYearsLabel(props.decade)).toBe(`${years[0]}~${years[0] + 9}년`);
+      expect(html, key).toContain(`>${decadeYearsLabel(props.decade)}<`);
       expect(html, key).toContain(`>${DECADE_LABELS.gloss}<`);
-      const calmer = calmerNextLabel(props.decade);
-      if (calmer) {
-        seen.calmer += 1;
-        expect(calmer).toBe(`다음 대운 · ${props.decade.calmerNextYear}년부터 · 더 편안한 흐름`);
-        expect(html, key).toContain(`>${calmer}<`);
+      const roles = props.decade.cells.map((c) => c.role);
+      expect(html.includes(`>${DECADE_LABELS.past}<`), key).toBe(roles.includes("past"));
+      expect(html.includes(`>${DECADE_LABELS.next}<`), key).toBe(roles.includes("next"));
+      // 다음 칸은 더 편안한 다음 대운일 때만 — 시작 연도만
+      if (props.decade.calmerNextYear !== null) {
+        seen.three += 1;
+        expect(html, key).toContain(`>${nextDecadeLabel(props.decade.calmerNextYear)}<`);
       } else {
-        seen.plain += 1;
-        expect(html, key).not.toContain(DECADE_LABELS.next);
+        seen.two += 1;
+        expect(roles, key).not.toContain("next");
       }
+      // 칸 수만큼 칸 판, 숫자는 지금 칸의 연도와 다음 칸의 시작 연도뿐(나이·높이 숫자 없음)
+      expect(html.match(/<clipPath id="decade-cell-/g)?.length ?? 0, key).toBe(roles.length);
+      const digits = [...html.matchAll(/>([^<]*\p{Nd}[^<]*)</gu)]
+        .map((m) => m[1])
+        .filter((text) => text !== DECADE_LABELS.gloss);
+      expect(digits, key).toEqual([
+        decadeYearsLabel(props.decade),
+        ...(props.decade.calmerNextYear ? [nextDecadeLabel(props.decade.calmerNextYear)] : []),
+      ]);
       // 자막은 '대운'을 말하고 연도는 쓰지 않는다
       expect(decade.scene.lines.join(" "), key).toContain("대운");
       expect(decade.scene.lines.join(" "), key).not.toMatch(/\p{Nd}/u);
     }
-    expect(seen.calmer).toBeGreaterThan(0);
-    expect(seen.plain).toBeGreaterThan(0);
+    expect(seen.three).toBeGreaterThan(0);
+    expect(seen.two).toBeGreaterThan(0);
   });
 
-  it("draws the help card (when present), meanings and decade years for every golden input", () => {
+  it("hides the zodiac row on the help card for a love concern and never draws birth years", () => {
+    const love = samples["lantern-love"] as VideoProps;
+    const other = samples["tree-none"] as VideoProps;
+    const render = (props: VideoProps) => {
+      const windows = sceneTimeline(props);
+      const meeting = windows.find((w) => w.scene.id === "meeting");
+      if (!meeting) throw new Error("meeting");
+      return renderToStaticMarkup(
+        <VideoFrame video={props} frame={middleFrame(meeting)} windows={windows} />,
+      );
+    };
+    expect(love.concernKind).toBe("love");
+    expect(love.helpCard?.zodiac).toEqual([]);
+    const loveHtml = render(love);
+    expect(loveHtml).not.toContain(STATIC_LABELS.zodiac);
+    expect(loveHtml).toContain(STATIC_LABELS.person);
+    expect(loveHtml).toContain(STATIC_LABELS.months);
+    const otherHtml = render(other);
+    expect(other.helpCard?.zodiac.length).toBeGreaterThan(0);
+    expect(otherHtml).toContain(STATIC_LABELS.zodiac);
+    expect(otherHtml).toContain(other.helpCard?.zodiac.join(" · ") ?? "-");
+    // 값 글씨는 40px 이상
+    expect(HELP_CARD_FONT.value).toBeGreaterThanOrEqual(40);
+    expect(otherHtml).toContain(`font-size:${HELP_CARD_FONT.value}px`);
+    for (const props of Object.values(samples)) {
+      expect(props.helpCard).not.toHaveProperty("years");
+      // 도움 카드에 네 자리 수(태어난 해)가 없다
+      expect(JSON.stringify(props.helpCard)).not.toMatch(/\d{4}/u);
+    }
+  });
+
+  it("draws exactly the thin capture card on the ritual scene and freezes its last seconds", () => {
+    expect(RITUAL_FREEZE_SECONDS).toBe(PLAN_FREEZE_SECONDS);
+    for (const [key, props] of Object.entries(samples)) {
+      const windows = sceneTimeline(props);
+      const ritual = windows.at(-1);
+      if (ritual?.scene.id !== "ritual") throw new Error(key);
+      const frames = ritual.to - ritual.from;
+      expect(ritualFreezeFrame(frames, VIDEO_FPS), key).toBe(frames - RITUAL_FREEZE_SECONDS * VIDEO_FPS);
+      const at = (offset: number) =>
+        renderToStaticMarkup(<VideoFrame video={props} frame={ritual.from + offset} windows={windows} />);
+      // 마지막 3초는 같은 그림(캡처용 정지 화면)
+      const frozen = at(ritualFreezeFrame(frames, VIDEO_FPS));
+      for (const offset of [ritualFreezeFrame(frames, VIDEO_FPS) + 17, frames - 1])
+        expect(at(offset), key).toBe(frozen);
+      expect(at(ritualFreezeFrame(frames, VIDEO_FPS) - 20), key).not.toBe(frozen);
+      // 카드의 글: 이름표 · 이번 달 날짜와 할 일 · 자막 · 서비스 이름 · AI 표시 — 그 밖의 글은 없다
+      const texts = [...frozen.matchAll(/>([^<>]+)</gu)].map((m) => m[1]?.trim() ?? "").filter(Boolean);
+      const door = props.doors[0];
+      expect(texts, key).toEqual([
+        props.plateName,
+        ...(door ? [ritualMonthLabel(door)] : []),
+        ...ritual.scene.lines,
+        SERVICE_LABELS.name,
+        SERVICE_LABELS.aiNote,
+      ]);
+    }
+  });
+
+  it("draws the help card (when present), meanings and decade cells for every golden input", () => {
     const rejected = new Set(
       readGolden<{ id: string; error?: string }>("story")
         .filter((r) => r.error)
@@ -249,7 +344,11 @@ describe("scene components", () => {
             expect(html, input.id).toContain(props.helpCard.months);
           }
         } else {
-          expect(html, input.id).toContain(`>${decadeTitleLabel(props.decade)}<`);
+          const years = decadeYearsLabel(props.decade);
+          if (years) expect(html, input.id).toContain(`>${years}<`);
+          expect(html.match(/<clipPath id="decade-cell-/g)?.length ?? 0, input.id).toBe(
+            props.decade.cells.length,
+          );
         }
       }
     }

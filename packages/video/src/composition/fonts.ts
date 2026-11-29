@@ -3,10 +3,14 @@
 import { getInfo, loadFont } from "@remotion/google-fonts/NotoSansKR";
 import type { VideoProps } from "../props.ts";
 import {
-  calmerNextLabel,
+  burdenPlateLabel,
   DECADE_LABELS,
-  decadeTitleLabel,
+  decadeYearsLabel,
   doorDateLabel,
+  helpCardTitle,
+  natureRowNote,
+  nextDecadeLabel,
+  ritualMonthLabel,
   SERVICE_LABELS,
   STATIC_LABELS,
 } from "./labels.ts";
@@ -44,35 +48,47 @@ export function subsetsFor(text: string): string[] {
   return [...needed].sort();
 }
 
-/** 굵기별로 화면에 나오는 글. 900은 첫 장면 제목·맺음 카드의 서비스 이름, 500은 머리글·작은 라벨, 700은 자막과 나머지. */
+/** 굵기별로 화면에 나오는 글. 900은 첫 장면 큰 글·맺음 카드의 서비스 이름, 500은 머리글·작은 라벨, 700은 자막과 나머지. */
 export function textByWeight(props: VideoProps): Record<FontWeight, string> {
-  const hook = props.scenes.find((s) => s.id === "hook");
-  const captions = props.scenes.filter((s) => s.id !== "hook").flatMap((s) => s.lines);
+  const captions = props.scenes.flatMap((s) => s.lines);
   const card = props.helpCard;
-  const identity = `${props.seasonLabel}의 ${props.character.name}`;
-  const cardText = card ? [card.word, card.months, card.zodiac.join(" · "), card.years.join(" · ")] : [];
-  const { meanings, decade } = props;
+  const cardText = card ? [helpCardTitle(card.word), card.person, card.months, card.zodiac.join(" · ")] : [];
+  const { meanings, decade, nature } = props;
+  const door = props.doors[0];
+  // 화면이 그리는 계산 글(굵기가 섞여 있어 700·500 모두에 넣는다)
   const drawn = [
-    decadeTitleLabel(decade),
-    calmerNextLabel(decade) ?? "",
+    props.plateName,
+    props.concernLabel ?? "",
+    props.concernBadge?.label ?? "",
+    props.concernBadge?.text ?? "",
+    nature.verdict,
+    nature.useLine,
+    ...nature.rows.map((r) => (r.meaning ? natureRowNote(r.count, r.meaning) : "")),
+    burdenPlateLabel(ELEMENT_WORDS[props.burden], meanings.burdenCount, meanings.burden),
+    meanings.meeting,
+    decadeYearsLabel(decade) ?? "",
+    ...decade.cells.map((c) =>
+      c.startYear !== null && c.role === "next" ? nextDecadeLabel(c.startYear) : "",
+    ),
     ...props.doors.flatMap((d) => [doorDateLabel(d.startDate), d.action]),
+    door ? ritualMonthLabel(door) : "",
+    ...cardText,
   ];
-  const meaningText = [...meanings.companions, meanings.burden, meanings.meeting, meanings.burdenNote];
   const labels = [
     ...Object.values(ELEMENT_WORDS),
     ...Object.values(STATIC_LABELS),
     ...Object.values(DECADE_LABELS),
-    identity,
+    "겉엔 없음",
   ];
   return {
-    "900": [...(hook?.lines ?? []), SERVICE_LABELS.name].join(""),
-    "700": [...captions, ...drawn, ...cardText, ...labels, meanings.verdict].join(""),
+    "900": [props.plateName, SERVICE_LABELS.name].join(""),
+    "700": [...captions, ...drawn, ...labels].join(""),
     "500": [
       ...props.scenes.map((s) => s.name),
+      props.seasonLabel,
       ...props.doors.map((d) => d.name),
-      ...meaningText,
+      ...drawn,
       ...labels,
-      SERVICE_LABELS.tagline,
       SERVICE_LABELS.aiNote,
     ].join(""),
   };

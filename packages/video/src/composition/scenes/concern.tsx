@@ -1,12 +1,14 @@
 // 고민 장면 다섯 갈래(고민 종류만 씀, 결정 P11): 마주 보는 두 마음 · 작업대 · 주머니와 저울 · 길동무 · 거울 연못.
-import type { ConcernKind } from "@paseo/content";
+// P20: 머리글 아래 배지 한 줄 — '태어난 달의 힘' × 고민 종류의 모양(그 밖 고민은 카드 3 방향). 고민 글은 쓰지 않는다.
+import type { ConcernBadge, ConcernKind } from "@paseo/content";
 import type { Element } from "@paseo/saju-core";
 import type { ReactElement } from "react";
 import { Character, Shade } from "../characters/index.tsx";
+import { fitFontSize, HEADER_TOP, TEXT_COLUMN } from "../layout.ts";
 import { ease, wave } from "../motion.ts";
 import { Backdrop, BottomFade, Glow, GROUND_Y } from "../stage.tsx";
 import { Caption, SceneHeader } from "../text.tsx";
-import { COLORS, ELEMENT_COLORS, mix, SEASON_PALETTES, type Season, tones } from "../theme.ts";
+import { COLORS, ELEMENT_COLORS, FONT_FAMILY, mix, SEASON_PALETTES, type Season, tones } from "../theme.ts";
 import { SceneLayout, type SceneProps } from "./common.tsx";
 
 interface ArtProps {
@@ -279,6 +281,55 @@ const ART: Record<ConcernKind, (props: ArtProps) => ReactElement> = {
   other: Pond,
 };
 
+/** 고민 장면 배지가 놓이는 높이(머리글 아래) */
+export const CONCERN_BADGE_TOP = HEADER_TOP + 70;
+const BADGE_PADDING_X = 40;
+
+/** 배지 글 크기: 한 줄로 들어가는 크기(38 → 최소 28). 그래도 넘치면 두 줄로 감긴다. */
+export function concernBadgeSize(text: string): number {
+  return fitFontSize(text, TEXT_COLUMN.width - BADGE_PADDING_X * 2, 38, 28);
+}
+
+/** 고민 장면 배지: 작은 머리말("태어난 달의 힘") + 그 고민에서 드러나기 쉬운 모양. */
+export function ConcernBadgePanel({ badge, frame }: { badge: ConcernBadge; frame: number }) {
+  const shown = ease(frame, 10, 14);
+  return (
+    <div
+      style={{
+        position: "absolute",
+        top: CONCERN_BADGE_TOP,
+        left: TEXT_COLUMN.left,
+        width: TEXT_COLUMN.width,
+        boxSizing: "border-box",
+        padding: `22px ${BADGE_PADDING_X}px 24px`,
+        borderRadius: 30,
+        backgroundColor: "rgba(20, 22, 22, 0.84)",
+        border: `2px solid ${COLORS.line}`,
+        fontFamily: FONT_FAMILY,
+        textAlign: "center",
+        wordBreak: "keep-all",
+        display: "flex",
+        flexDirection: "column",
+        gap: 8,
+        opacity: shown,
+        transform: `translateY(${(1 - shown) * -10}px)`,
+      }}
+    >
+      <span style={{ fontSize: 28, fontWeight: 500, color: COLORS.muted }}>{badge.label}</span>
+      <span
+        style={{
+          fontSize: concernBadgeSize(badge.text),
+          fontWeight: 700,
+          color: COLORS.text,
+          lineHeight: 1.3,
+        }}
+      >
+        {badge.text}
+      </span>
+    </div>
+  );
+}
+
 export function ConcernScene({ video, scene, frame, sceneFrames, intro, fps }: SceneProps) {
   const t = frame + intro;
   const Art = ART[video.concernKind ?? "other"];
@@ -294,6 +345,7 @@ export function ConcernScene({ video, scene, frame, sceneFrames, intro, fps }: S
       }
     >
       <SceneHeader title={scene.name} frame={t} />
+      {video.concernBadge ? <ConcernBadgePanel badge={video.concernBadge} frame={t} /> : null}
       <Caption lines={scene.lines} frame={frame} sceneFrames={sceneFrames} fps={fps} />
     </SceneLayout>
   );

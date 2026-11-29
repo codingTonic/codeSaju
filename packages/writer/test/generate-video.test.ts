@@ -7,6 +7,7 @@ import {
   type FakeReply,
   writeVideoScript,
 } from "../src/generate/index.ts";
+import { captionAim } from "../src/generate/prompts.ts";
 import { type CheckCall, fakeCheck, goldenReading, videoReply } from "./generate-helpers.ts";
 
 const { reading } = goldenReading(0);
@@ -48,6 +49,20 @@ describe("writeVideoScript", () => {
     expect(prompt).not.toContain("자막에 써도 되는 연도");
     expect(prompt).not.toContain("직전 응답에서 고칠 점");
     expect(provider.requests[0]?.system).toContain("한자는 한 글자도 쓰지 않아요");
+    // 줄당 겨냥 분량은 두 줄을 다 채워도 장면 합계 안에 든다(한 자 여유)
+    for (const scene of board.scenes) {
+      const [from, to] = captionAim(scene.caption.lineChars, {
+        maxChars: scene.caption.maxChars,
+        lines: scene.caption.lines[1],
+      });
+      expect((to + 1) * scene.caption.lines[1], scene.id).toBeLessThanOrEqual(scene.caption.maxChars);
+      expect(from, scene.id).toBeLessThanOrEqual(to);
+      expect(prompt, scene.id).toContain(`${scene.id}(${scene.name}, ${scene.seconds}초`);
+    }
+    const burden = board.scenes.find((scene) => scene.id === "burden");
+    // 짐 장면은 7초(자막 합계 44자) — 6초(37자)에서 실측 초과가 잦아 늘렸다(2026-11-29)
+    expect(prompt).toContain(`burden(${burden?.name}, 7초, 분위기 고비): 1~2줄`);
+    expect(prompt).toContain("장면 합계 44자 이하");
   });
 
   it("uses only the concern kind: the concern text never reaches the prompt or the check context", async () => {
@@ -61,6 +76,15 @@ describe("writeVideoScript", () => {
     expect(prompt).not.toContain("김민수");
     expect(prompt).toContain("고민 종류: 일");
     expect(prompt).toContain("퇴사·이직·승진·합격");
+    // P20: 고민 장면은 태어난 달의 힘 × 고민 종류의 모양으로 — 종류만으로 쓸 수 있는 일반 조언은 막는다
+    expect(prompt).toContain("고민 종류만으로 누구에게나 쓸 수 있는 일반 조언은 쓰지 않아요");
+    expect(prompt).toContain(`드러나기 쉬운 모양: ${board.concernBadge?.text}`);
+    // 재료(장면별)에는 숫자가 없다 — 태어난 해·연도·날짜는 화면이 그린다
+    const materialBlock = prompt.slice(prompt.indexOf("# 장면별 재료"), prompt.indexOf("# 숫자"));
+    expect(materialBlock).not.toMatch(/\p{Nd}/u);
+    expect(provider.requests[0]?.system).toContain(
+      "위로하는 말('괜찮아요'·'~지 않아도 돼요')은 무거운 짐 장면에서만",
+    );
     for (const call of calls) {
       expect(call.context.concernText).toBeNull();
       expect(call.context.concernKind).toBe("work");

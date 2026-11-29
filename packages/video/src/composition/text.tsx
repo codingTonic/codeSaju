@@ -254,30 +254,16 @@ export function SmallLabel({
   );
 }
 
-/** 지금의 대운 장면 그림 글판이 놓이는 높이(장면 머리글 아래). */
+/** 지금의 대운 장면 풀이 글판이 놓이는 높이(장면 머리글 아래). */
 export const DECADE_PANEL_TOP = HEADER_TOP + 84;
 
 /**
- * 지금의 대운 장면 그림 글판: "지금의 대운 · 2025~2034년" / "10년마다 바뀌는 큰 운의 흐름" / (있으면) "다음 대운 · 2035년부터 · 더 편안한 흐름".
- * 화면 고정 글(AI 자막이 아님)이라 숫자를 쓴다. 머리글 아래 가운데에 두어 자막판·캐릭터와 겹치지 않는다. frame = 장면이 보인 지 몇 프레임.
+ * 지금의 대운 장면 풀이 글판: "10년마다 바뀌는 큰 운의 흐름"(카드 4 용어 칸과 같은 뜻). 연도는 그 아래 칸마다 그린다(P20).
+ * 머리글 아래 가운데에 두어 칸·자막판과 겹치지 않는다. frame = 장면이 보인 지 몇 프레임.
  */
-export function DecadePanel({
-  title,
-  gloss,
-  next,
-  nextColor,
-  frame,
-}: {
-  title: string;
-  gloss: string;
-  next: string | null;
-  nextColor: string;
-  frame: number;
-}) {
+export function DecadePanel({ gloss, frame }: { gloss: string; frame: number }) {
   const shown = ease(frame, 8, 14);
-  const later = ease(frame, 30, 14);
   if (shown <= 0) return null;
-  const titleSize = fitFontSize(title, TEXT_COLUMN.width - 96, 48, 34);
   return (
     <div
       style={{
@@ -286,45 +272,19 @@ export function DecadePanel({
         left: TEXT_COLUMN.left,
         width: TEXT_COLUMN.width,
         boxSizing: "border-box",
-        padding: "28px 40px 30px",
+        padding: "22px 40px 24px",
         borderRadius: 30,
         backgroundColor: "rgba(20, 22, 22, 0.84)",
         border: `2px solid ${COLORS.line}`,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        gap: 12,
+        textAlign: "center",
+        fontSize: fitFontSize(gloss, TEXT_COLUMN.width - 96, 36, 28),
+        fontWeight: 500,
+        color: COLORS.text,
         opacity: shown,
         transform: `translateY(${(1 - shown) * -10}px)`,
       }}
     >
-      <span
-        style={{
-          fontSize: titleSize,
-          fontWeight: 700,
-          color: COLORS.text,
-          fontVariantNumeric: "tabular-nums",
-        }}
-      >
-        {title}
-      </span>
-      <span style={{ fontSize: 32, fontWeight: 500, color: COLORS.muted }}>{gloss}</span>
-      {next ? (
-        <span
-          style={{
-            marginTop: 10,
-            padding: "8px 26px",
-            borderRadius: 999,
-            border: `2px solid ${nextColor}`,
-            fontSize: fitFontSize(next, TEXT_COLUMN.width - 140, 34, 26),
-            fontWeight: 700,
-            color: nextColor,
-            opacity: later,
-          }}
-        >
-          {next}
-        </span>
-      ) : null}
+      {gloss}
     </div>
   );
 }

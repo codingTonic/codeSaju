@@ -1,23 +1,47 @@
 import { monthDay, type SceneId, type Storyboard } from "@paseo/content";
 
-/** 장면 위에 화면이 그리는 고정 글(AI로 보내지 않음): 기운의 생활 뜻, 대운 연도, 문마다 날짜·할 일. */
+const ELEMENT_NAMES: Record<string, string> = { 목: "나무", 화: "불", 토: "흙", 금: "쇠", 수: "물" };
+
+/** 장면 위에 화면이 그리는 고정 글(AI로 보내지 않음): 큰 글, 다섯 기운 줄, 짐 글판, 고민 배지, 대운 칸, 문마다 날짜·할 일. */
 function drawnLines(board: Storyboard, id: SceneId): string[] {
-  const { meanings, decade } = board;
+  const { meanings, decade, nature } = board;
   switch (id) {
+    case "hook":
+      return [`큰 글: ${board.plateName}`, ...(board.concernLabel ? [`작은 칩: ${board.concernLabel}`] : [])];
     case "nature":
-      return meanings.companions.map((m) => `곁의 기운 아래: ${m}`);
+      return [
+        nature.verdict,
+        nature.useLine,
+        nature.rows
+          .map((r) => `${ELEMENT_NAMES[r.element]} ${r.count}${r.meaning ? `(${r.meaning})` : ""}`)
+          .join(" · "),
+      ];
     case "burden":
-      return [`짐 기운 아래: ${meanings.burden}`];
+      return [`짐 기운 아래: ${meanings.burden} (겉 글자 ${meanings.burdenCount}개, 보따리 크기)`];
+    case "concern":
+      return board.concernBadge ? [`배지: ${board.concernBadge.label} · ${board.concernBadge.text}`] : [];
     case "meeting":
       return [`돕는 기운 아래: ${meanings.meeting}`];
     case "decade":
       return [
-        decade.years ? `${decade.title} · ${decade.years[0]}~${decade.years[1]}년` : decade.title,
         "10년마다 바뀌는 큰 운의 흐름",
-        ...(decade.calmerNextYear ? [`다음 대운 · ${decade.calmerNextYear}년부터 · 더 편안한 흐름`] : []),
+        decade.cells
+          .map((cell) =>
+            cell.role === "past"
+              ? "지나온 대운(흐리게)"
+              : cell.role === "next"
+                ? `다음 대운 · ${cell.startYear}년부터`
+                : `지금${decade.years ? ` · ${decade.years[0]}~${decade.years[1]}년` : ""}`,
+          )
+          .join(" → "),
       ];
     case "months":
       return board.doors.map((d) => `${monthDay(d.startDate)} · ${d.action} (${d.name})`);
+    case "ritual":
+      return [
+        `이름표: ${board.plateName}`,
+        ...(board.doors[0] ? [`${monthDay(board.doors[0].startDate)}부터 · ${board.doors[0].action}`] : []),
+      ];
     default:
       return [];
   }
@@ -56,11 +80,10 @@ export function StoryboardView({ board }: { board: Storyboard }) {
             {scene.id === "meeting" && board.helpCard && (
               <div className="mt-2 rounded-xl border border-dashed border-line px-2.5 py-2 text-xs leading-relaxed">
                 <p className="text-[11px] text-muted">도움 카드 (화면이 겹쳐 그림 · AI로 보내지 않음)</p>
-                <p className="mt-1">
-                  {board.helpCard.word} 기운 · {board.helpCard.zodiac.join("·")}띠
-                </p>
+                <p className="mt-1">{board.helpCard.word} 기운</p>
+                <p>{board.helpCard.person}</p>
                 <p>{board.helpCard.months}</p>
-                <p>{board.helpCard.years.join(" · ")}년생</p>
+                {board.helpCard.zodiac.length > 0 && <p>{board.helpCard.zodiac.join("·")}띠</p>}
               </div>
             )}
             <p className="mt-auto pt-2 text-[11px] text-muted">

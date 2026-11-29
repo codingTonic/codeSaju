@@ -1,5 +1,6 @@
 // 나를 돕는 기운: 좋은 기운이 날아와 캐릭터 곁에 머물고, 그 아래 기운 이름과 생활의 뜻을 작게 그린다(P15).
-// 도움 카드(띠·달·해)는 있으면 늘 자막과 따로 화면이 그린다.
+// 도움 카드는 있으면 늘 자막과 따로 화면이 그린다: 이런 사람 · 힘이 나는 달 · 이런 띠(P20 — 태어난 해는 없앴고, 띠는 연애 고민이면
+// 장면 계획이 비워 둔다). 값 글씨는 40px 이상.
 // 짐 기운이 곧 나를 돕는 기운이면(6단계 리뷰 C3) 앞 장면의 짐 자루가 캐릭터의 발판이 된다 — '그 무게가 힘이 될 때'.
 import type { HelpCard as HelpCardData } from "@paseo/content";
 import type { ReactNode } from "react";
@@ -20,16 +21,15 @@ export const PEDESTAL = { width: 1, height: 0.65, lift: 110, shrink: 0.82 } as c
 
 export const HELP_CARD_TOP = HEADER_TOP + 72;
 
+/** 도움 카드 글 크기: 라벨 30px, 값 42px(P20 — 값은 40px 이상) */
+export const HELP_CARD_FONT = { label: 30, value: 42 } as const;
+
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    // 라벨을 위에, 값을 아래에 둔다: 라벨이 "이런 해에 태어난 사람"처럼 길어도 뜻이 바로 읽히게(쉬운 말 원칙).
+    // 라벨을 위에, 값을 아래에 둔다: 라벨이 길어도 뜻이 바로 읽히게(쉬운 말 원칙).
     <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-      <span style={{ fontSize: 26, fontWeight: 500, color: COLORS.muted }}>{label}</span>
-      <div
-        style={{ display: "flex", flexWrap: "wrap", columnGap: 18, rowGap: 4, fontSize: 36, fontWeight: 700 }}
-      >
-        {children}
-      </div>
+      <span style={{ fontSize: HELP_CARD_FONT.label, fontWeight: 500, color: COLORS.muted }}>{label}</span>
+      <div style={{ fontSize: HELP_CARD_FONT.value, fontWeight: 700, lineHeight: 1.3 }}>{children}</div>
     </div>
   );
 }
@@ -66,15 +66,10 @@ export function HelpCard({ card, frame }: { card: HelpCardData; frame: number })
         </svg>
         <span style={{ fontSize: 42, fontWeight: 700, color: t.light }}>{helpCardTitle(card.word)}</span>
       </div>
-      {/* '이런 사람' 줄은 늘, 띠·달·해는 도우미 계산이 있을 때만(이전에 저장된 영상 재료에는 person이 없을 수 있다) */}
+      {/* '이런 사람' 줄은 늘, 달·띠는 도우미 계산이 있을 때만(연애 고민이면 띠는 비어 있다 — 궁합으로 읽힌다) */}
       {card.person ? (
         <Row label={STATIC_LABELS.person}>
           <span>{card.person}</span>
-        </Row>
-      ) : null}
-      {card.zodiac.length > 0 ? (
-        <Row label={STATIC_LABELS.zodiac}>
-          <span>{card.zodiac.join(" · ")}</span>
         </Row>
       ) : null}
       {card.months ? (
@@ -82,16 +77,9 @@ export function HelpCard({ card, frame }: { card: HelpCardData; frame: number })
           <span>{card.months}</span>
         </Row>
       ) : null}
-      {card.years.length > 0 ? (
-        <Row label={STATIC_LABELS.years}>
-          {card.years.map((year, index) => (
-            <span key={year} style={{ fontVariantNumeric: "tabular-nums" }}>
-              {year}
-              {index < card.years.length - 1 ? (
-                <span style={{ color: COLORS.muted, marginLeft: 18 }}>·</span>
-              ) : null}
-            </span>
-          ))}
+      {card.zodiac.length > 0 ? (
+        <Row label={STATIC_LABELS.zodiac}>
+          <span>{card.zodiac.join(" · ")}</span>
         </Row>
       ) : null}
     </div>
@@ -103,7 +91,7 @@ export function MeetingScene({ video, scene, frame, sceneFrames, intro, fps }: S
   const { character, meeting, helpCard } = video;
   const hasCard = helpCard !== null;
   const pedestal = video.meanings.burdenIsMeeting;
-  // 도움 카드가 다섯 줄(이런 사람·띠·달·해)까지 늘어나 캐릭터·기운 그림을 조금 작게, 아래로 둔다.
+  // 도움 카드(이런 사람·달·띠)가 있으면 캐릭터·기운 그림을 조금 작게, 아래로 둔다.
   const scale = (hasCard ? 1.5 : 2.2) * (pedestal ? PEDESTAL.shrink : 1);
   const lift = pedestal ? PEDESTAL.lift : 0;
   const cx = hasCard ? 500 : 480;

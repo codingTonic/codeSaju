@@ -1,6 +1,7 @@
 // 숏폼 영상 한 편의 입력(Remotion inputProps). 계산(배역·장면 계획)과 AI 자막을 합친 것.
 // JSON으로 직렬화되어 렌더 워커로 넘어가므로 함수·Date를 담지 않는다. 고민 글은 담지 않는다(결정 P11).
 import type {
+  ConcernBadge,
   ConcernKind,
   FullReading,
   HelpCard,
@@ -10,6 +11,7 @@ import type {
   StoryDecade,
   StoryDoor,
   StoryMeanings,
+  StoryNature,
 } from "@paseo/content";
 import type { Element } from "@paseo/saju-core";
 
@@ -44,6 +46,14 @@ export interface VideoProps {
   };
   season: "봄" | "여름" | "가을" | "겨울";
   seasonLabel: string;
+  /** 첫 장면 큰 글·맺음 카드 이름표: 날씨 + 계절 + 캐릭터, 예: "얼어붙은 늦겨울의 등불"(P20) */
+  plateName: string;
+  /** 첫 장면의 작은 고민 칩("돈 고민"). 고민이 없으면 null */
+  concernLabel: string | null;
+  /** 고민 장면 배지("태어난 달의 힘" + 모양). 고민이 없으면 null */
+  concernBadge: ConcernBadge | null;
+  /** 타고난 모습 장면: 다섯 기운 줄(겉 글자 수)·판정·사회에서 쓰이는 방식 */
+  nature: StoryNature;
   /** [나와 같은 오행, 나를 낳는 오행] */
   companions: [Element, Element];
   burden: Element;
@@ -54,11 +64,11 @@ export interface VideoProps {
   doors: VideoDoor[];
   scenes: VideoScene[];
   transitionSeconds: number;
-  /** 화면 도움 카드(띠·달·해). 자막과 별도로 서버가 그린다. */
+  /** 화면 도움 카드(이런 사람·달·띠 — 태어난 해 없음, 연애 고민이면 띠 없음). 자막과 별도로 서버가 그린다. */
   helpCard: HelpCard | null;
-  /** 지금의 대운 장면이 그리는 글(연도 "2025~2034년", 더 편안한 다음 대운). 자막에는 연도·대운 풀이가 없다(P15). */
+  /** 지금의 대운 장면이 그리는 글과 칸(앞·지금·다음, 연도 "2025~2034년"). 자막에는 연도·대운 풀이가 없다(P15). */
   decade: StoryDecade;
-  /** 기운 장면이 기운 이름 아래 작게 그리는 생활의 뜻 */
+  /** 무거운 짐·나를 돕는 기운 장면이 그리는 생활의 뜻과 짐 기운 개수 */
   meanings: StoryMeanings;
 }
 
@@ -101,6 +111,10 @@ export function buildVideoProps(
     character: { stem: cast.stem, stemKo: cast.stemKo, element: cast.element, name: cast.character },
     season,
     seasonLabel: cast.seasonLabel,
+    plateName: storyboard.plateName,
+    concernLabel: storyboard.concernLabel,
+    concernBadge: storyboard.concernBadge,
+    nature: storyboard.nature,
     companions: cast.companions,
     burden: cast.burden,
     meeting: cast.meeting,

@@ -33,6 +33,17 @@ describe("buildVideoProps", () => {
       // 지금의 대운 그림 글과 기운의 생활 뜻은 장면 계획 그대로
       expect(props.decade).toEqual(storyboard.decade);
       expect(props.meanings).toEqual(storyboard.meanings);
+      // P20: 첫 장면 큰 글·고민 칩·고민 배지·다섯 기운 줄도 장면 계획 그대로
+      expect(props.plateName).toBe(storyboard.plateName);
+      expect(props.concernLabel).toBe(storyboard.concernLabel);
+      expect(props.concernBadge).toEqual(storyboard.concernBadge);
+      expect(props.nature).toEqual(storyboard.nature);
+      // 태어난 해는 영상 입력 어디에도 없다(도움 카드에서 뺐다 — P20). 연애 고민이면 띠도 없다.
+      expect(props.helpCard).not.toHaveProperty("years");
+      for (const year of reading.cast?.helper?.years ?? []) {
+        expect(JSON.stringify(props.helpCard), input.id).not.toContain(String(year));
+      }
+      if (kind === "love") expect(props.helpCard?.zodiac, input.id).toEqual([]);
       expect(props.scenes.length).toBeLessThanOrEqual(8);
     }
   });

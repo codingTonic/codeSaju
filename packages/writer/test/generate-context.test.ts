@@ -140,6 +140,12 @@ describe("plain words for a general reader (5단계 피드백)", () => {
         }
         const prompt = videoPrompt({ board, concern: state, material, shown, feedback: [] });
         for (const w of windowFacts(reading)) expect(prompt).not.toContain(w.name);
+        // 십 년이 처음 나오는 장면: 재료에 '대운', 장면 계획 줄에 꼭 넣을 낱말 '대운'(사용자 피드백)
+        const decade = board.scenes.find((s) => s.id === board.decadeScene);
+        if (!decade) throw new Error("decade scene");
+        expect(material).toContain(`[${decade.id}]`);
+        expect(decade.material.join(" ")).toContain("대운");
+        expect(prompt).toMatch(new RegExp(`- ${decade.id}\\(.*꼭 넣을 낱말: .*대운`, "u"));
       }
     }
   });

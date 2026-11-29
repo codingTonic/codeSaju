@@ -10,6 +10,7 @@ import {
   CAPTION_LINE_CHARS,
   CAPTION_SCENE_MAX_CHARS,
   CHILDHOOD_NOTE,
+  DECADE_TERM,
   ELDER_NOTE,
   VIDEO_MAX_SECONDS,
   VIDEO_TARGET_SECONDS,
@@ -214,6 +215,35 @@ describe("plain words for a general reader (5단계 피드백)", () => {
         expect(crossroads, id).toContain("십 년마다");
       }
     }
+  });
+
+  it("introduces '십 년 대운' in the first scene that mentions a decade (사용자 피드백: 대운이라는 말이 없었다)", () => {
+    const mentions = (lines: string[]) => /십 년|대운/u.test(lines.join(" "));
+    const seen = new Set<string>();
+    for (const concern of CONCERNS) {
+      for (const { id, reading } of readings) {
+        const board = buildStoryboard(reading, concern);
+        if (!board) continue;
+        const first = board.scenes.find((s) => mentions(s.material));
+        expect(board.decadeScene, id).toBe(first?.id ?? null);
+        if (!first) continue;
+        seen.add(first.id);
+        // 첫 장면(훅)은 '큰 흐름'으로만 말하고, 십 년은 풀이 칩이 함께 나오는 장면에서 처음 나온다
+        expect(["burden", "crossroads", "meadow"], id).toContain(first.id);
+        const material = first.material.join("\n");
+        expect(material, id).toMatch(/십 년 대운|대운을 모두 지나온/u);
+        expect(first.caption.mustInclude, id).toContain(DECADE_TERM);
+        for (const scene of board.scenes.filter((s) => s.id !== first.id)) {
+          expect(scene.caption.mustInclude, `${id}/${scene.id}`).not.toContain(DECADE_TERM);
+          expect(scene.material.join(" "), `${id}/${scene.id}`).not.toContain("십 년 대운");
+        }
+        const now = nowDecade(reading);
+        if (now.kind !== "after" && first.id === "crossroads") {
+          expect(material, id).toContain(`${now.decade.startYear}년부터 이어지는 십 년 대운`);
+        }
+      }
+    }
+    expect(seen).toEqual(new Set(["burden", "crossroads"]));
   });
 
   it("labels windows relative to today: this month, then next, and the new year's first month", () => {

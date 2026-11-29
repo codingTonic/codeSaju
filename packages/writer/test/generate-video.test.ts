@@ -163,7 +163,7 @@ describe("writeVideoScript", () => {
           })),
         },
       },
-      // 장면 고치기 응답이 다시 쓸 장면(hook·meeting·ritual) 대신 다른 장면을 보냄 → 형식 오류
+      // 장면 고치기 응답이 다시 쓸 장면(hook·meeting·ritual 등) 대신 다른 장면을 보냄 → 형식 오류
       {
         json: {
           scenes: ["nature", "burden", "doors"].map((id) => ({ id, lines: ["오늘도 흐름을 따라가요"] })),
@@ -174,11 +174,15 @@ describe("writeVideoScript", () => {
     expect(result.status).toBe("failed");
     expect(result.call.failure).toBe("check");
     expect(result.script).toBeNull();
+    // 십 년이 처음 나오는 장면(decadeScene)은 '대운'이 빠져 함께 걸린다
+    const failing = new Set(["hook", board.decadeScene, "meeting", "doors", "ritual"]);
     expect(result.call.attempts.map((a) => [a.mode, a.requested])).toEqual([
       ["write", ["video"]],
-      ["repair", ["hook", "meeting", "doors", "ritual"]],
+      ["repair", board.scenes.map((s) => s.id).filter((id) => failing.has(id))],
     ]);
     const second = provider.requests[1]?.prompt ?? "";
+    const decade = board.scenes.find((s) => s.id === board.decadeScene);
+    expect(second).toContain(`[${decade?.name} 장면] 자막에 ‘대운’ 낱말을 넣어 주세요.`);
     expect(second).toContain("[첫 장면] 자막은 1줄로 써 주세요(지금 2줄).");
     const meeting = board.scenes.find((s) => s.id === "meeting");
     expect(second).toContain(

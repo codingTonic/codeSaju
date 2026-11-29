@@ -2,6 +2,8 @@
 // AI에 주는 재료(material)는 쉬운 말 · 한자 0자 · 숫자는 자막 허용 연도만. 도움 카드(띠·해·달)는 화면이 그린다.
 // 10년(대운)은 '십 년'으로, 다가오는 구간은 절기 이름 없이 '이번 달·다음 달·새해 첫 달'로 준다 — 일반 독자는
 // '열 해'와 절기 이름(입동·대설·소한)을 몰랐다(5단계 피드백). 절기 이름은 문 장면 그림(날짜 아래 작은 글씨)에만 있다.
+// 십 년이 처음 나오는 장면(decadeScene)은 재료에 '십 년 대운'을 주고 자막에 '대운'을 꼭 넣게 하며, 화면은 그 장면에
+// 풀이 칩("대운 · 10년마다 바뀌는 큰 운의 흐름")을 그린다 — '십 년'만 있고 '대운'이 없어 무엇의 십 년인지 몰랐다(5단계 피드백).
 import { attachParticle, type Element } from "@paseo/saju-core";
 import { CONCERN_LABELS, type Concern, type ConcernKind } from "./concern";
 import { goodElement, lifeStage, type NowDecade, nowDecade, referenceYear, windowFacts } from "./facts";
@@ -70,6 +72,8 @@ export interface Storyboard {
   helpCard: HelpCard | null;
   /** 자막에 써도 되는 네 자리 연도(오름차순) */
   captionYears: number[];
+  /** 십 년(대운)이 처음 나오는 장면: 재료에 '십 년 대운', 자막 꼭 넣을 낱말에 '대운', 화면에 풀이 칩. 없으면 null */
+  decadeScene: SceneId | null;
   /** 고민 장면 자막 규칙(고민 종류가 있을 때만) */
   concernRule: string | null;
 }
@@ -161,11 +165,49 @@ export function captionYears(reading: FullReading): number[] {
   return [...years].sort((a, b) => a - b);
 }
 
+/** 대운을 자막에서 부르는 말. 첫 언급은 '십 년 대운', 그 뒤로는 '이 대운'이나 '십 년'. */
+export const DECADE_TERM = "대운";
+/** 재료 문장이 십 년(대운)을 말하는가 */
+const DECADE_MENTION = /십 년|대운/u;
+/** 첫 언급에서 '대운'을 붙일 '십 년'(뒤에 '마다'·'대운'이 오지 않는 것) */
+const BARE_DECADE = /십 년(?!마다| 대운)/gu;
+
+/** 재료 한 줄의 마지막 '십 년'에 '대운'을 붙인다("2025년부터 이어지는 십 년" → "… 십 년 대운"). */
+function withDecadeTerm(line: string): string {
+  const matches = [...line.matchAll(BARE_DECADE)];
+  const last = matches.at(-1);
+  if (last === undefined) return line;
+  const end = last.index + last[0].length;
+  return `${line.slice(0, end)} ${DECADE_TERM}${line.slice(end)}`;
+}
+
+/**
+ * 십 년이 처음 나오는 장면(장면 순서대로 재료를 보고 정한다)에 '십 년 대운'을 넣는다: 재료의 첫 언급을 바꾸고
+ * 자막에 '대운'을 꼭 넣게 한다. 뒤 장면은 '이 대운'이나 '십 년'으로 써도 된다(프롬프트).
+ */
+function introduceDecade(scenes: ScenePlan[]): SceneId | null {
+  const scene = scenes.find((s) => s.material.some((line) => DECADE_MENTION.test(line)));
+  if (!scene) return null;
+  const index = scene.material.findIndex((line) => DECADE_MENTION.test(line));
+  const line = withDecadeTerm(scene.material[index] ?? "");
+  const year = /(\d{4})년부터 이어지는 십 년/u.exec(line)?.[1];
+  const example = year ? ` 예: '${year}년부터 이어지는 십 년 대운이에요'.` : "";
+  scene.material = [
+    ...scene.material.slice(0, index),
+    line,
+    ...scene.material.slice(index + 1),
+    `주의: 십 년이 처음 나오는 장면이에요. 자막에 '십 년 ${DECADE_TERM}'처럼 '${DECADE_TERM}'을 꼭 넣어요.${example} 대운의 뜻은 화면이 작은 풀이로 보여 줘요.`,
+  ];
+  scene.caption = { ...scene.caption, mustInclude: [...scene.caption.mustInclude, DECADE_TERM] };
+  return scene.id;
+}
+
+/** 첫 장면 재료. 십 년(대운)은 풀이 칩이 함께 나오는 뒤 장면에서 처음 말하도록 여기서는 '큰 흐름'으로만 말한다. */
 function hookLine(reading: FullReading, concern: Concern): string {
   if (concern) return `${CONCERN_LABELS[concern.kind]} 고민을 안고 온 오늘`;
   const now = nowDecade(reading);
-  if (now.kind === "now") return `지금의 십 년은 ${TONE_WORDS[now.decade.toneKey]}`;
-  if (now.kind === "first") return "곧 시작될 첫 십 년";
+  if (now.kind === "now") return `지금 지나는 큰 흐름은 ${TONE_WORDS[now.decade.toneKey]}`;
+  if (now.kind === "first") return "곧 시작될 첫 큰 흐름";
   return "긴 흐름을 지나온 오늘";
 }
 
@@ -244,7 +286,7 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
         ? [`지금의 십 년: ${yearsText(now.decade)}`, `흐름: ${TONE_WORDS[now.decade.toneKey]}`]
         : now.kind === "first"
           ? [`곧 시작될 첫 십 년: ${yearsText(now.decade)}`, `흐름: ${TONE_WORDS[now.decade.toneKey]}`]
-          : ["십 년마다 바뀌는 큰 흐름을 모두 지나온 시기", "해마다 바뀌는 흐름을 살피는 때"],
+          : ["십 년마다 바뀌는 큰 흐름인 대운을 모두 지나온 시기", "해마다 바뀌는 흐름을 살피는 때"],
     caption: rule(7, [1, 2]),
   };
 
@@ -307,6 +349,7 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
     caption: rule(5, [1, 2]),
   });
 
+  const decadeScene = introduceDecade(scenes);
   const sceneSeconds = scenes.reduce((sum, s) => sum + s.seconds, 0);
   return {
     scenes,
@@ -323,6 +366,7 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
         }
       : null,
     captionYears: captionYears(reading),
+    decadeScene,
     concernRule: concern
       ? "고민 글 속 사람 이름·회사 이름·숫자는 자막에 옮기지 않아요. 고민 종류별 금지 표현(W14)을 자막에도 적용해요."
       : null,

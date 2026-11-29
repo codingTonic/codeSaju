@@ -18,7 +18,7 @@ import {
 } from "./cast.tsx";
 import type { Expression } from "./face.tsx";
 
-export type { Expression } from "./face.tsx";
+export { EXPRESSIONS, type Expression } from "./face.tsx";
 
 export { CHARACTERS } from "./roster.ts";
 
@@ -67,9 +67,23 @@ export interface CharacterProps {
   y: number;
   scale: number;
   expression?: Expression;
+  /** 표정이 든 정도(0~1). strained에서는 몸도 그만큼 살짝 눌리고 앞으로 기운다. 기본 1 */
+  intensity?: number;
   look?: number;
   flip?: boolean;
   opacity?: number;
+}
+
+/**
+ * 힘들어하는 몸짓(strained): 땅에 닿은 점(단위 좌표 y=100)을 기준으로 살짝 눌리고(숨 고르듯 조금씩),
+ * 가는 쪽(오른쪽, flip이면 왼쪽)으로 몸을 기울여 끄는 듯하다. 무섭지 않게 몇 도·몇 퍼센트만.
+ */
+export function strainTransform(frame: number, k: number): string {
+  if (k <= 0) return "";
+  const heave = Math.abs(wave(frame, 36));
+  const squash = k * (0.045 + 0.025 * heave);
+  const lean = k * (4 + 1.5 * heave);
+  return `translate(0 100) rotate(${lean.toFixed(3)}) scale(${(1 + squash * 0.6).toFixed(4)} ${(1 - squash).toFixed(4)}) translate(0 -100)`;
 }
 
 export function Character({
@@ -80,18 +94,22 @@ export function Character({
   y,
   scale,
   expression = "smile",
+  intensity = 1,
   look = 0,
   flip = false,
   opacity = 1,
 }: CharacterProps) {
   const Figure = FIGURES[stemKo] ?? BY_ELEMENT[element];
   const seed = stemKo.codePointAt(0) ?? 0;
+  const k = expression === "strained" ? Math.min(1, Math.max(0, intensity)) : 0;
   return (
     <g
       transform={`translate(${x} ${y - 100 * scale}) scale(${flip ? -scale : scale} ${scale})`}
       opacity={opacity}
     >
-      <Figure frame={frame} expression={expression} seed={seed} look={flip ? -look : look} />
+      <g transform={strainTransform(frame, k) || undefined}>
+        <Figure frame={frame} expression={expression} intensity={k} seed={seed} look={flip ? -look : look} />
+      </g>
     </g>
   );
 }

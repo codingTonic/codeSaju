@@ -250,3 +250,46 @@ export function SmallLabel({
     </div>
   );
 }
+
+/** 대운 풀이 칩이 놓이는 높이(장면 머리글 아래). 십 년이 처음 나오는 장면에만 그린다(VideoProps.decadeScene). */
+export const DECADE_CHIP_TOP = HEADER_TOP + 84;
+
+/**
+ * 대운 풀이 칩: "대운 · 10년마다 바뀌는 큰 운의 흐름". 화면 고정 글(AI 자막이 아님)이라 숫자를 쓴다.
+ * 머리글 아래 가운데에 두어 자막판·캐릭터와 겹치지 않는다. frame = 장면이 보인 지 몇 프레임.
+ */
+export function DecadeChip({ term, gloss, frame }: { term: string; gloss: string; frame: number }) {
+  const shown = ease(frame, 14, 14);
+  if (shown <= 0) return null;
+  return (
+    <div
+      style={{
+        ...base,
+        top: DECADE_CHIP_TOP,
+        left: TEXT_COLUMN.left,
+        width: TEXT_COLUMN.width,
+        display: "flex",
+        justifyContent: "center",
+        opacity: shown,
+        transform: `translateY(${(1 - shown) * -10}px)`,
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 16,
+          padding: "10px 28px",
+          borderRadius: 999,
+          backgroundColor: "rgba(20, 22, 22, 0.82)",
+          border: `2px solid ${COLORS.line}`,
+          fontSize: 34,
+        }}
+      >
+        <span style={{ fontWeight: 700, color: COLORS.text }}>{term}</span>
+        <span style={{ width: 2, height: 28, backgroundColor: COLORS.line }} />
+        <span style={{ fontWeight: 500, color: COLORS.muted }}>{gloss}</span>
+      </div>
+    </div>
+  );
+}

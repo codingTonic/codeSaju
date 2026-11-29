@@ -54,6 +54,8 @@ export interface VideoProps {
   transitionSeconds: number;
   /** 화면 도움 카드(띠·달·해). 자막과 별도로 서버가 그린다. */
   helpCard: HelpCard | null;
+  /** 십 년(대운)이 처음 나오는 장면(Storyboard.decadeScene). 이 장면에 대운 풀이 칩을 그린다. 없으면 null */
+  decadeScene: SceneId | null;
 }
 
 export interface VideoScriptInput {
@@ -103,5 +105,6 @@ export function buildVideoProps(
     scenes,
     transitionSeconds: storyboard.transitionSeconds,
     helpCard: storyboard.helpCard,
+    decadeScene: storyboard.decadeScene,
   };
 }

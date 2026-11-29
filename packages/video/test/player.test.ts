@@ -16,6 +16,7 @@ const props: VideoProps = {
   ],
   transitionSeconds: 0.5,
   helpCard: null,
+  decadeScene: null,
 };
 
 describe("videoPlayerProps", () => {

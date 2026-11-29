@@ -2,7 +2,7 @@
 // 영상 컴포넌트(VideoFrame)를 그대로 줄여 그리므로 실제 렌더와 같은 그림이다.
 import { useState } from "react";
 import { AbsoluteFill, type CalculateMetadataFunction } from "remotion";
-import { CHARACTERS, Character } from "../../src/composition/characters/index.tsx";
+import { CHARACTERS, Character, type Expression } from "../../src/composition/characters/index.tsx";
 import { loadVideoFonts } from "../../src/composition/fonts.ts";
 import { ElementSprite } from "../../src/composition/sprites.tsx";
 import { COLORS, ELEMENT_WORDS, FONT_FAMILY } from "../../src/composition/theme.ts";
@@ -64,36 +64,45 @@ export function ContactSheet({ video }: ContactSheetProps) {
   );
 }
 
-export const CHARACTER_SHEET = { width: 1700, height: 1240 } as const;
+/** 캐릭터 모음: 위 두 줄은 기본 표정, 아래 두 줄은 무거운 짐 장면의 힘들어하는 표정(strained), 맨 아래는 오행 그림. */
+export const CHARACTER_SHEET = { width: 1700, height: 2180 } as const;
+
+const SHEET_ROWS: { expression: Expression; top: number; suffix: string }[] = [
+  { expression: "smile", top: 0, suffix: "" },
+  { expression: "strained", top: 940, suffix: " · 힘듦" },
+];
 
 export function CharacterSheet() {
   return (
     <AbsoluteFill style={{ backgroundColor: COLORS.bg, fontFamily: FONT_FAMILY }}>
       <svg width={CHARACTER_SHEET.width} height={CHARACTER_SHEET.height} aria-hidden="true">
-        {CHARACTERS.map((c, i) => {
-          const x = 170 + (i % 5) * 340;
-          const y = 430 + Math.floor(i / 5) * 470;
-          return (
-            <g key={c.stemKo}>
-              <rect x={x - 150} y={y - 360} width={300} height={430} rx={28} fill={COLORS.surface} />
-              <Character
-                stemKo={c.stemKo}
-                element={c.element}
-                frame={20 + i * 7}
-                x={x}
-                y={y - 20}
-                scale={1.25}
-              />
-              <text x={x} y={y + 40} fill={COLORS.text} fontSize={34} fontWeight={700} textAnchor="middle">
-                {`${c.stemKo} · ${c.name}`}
-              </text>
-            </g>
-          );
-        })}
+        {SHEET_ROWS.flatMap(({ expression, top, suffix }) =>
+          CHARACTERS.map((c, i) => {
+            const x = 170 + (i % 5) * 340;
+            const y = top + 430 + Math.floor(i / 5) * 470;
+            return (
+              <g key={`${expression}${c.stemKo}`}>
+                <rect x={x - 150} y={y - 360} width={300} height={430} rx={28} fill={COLORS.surface} />
+                <Character
+                  stemKo={c.stemKo}
+                  element={c.element}
+                  frame={20 + i * 7}
+                  x={x}
+                  y={y - 20}
+                  scale={1.25}
+                  expression={expression}
+                />
+                <text x={x} y={y + 40} fill={COLORS.text} fontSize={34} fontWeight={700} textAnchor="middle">
+                  {`${c.stemKo} · ${c.name}${suffix}`}
+                </text>
+              </g>
+            );
+          }),
+        )}
         {(["목", "화", "토", "금", "수"] as const).map((element, i) => (
           <g key={element}>
-            <ElementSprite element={element} frame={10 + i * 9} x={300 + i * 280} y={1110} scale={1.1} />
-            <text x={380 + i * 280} y={1124} fill={COLORS.muted} fontSize={30} fontWeight={500}>
+            <ElementSprite element={element} frame={10 + i * 9} x={300 + i * 280} y={2050} scale={1.1} />
+            <text x={380 + i * 280} y={2064} fill={COLORS.muted} fontSize={30} fontWeight={500}>
               {ELEMENT_WORDS[element]}
             </text>
           </g>

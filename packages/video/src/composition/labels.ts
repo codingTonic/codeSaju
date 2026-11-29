@@ -8,6 +8,12 @@ export const STATIC_LABELS = {
   years: "해",
 } as const;
 
+/**
+ * 십 년이 처음 나오는 장면 위의 대운 풀이 칩(화면 고정 글 — AI 글이 아니라 숫자 '10'을 쓸 수 있다).
+ * 풀이는 @paseo/content DECADE_GLOSS(카드 4 용어 칸)와 같은 뜻이다(test/composition/scenes.test.tsx).
+ */
+export const DECADE_CHIP = { term: "대운", gloss: "10년마다 바뀌는 큰 운의 흐름" } as const;
+
 export function helpCardTitle(word: string): string {
   return `${STATIC_LABELS.helpPrefix} ${word} ${STATIC_LABELS.helpSuffix}`;
 }

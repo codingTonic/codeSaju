@@ -9,6 +9,8 @@ import { type Expression, Face } from "./face.tsx";
 export interface FigureProps {
   frame: number;
   expression: Expression;
+  /** 표정이 든 정도(0~1, Face) */
+  intensity: number;
   seed: number;
   look: number;
 }
@@ -23,7 +25,7 @@ function GroundShadow({ rx = 72, opacity = 0.45 }: { rx?: number; opacity?: numb
 }
 
 /** 갑 · 큰 나무: 굵은 줄기 위 둥근 잎 덩어리, 바람에 천천히 흔들린다. */
-export function BigTree({ frame, expression, seed, look }: FigureProps) {
+export function BigTree({ frame, expression, intensity, seed, look }: FigureProps) {
   const t = tones("목");
   const trunk = mix(ELEMENT_COLORS.토, COLORS.bg, 0.48);
   const sway = wave(frame, 150) * 2.2;
@@ -49,14 +51,22 @@ export function BigTree({ frame, expression, seed, look }: FigureProps) {
         <circle cx={-30} cy={-78} r={14} fill={t.light} opacity={0.55} />
         <circle cx={-52} cy={-20} r={10} fill={t.light} opacity={0.45} />
         <circle cx={22} cy={-82} r={9} fill={t.light} opacity={0.4} />
-        <Face y={-22} scale={1.1} frame={frame} seed={seed} expression={expression} look={look} />
+        <Face
+          y={-22}
+          scale={1.1}
+          frame={frame}
+          seed={seed}
+          expression={expression}
+          intensity={intensity}
+          look={look}
+        />
       </g>
     </g>
   );
 }
 
 /** 을 · 풀꽃: 가는 줄기와 두 잎, 연한 꽃잎 가운데 얼굴. */
-export function Wildflower({ frame, expression, seed, look }: FigureProps) {
+export function Wildflower({ frame, expression, intensity, seed, look }: FigureProps) {
   const t = tones("목");
   const sway = wave(frame, 110) * 3.5;
   const petal = mix(ELEMENT_COLORS.목, COLORS.text, 0.7);
@@ -88,7 +98,15 @@ export function Wildflower({ frame, expression, seed, look }: FigureProps) {
           ))}
         </g>
         <circle cx={0} cy={-42} r={33} fill={disc} />
-        <Face y={-44} scale={0.82} frame={frame} seed={seed} expression={expression} look={look} />
+        <Face
+          y={-44}
+          scale={0.82}
+          frame={frame}
+          seed={seed}
+          expression={expression}
+          intensity={intensity}
+          look={look}
+        />
       </g>
     </g>
   );
@@ -97,7 +115,7 @@ export function Wildflower({ frame, expression, seed, look }: FigureProps) {
 const RAY_ANGLES = Array.from({ length: 12 }, (_, i) => i * 30);
 
 /** 병 · 해: 천천히 도는 둥근 햇살과 따뜻한 몸. */
-export function Sun({ frame, expression, seed, look }: FigureProps) {
+export function Sun({ frame, expression, intensity, seed, look }: FigureProps) {
   const t = tones("화");
   const id = useSvgId("sun");
   const lift = wave(frame, 90) * 5;
@@ -134,6 +152,7 @@ export function Sun({ frame, expression, seed, look }: FigureProps) {
           frame={frame}
           seed={seed}
           expression={expression}
+          intensity={intensity}
           blush="#C9573E"
           look={look}
         />
@@ -143,7 +162,7 @@ export function Sun({ frame, expression, seed, look }: FigureProps) {
 }
 
 /** 정 · 등불: 종이 등의 둥근 몸, 안에서 빛이 숨 쉬듯 밝아졌다 흐려진다. */
-export function Lantern({ frame, expression, seed, look }: FigureProps) {
+export function Lantern({ frame, expression, intensity, seed, look }: FigureProps) {
   const t = tones("화");
   const id = useSvgId("lantern");
   const breathe = 0.5 + 0.5 * wave(frame, 70);
@@ -179,6 +198,7 @@ export function Lantern({ frame, expression, seed, look }: FigureProps) {
         frame={frame}
         seed={seed}
         expression={expression}
+        intensity={intensity}
         blush="#C9573E"
         look={look}
       />
@@ -187,7 +207,7 @@ export function Lantern({ frame, expression, seed, look }: FigureProps) {
 }
 
 /** 무 · 산: 둥근 봉우리와 밝은 머리, 작은 구름이 곁을 지난다. */
-export function Mountain({ frame, expression, seed, look }: FigureProps) {
+export function Mountain({ frame, expression, intensity, seed, look }: FigureProps) {
   const t = tones("토");
   const cloudX = wave(frame, 240) * 34;
   return (
@@ -205,13 +225,21 @@ export function Mountain({ frame, expression, seed, look }: FigureProps) {
         <circle cx={2} cy={-2} r={15} fill={COLORS.text} />
         <circle cx={18} cy={5} r={10} fill={COLORS.text} />
       </g>
-      <Face y={34} scale={1.05} frame={frame} seed={seed} expression={expression} look={look} />
+      <Face
+        y={34}
+        scale={1.05}
+        frame={frame}
+        seed={seed}
+        expression={expression}
+        intensity={intensity}
+        look={look}
+      />
     </g>
   );
 }
 
 /** 기 · 밭: 낮고 넓은 둔덕에 고랑, 위에 새싹 셋이 살랑인다. */
-export function Field({ frame, expression, seed, look }: FigureProps) {
+export function Field({ frame, expression, intensity, seed, look }: FigureProps) {
   const t = tones("토");
   const sprout = tones("목");
   return (
@@ -237,13 +265,21 @@ export function Field({ frame, expression, seed, look }: FigureProps) {
           <path d="M 0 -16 C 14 -18 20 -28 18 -34 C 8 -32 2 -26 0 -16 Z" fill={sprout.light} />
         </g>
       ))}
-      <Face y={30} scale={1.05} frame={frame} seed={seed} expression={expression} look={look} />
+      <Face
+        y={30}
+        scale={1.05}
+        frame={frame}
+        seed={seed}
+        expression={expression}
+        intensity={intensity}
+        look={look}
+      />
     </g>
   );
 }
 
 /** 경 · 쇳덩이: 묵직한 덩이와 윗면, 가끔 빛줄기가 표면을 스친다. */
-export function Ingot({ frame, expression, seed, look }: FigureProps) {
+export function Ingot({ frame, expression, intensity, seed, look }: FigureProps) {
   const t = tones("금");
   const grad = useSvgId("ingot");
   const clip = useSvgId("ingotClip");
@@ -282,13 +318,21 @@ export function Ingot({ frame, expression, seed, look }: FigureProps) {
           transform="skewX(-20)"
         />
       </g>
-      <Face y={44} scale={1.05} frame={frame} seed={seed} expression={expression} look={look} />
+      <Face
+        y={44}
+        scale={1.05}
+        frame={frame}
+        seed={seed}
+        expression={expression}
+        intensity={intensity}
+        look={look}
+      />
     </g>
   );
 }
 
 /** 신 · 보석: 면이 나뉜 작은 보석, 둥실 떠서 반짝인다. */
-export function Gem({ frame, expression, seed, look }: FigureProps) {
+export function Gem({ frame, expression, intensity, seed, look }: FigureProps) {
   const t = tones("금");
   const lift = wave(frame, 80) * 6;
   const twinkle = Math.max(0, wave(frame, 54));
@@ -307,7 +351,15 @@ export function Gem({ frame, expression, seed, look }: FigureProps) {
         <g transform={`translate(70 -66) scale(${0.4 + twinkle * 0.8})`} opacity={0.4 + twinkle * 0.6}>
           <path d="M 0 -18 Q 3 -3 18 0 Q 3 3 0 18 Q -3 3 -18 0 Q -3 -3 0 -18 Z" fill={COLORS.text} />
         </g>
-        <Face y={14} scale={0.92} frame={frame} seed={seed} expression={expression} look={look} />
+        <Face
+          y={14}
+          scale={0.92}
+          frame={frame}
+          seed={seed}
+          expression={expression}
+          intensity={intensity}
+          look={look}
+        />
       </g>
     </g>
   );
@@ -322,7 +374,7 @@ function wavePath(y: number, phase: number, amplitude = 5): string {
 }
 
 /** 임 · 큰 강: 넓은 물결 몸에 말려 오르는 물마루, 몸 위로 물결이 흐른다. */
-export function River({ frame, expression, seed, look }: FigureProps) {
+export function River({ frame, expression, intensity, seed, look }: FigureProps) {
   const t = tones("수");
   const clip = useSvgId("river");
   const body = "M -100 100 L -100 12 C -100 -44 -56 -70 0 -70 C 56 -70 100 -44 100 12 L 100 100 Z";
@@ -356,13 +408,21 @@ export function River({ frame, expression, seed, look }: FigureProps) {
       />
       <circle cx={34} cy={-84} r={6} fill={t.pale} opacity={0.8} />
       <circle cx={48} cy={-72} r={4} fill={t.pale} opacity={0.6} />
-      <Face y={-4} scale={1.1} frame={frame} seed={seed} expression={expression} look={look} />
+      <Face
+        y={-4}
+        scale={1.1}
+        frame={frame}
+        seed={seed}
+        expression={expression}
+        intensity={intensity}
+        look={look}
+      />
     </g>
   );
 }
 
 /** 계 · 이슬: 잎 위에 앉은 물방울, 말랑하게 출렁인다. */
-export function Dew({ frame, expression, seed, look }: FigureProps) {
+export function Dew({ frame, expression, intensity, seed, look }: FigureProps) {
   const t = tones("수");
   const leaf = tones("목");
   const id = useSvgId("dew");
@@ -393,7 +453,15 @@ export function Dew({ frame, expression, seed, look }: FigureProps) {
           transform="rotate(24 -34 4)"
         />
         <circle cx={-24} cy={-22} r={4} fill={COLORS.text} opacity={0.6} />
-        <Face y={40} scale={0.98} frame={frame} seed={seed} expression={expression} look={look} />
+        <Face
+          y={40}
+          scale={0.98}
+          frame={frame}
+          seed={seed}
+          expression={expression}
+          intensity={intensity}
+          look={look}
+        />
       </g>
     </g>
   );

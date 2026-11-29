@@ -201,7 +201,8 @@ export function BurdenScene({ video, scene, frame, sceneFrames, intro, fps }: Sc
             x={cx}
             y={cy + 10}
             scale={1.85}
-            expression="calm"
+            expression="strained"
+            intensity={ease(t, 10, 26)}
             look={-0.4}
           />
           <BottomFade />

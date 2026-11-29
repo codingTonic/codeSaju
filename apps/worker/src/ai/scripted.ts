@@ -14,6 +14,7 @@ import {
 } from "@paseo/content";
 import {
   type ConcernInput,
+  classifyAction,
   FakeProvider,
   type FakeReply,
   type GenerateJsonRequest,
@@ -175,8 +176,14 @@ export function sentence(i: number): string {
   return `${OPENERS[a]} ${ACTIONS[b]}`;
 }
 
-/** 행동 칸(끝맺음 마침표 없이도 해요체). 문단 문장과 섞이지 않게 뒤쪽 번호를 쓴다. */
-const actionText = (i: number) => sentence(450 + i).replace(/\.$/u, "");
+/**
+ * 행동 칸 문장(끝맺음 마침표 없이도 해요체). 문단 문장과 섞이지 않게 뒤쪽 번호(450~899)를 쓰고, 행동 종류(P22 action-kinds)에
+ * 걸리지 않는 문장만 고른다 — 종류가 있으면 장 사이 반복으로 고치기 요청이 나가 '첫 시도 통과'가 깨진다(연습용 글이라 근거가 없다).
+ */
+const ACTION_POOL: readonly string[] = Array.from({ length: 450 }, (_, i) =>
+  sentence(450 + i).replace(/\.$/u, ""),
+).filter((text) => classifyAction(text) === null);
+const actionText = (i: number) => ACTION_POOL[i % ACTION_POOL.length] ?? "";
 
 /** 장 순서(문장 번호를 장마다 나눠 편 사이에도 겹치지 않게). */
 const CHAPTER_ORDER: readonly ChapterId[] = [
@@ -192,7 +199,8 @@ const CHAPTER_ORDER: readonly ChapterId[] = [
   "ritual",
 ];
 const SENTENCES_PER_CHAPTER = 45;
-const ACTIONS_PER_CHAPTER = 30;
+/** 장마다 쓰는 행동 문장 칸(장 하나의 글 칸은 열 개를 넘지 않는다). 장 사이에 겹치지 않게 풀을 장 수로 나눈다. */
+const ACTIONS_PER_CHAPTER = Math.floor(ACTION_POOL.length / CHAPTER_ORDER.length);
 
 const INTRO = "이 글은 화면을 확인하려고 만든 연습용 풀이예요.";
 

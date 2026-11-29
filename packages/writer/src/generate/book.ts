@@ -6,6 +6,9 @@
 // - 뒤 호출은 앞에서 괄호 풀이를 붙인 용어(W03)와 행동 줄(W11), 앞 장의 요지('이미 다룬 해석')를 받는다.
 //   같은 10년(대운)을 여러 장이 받으면 계획(ChapterPlan.focus)이 장마다 다른 초점을 준다. 앞 장 문장과 거의 같은 문장은 soft 메모(W11 확장).
 // - 장 분량이 권장 최대의 1.3배를 넘으면 장 다시 쓰기, 1.15배를 넘으면 메모(W20).
+// - 행동 칸 문장은 뜻 종류(action-kinds.ts)로 나눠 센다(P22, 내부용). 앞 장과 같은 종류인데 이 장 재료에 근거가 없으면
+//   예산 여유가 있는 첫 시도에서는 그 문장만 이 장 재료 안의 행동으로 고치고(W11 action-kind-ungrounded hard → 문장 고치기),
+//   그 밖에는 기록만 한다(soft). 근거 있는 같은 종류가 세 번째부터는 기록만(action-kind-frequent).
 import {
   type BookPlan,
   buildBookPlan,
@@ -17,7 +20,18 @@ import {
   type Part,
   windowFacts,
 } from "@paseo/content";
+import { violation } from "../check/messages.ts";
 import type { Violation } from "../check/types.ts";
+import {
+  type ActionGroup,
+  type ActionTag,
+  actionGroup,
+  actionKind,
+  classifyAction,
+  isGrounded,
+  kindSummary,
+  priorCount,
+} from "./action-kinds.ts";
 import {
   type AttemptOutcome,
   attemptRecord,
@@ -30,7 +44,7 @@ import {
   violationFeedback,
 } from "./attempt.ts";
 import { toProviderSchema } from "./json-schema.ts";
-import { bookCheckContext, bookMaterial, cardLines } from "./material.ts";
+import { bookCheckContext, bookMaterial, cardLines, chapterGrounds } from "./material.ts";
 import {
   BODY_SYSTEM,
   bookPrompt,
@@ -100,6 +114,32 @@ interface RawChapter {
   evidenceIds: string[];
   [field: string]: unknown;
 }
+
+/** 다 쓴 장의 행동 칸 → 종류 꼬리표(P22). 칸 순서 그대로. */
+export function chapterTags(chapter: Pick<WrittenChapter, "id" | "fields">): ActionTag[] {
+  const tags: ActionTag[] = [];
+  const walk = (key: string, value: unknown): void => {
+    if (typeof value === "string") {
+      const group = actionGroup(key);
+      if (group) tags.push({ chapter: chapter.id, group, kind: classifyAction(value), text: value });
+      return;
+    }
+    if (Array.isArray(value)) for (const item of value) walk(key, item);
+    else if (typeof value === "object" && value !== null)
+      for (const [k, v] of Object.entries(value)) walk(k, v);
+  };
+  for (const [key, value] of Object.entries(chapter.fields)) walk(key, value);
+  return tags;
+}
+
+/** 행동 종류 검사의 맥락(P22): 앞 장들의 꼬리표와, 근거 없는 반복을 이번 시도에서 고칠지(hard). */
+interface KindContext {
+  prior: readonly ActionTag[];
+  strict: boolean;
+}
+
+/** 이 장 재료의 생활 영역을 고칠 점에 몇 개까지 적을지 */
+const AREAS_IN_FIX = 4;
 
 function unique<T>(items: Iterable<T>): T[] {
   return [...new Set(items)];
@@ -194,6 +234,7 @@ function evaluateChapter(
   reading: FullReading,
   deps: WriterDeps,
   context: ReturnType<typeof bookCheckContext>,
+  kinds: KindContext = { prior: [], strict: false },
 ): ChapterEvaluation {
   const where = `${plan.title} 장`;
   const problems: string[] = [];
@@ -229,10 +270,60 @@ function evaluateChapter(
     return checked.text;
   };
 
+  // P22 행동 종류: 앞 장과 같은 종류인데 이 장 재료에 근거가 없는가.
+  const grounds = chapterGrounds(reading, bookPlan, plan.id);
+  const tags: ActionTag[] = [];
+  const kindCheck = (text: string, path: Path, group: ActionGroup) => {
+    const kind = classifyAction(text);
+    tags.push({ chapter: plan.id, group, kind, text });
+    if (kind === null) return;
+    const before = priorCount([...kinds.prior, ...tags.slice(0, -1)], group, kind);
+    if (before === 0) return;
+    const { label } = actionKind(kind);
+    if (isGrounded(kind, grounds.tokens)) {
+      if (before >= 2) {
+        const v = violation(
+          "W11",
+          "soft",
+          "action-kind-frequent",
+          `‘${label}’ 종류의 행동이 앞에서 ${before}번 나왔어요(이 장 재료에 근거는 있음).`,
+        );
+        notes.push(`${plan.id}: W11 action-kind-frequent`);
+        violations.push(traceViolation(plan.id, v, [text]));
+      }
+      return;
+    }
+    const scope = grounds.areas.slice(0, AREAS_IN_FIX).join(" · ") || "이 장의 자료";
+    const hard = kinds.strict && group === "do";
+    const v = violation(
+      "W11",
+      hard ? "hard" : "soft",
+      "action-kind-ungrounded",
+      `‘${label}’ 종류의 행동은 앞 장에서 이미 ${before}번 나왔고, 이 장의 자료에는 그 근거가 없어요. 이 장 자료가 말하는 쪽(${scope})에서 나온 다른 행동 하나로 바꿔 써 주세요. 자료에 없는 새 조언은 만들지 않아요.`,
+    );
+    if (!hard) {
+      notes.push(`${plan.id}: W11 action-kind-ungrounded`);
+      violations.push(traceViolation(plan.id, v, [text]));
+      return;
+    }
+    const located: Located = { violation: v, spans: sentenceSpans(text) };
+    problems.push(...violationFeedback(where, text, [located]));
+    violations.push(traceViolation(plan.id, v, locatedSentences(text, located)));
+    const same = leaves.find(
+      (leaf) => JSON.stringify(leaf.path) === JSON.stringify(path) && leaf.text === text,
+    );
+    if (same) same.located.push(located);
+    else leaves.push({ path, text, located: [located] });
+  };
+
   // 칸 값: 글은 검사(행동 칸은 행동 줄로 모음), enum·숫자는 그대로.
   const walk = (key: string, value: unknown, path: Path): unknown => {
     if (typeof value === "string") {
-      return PLAIN_KEYS.has(key) ? value : run(value, path, ACTION_KEYS.has(key));
+      if (PLAIN_KEYS.has(key)) return value;
+      const checked = run(value, path, ACTION_KEYS.has(key));
+      const group = actionGroup(key);
+      if (group && checked !== "") kindCheck(checked, path, group);
+      return checked;
     }
     if (Array.isArray(value)) return value.map((item, i) => walk(key, item, [...path, i]));
     if (typeof value === "object" && value !== null) {
@@ -445,6 +536,8 @@ interface CallRun {
   /** 이 호출에서 이미 끝난 장(이어서 쓰기) */
   kept: ReadonlyMap<ChapterId, WrittenChapter>;
   deps: WriterDeps;
+  /** 근거 없는 행동 종류 반복을 첫 시도에서 고칠지(P22 — 뒤 호출 몫을 빼고도 예산이 남을 때만) */
+  kindRepair?: boolean;
 }
 
 interface CallOutcome {
@@ -501,6 +594,8 @@ async function runCall(run: CallRun): Promise<CallOutcome> {
       shown: run.promptShown,
       covered: coveredLines(run.earlier, call.sendsConcernText),
       kept: keptChapters.map((c): KeptChapter => ({ title: c.title, gist: c.gist, actions: c.actions })),
+      priorKinds: kindSummary([...run.earlier, ...keptChapters].flatMap(chapterTags)),
+      groundAreas: Object.fromEntries(pending.map((id) => [id, chapterGrounds(reading, plan, id).areas])),
       feedback,
     });
     const outcome = await sendRequest(deps, {
@@ -636,7 +731,10 @@ async function runCall(run: CallRun): Promise<CallOutcome> {
         priorSentences: others.flatMap((c) => c.paragraphs),
       });
       const chapter = chapterPlan(id);
-      const evaluation = evaluateChapter(chapter, raw, plan, reading, deps, context);
+      const evaluation = evaluateChapter(chapter, raw, plan, reading, deps, context, {
+        prior: others.flatMap(chapterTags),
+        strict: run.kindRepair === true && attempt === 1,
+      });
       record.notes.push(...evaluation.notes);
       problems.push(...evaluation.problems);
       violations.push(...evaluation.violations);
@@ -766,6 +864,12 @@ async function writePart(run: PartRun): Promise<BookPartResult> {
           .flatMap((c) => c.chapters)
           .flatMap((id) => done.get(id) ?? []),
       ];
+      // 뒤에 남은 호출(이 편의 뒤 호출 + 기본편이면 심화편 호출)마다 한 번씩을 빼고도 한 번 더 보낼 수 있을 때만 행동 고치기
+      const laterCalls =
+        calls.length -
+        index -
+        1 +
+        (part === "basic" ? plan.calls.filter((c) => c.part === "deep").length : 0);
       const outcome = await runCall({
         reading,
         plan,
@@ -779,6 +883,7 @@ async function writePart(run: PartRun): Promise<BookPartResult> {
         earlier,
         kept: kept as ReadonlyMap<ChapterId, WrittenChapter>,
         deps,
+        kindRepair: deps.budget.remaining > laterCalls + 1,
       });
       records.push(outcome.record);
       for (const [id, chapter] of outcome.written) done.set(id, chapter);

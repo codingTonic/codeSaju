@@ -16,6 +16,7 @@ import {
   GI_PER_PARAGRAPH,
   GI_WORD,
   IRREVERSIBLE,
+  PAST_EXPERIENCE,
   PLAIN_JARGON,
   REPEAT_ALLOWED,
   REPEATED_PHRASE,
@@ -200,8 +201,24 @@ export function checkIrreversible(text: string): Violation[] {
   );
 }
 
-/** W15 childhood-guess(soft, 본문): 지나간 어린 시절의 가정·마음 짐작(P21). */
+/** W15 childhood-guess·past-experience(soft, 본문): 어린 시절 가정·마음 짐작(P21), 계산 흐름을 겪은 일처럼(P22). */
 export function checkChildhoodGuess(text: string): Violation[] {
+  return [
+    ...patternRule(
+      {
+        rule: "W15",
+        severity: "soft",
+        code: "past-experience",
+        pattern: PAST_EXPERIENCE,
+        message: MESSAGES.pastExperience,
+      },
+      text,
+    ),
+    ...childhoodRule(text),
+  ];
+}
+
+function childhoodRule(text: string): Violation[] {
   return patternRule(
     {
       rule: "W15",

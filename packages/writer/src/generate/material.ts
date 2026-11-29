@@ -65,6 +65,7 @@ import {
   type WantedKey,
 } from "@paseo/saju-core";
 import type { CheckContext } from "../check/types.ts";
+import type { GroundToken } from "./action-kinds.ts";
 import type { CarryState } from "./types.ts";
 
 // ── 공통 ─────────────────────────────────────────────────────
@@ -523,10 +524,21 @@ function stageTag(d: StagedDecade): string {
   return d.lifeStage === "childhood" ? ", 어린 시절" : d.lifeStage === "elder" ? ", 노년" : "";
 }
 
+/** 어린 시절 기둥에서 빼는 재료 줄(생활 영역·얽힘 — 어른의 돈·일·책임 말이라 아이 시절에 맞지 않는다). */
+const ADULT_AREA_LINE = /^\s*(?:받쳐 주는 쪽|짐이 되는 쪽|눈여겨볼 점): /u;
+
 function decadeBlock(luck: LuckWriter, label: string, d: StagedDecade): string[] {
+  const lines = luck(d.ganZhi);
+  // P22 견본(2026-11-29): 다섯 살에 시작한 10년을 "돈과 성과에 쫓기는 일이 무거운 환경"이라고 썼다 → 흐름의 무게만 준다.
+  const childhood = d.when === "past" && d.lifeStage === "childhood";
   return [
     `- ${label}: ${decadeSpan(d.startYear)}, ${ageText(d.startAge)}(${WHEN_WORDS[d.when]}${stageTag(d)})`,
-    ...luck(d.ganZhi),
+    ...(childhood
+      ? [
+          ...lines.filter((line) => !ADULT_AREA_LINE.test(line)),
+          "  어린 시절이라 돈·일·책임 같은 생활 영역으로 풀지 않아요. 계산에서 흐름이 무거웠는지 가벼웠는지만 말해요",
+        ]
+      : lines),
   ];
 }
 
@@ -758,4 +770,129 @@ export function bookCheckContext(input: BookContextInput): CheckContext {
     priorSentences: [...(input.priorSentences ?? [])],
     referenceYear: referenceFacts(reading).year,
   };
+}
+
+// ── 장마다 행동의 근거(P22) ───────────────────────────────────────
+
+/** 장 하나의 재료가 말하는 계산값(십신 무리·오행)과 생활 영역. 행동 종류의 반복이 근거 있는지 볼 때 쓴다. */
+export interface ChapterGrounds {
+  tokens: Set<GroundToken>;
+  /** 이 장 재료의 생활 영역(행동을 고칠 때 이 안에서만 고른다) */
+  areas: string[];
+}
+
+/** 이 장이 받는 재료(SECTIONS)와 같은 계산값에서 근거를 모은다. 서두는 행동 칸이 없다. */
+export function chapterGrounds(reading: FullReading, plan: BookPlan, id: ChapterId): ChapterGrounds {
+  const tokens = new Set<GroundToken>();
+  const areas: string[] = [];
+  const area = (text: string) => {
+    if (!areas.includes(text)) areas.push(text);
+  };
+  const { story, luck } = reading;
+  const dm = story.dayMaster.element;
+  const element = (e: Element) => {
+    const meaning = elementMeaning(dm, e);
+    tokens.add(e).add(meaning.category);
+    area(meaning.long);
+  };
+  const pillar = (ganZhi: string | undefined, childhood = false) => {
+    if (!ganZhi) return;
+    const plain = plainLuck(reading, ganZhi);
+    for (const e of plain.elements) tokens.add(e);
+    if (childhood) return;
+    for (const c of plain.areas) tokens.add(c);
+    for (const words of [...plain.sides.support, ...plain.sides.burden]) area(words);
+  };
+  const good = () => {
+    const facts = goodFacts(reading);
+    for (const e of facts.secondary ? [facts.primary, facts.secondary] : [facts.primary]) element(e);
+  };
+  const category = (target: TenGod | Category): Category =>
+    target in TEN_GOD_WORDS ? (axisOfTenGod(target as TenGod) as Category) : (target as Category);
+  switch (id) {
+    case "intro":
+      break;
+    case "question":
+      good();
+      pillar(luck.currentDecade?.ganZhi);
+      break;
+    case "months":
+      good();
+      windowFacts(reading).forEach((_, i) => {
+        pillar(luck.monthly[i]?.ganZhi);
+      });
+      break;
+    case "years":
+      for (const year of [luck.annualYear, luck.annualYear + 1]) {
+        pillar(luck.annualOutlook.find((r) => r.year === year)?.ganZhi);
+      }
+      break;
+    case "theme": {
+      good();
+      const order = (Object.keys(story.force.byCategory) as Category[]).sort(
+        (a, b) => story.force.byCategory[b] - story.force.byCategory[a],
+      );
+      for (const c of [order[0], order[1], order.at(-1)]) if (c) tokens.add(c);
+      break;
+    }
+    case "contrast-life": {
+      const { structure, skeleton } = story;
+      for (const check of [...structure.helpers, ...structure.breakers]) {
+        tokens.add(category(check.target));
+        area(targetWord(check.target));
+      }
+      tokens.add(category(skeleton.monthTenGod));
+      break;
+    }
+    case "contrast-times": {
+      const { hardship, peace, current } = plan.contrast;
+      for (const d of [hardship, peace, current]) {
+        pillar(d?.ganZhi, d?.when === "past" && d.lifeStage === "childhood");
+      }
+      break;
+    }
+    case "new-decade":
+      pillar(luck.newDecade?.ganZhi);
+      for (const year of plan.newDecade.keyYears) {
+        pillar(luck.annualOutlook.find((r) => r.year === year)?.ganZhi);
+      }
+      break;
+    case "classics":
+      for (const key of Object.keys(story.synthesis.wanted) as WantedKey[]) {
+        for (const e of story.synthesis.wanted[key]) element(e);
+      }
+      break;
+    case "ritual": {
+      const facts = goodFacts(reading);
+      for (const lens of LENS_ORDER) {
+        const key = (Object.keys(LENS_OF_WANTED) as WantedKey[]).find((k) => LENS_OF_WANTED[k] === lens);
+        const wanted = key ? story.synthesis.wanted[key] : [];
+        const e = wanted.includes(facts.primary) ? facts.primary : wanted[0];
+        if (e) {
+          element(e);
+          area(ELEMENT_HABIT[e]);
+        }
+      }
+      element(facts.primary);
+      break;
+    }
+  }
+  return { tokens, areas };
+}
+
+const TEN_GOD_CATEGORY: Record<TenGod, Category> = {
+  비견: "비겁",
+  겁재: "비겁",
+  식신: "식상",
+  상관: "식상",
+  편재: "재성",
+  정재: "재성",
+  편관: "관성",
+  정관: "관성",
+  편인: "인성",
+  정인: "인성",
+};
+
+function axisOfTenGod(god: TenGod): Category {
+  return TEN_GOD_CATEGORY[god];
 }

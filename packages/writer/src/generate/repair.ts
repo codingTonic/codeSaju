@@ -24,8 +24,12 @@ export const SENTENCE_LOCAL: ReadonlySet<string> = new Set([
   "W04:certain-word",
   "W05:unsafe-prediction",
   "W06:off-limits",
+  // P22: 되돌릴 수 없는 행동 권유(P21에서 hard로 넣었으나 여기 빠져 있어 장 다시 쓰기로 갔다)
+  "W06:irreversible",
   "W07:digits",
   "W09:pair-name",
+  // P22: 근거 없이 되풀이한 행동 종류 — 행동 칸 한 문장만 그 장 재료 안의 행동으로 바꾼다
+  "W11:action-kind-ungrounded",
   "W14:kind-forbidden",
   "W15:health-symptom",
   "W15:finance-number",

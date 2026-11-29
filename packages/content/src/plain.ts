@@ -86,6 +86,22 @@ export function luckSides(
 }
 
 /**
+ * 운 기둥 두 글자의 오행과, 보탬·짐으로 작용하는 글자의 십신 무리(P22 — 장마다 행동의 근거를 셀 때 쓴다. 한신은 빼고 같은 것은 한 번).
+ */
+export function luckAreas(
+  dayElement: Element,
+  ganZhi: string,
+  roles: readonly [RoleName, RoleName],
+): { elements: Element[]; areas: Category[] } {
+  const [stem = "", branch = ""] = [...ganZhi];
+  const elements = [stemElement(stem), branchElement(branch)];
+  const areas = elements.flatMap((element, i) =>
+    roles[i] === "한신" ? [] : [categoryOfElement(dayElement, element)],
+  );
+  return { elements: [...new Set(elements)], areas: [...new Set(areas)] };
+}
+
+/**
  * 운 기둥과 타고난 사주의 얽힘 → 뜻을 하나로 고정한 한 줄(없으면 null). P21: 같은 '묶이는 관계'가 장마다 '정체'·'연대'로
  * 반대로 풀렸고, 자리(태어난 달 = 일터)를 AI가 사건처럼 붙였다 → 부딪힘·묶임만, 자리 없이, 정해진 뜻으로. 부딪힘을 먼저 본다.
  * 형·파·해(긴장·서운함·어긋남)는 재료에 넣지 않는다(근거 칸 몫, design.md 5.8).
@@ -270,6 +286,9 @@ export interface PlainLuck {
   readings: string;
   /** 받쳐 주는 쪽·짐이 되는 쪽(생활 영역, P21 — '겉기운·속기운'을 대신함) */
   sides: LuckSides;
+  /** 두 글자의 오행과 보탬·짐인 글자의 십신 무리(P22 행동 근거) */
+  elements: Element[];
+  areas: Category[];
   climate: string | null;
   /** 원국과의 얽힘을 뜻 하나로 고정한 한 줄(부딪힘·묶임만, 자리 없이). 없으면 null */
   tie: string | null;
@@ -286,6 +305,7 @@ export function plainLuck({ chart, story }: Pick<FullReading, "chart" | "story">
     toneKey: lens.toneKey,
     readings: keys.map((key) => `${LENS_WORDS[key]}: ${READING_WORDS[lens.readings[key]]}`).join(" · "),
     sides: luckSides(story.dayMaster.element, ganZhi, lens.roles),
+    ...luckAreas(story.dayMaster.element, ganZhi, lens.roles),
     climate: plainClimate(lens.climate),
     tie: tieLine(lens.relations),
     ties: plainTies(lens.relations).map(plainerTie),

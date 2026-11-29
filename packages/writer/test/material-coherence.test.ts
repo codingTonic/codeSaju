@@ -474,3 +474,40 @@ describe("new checks after the external editorial review (P21)", () => {
     expect(BODY_SYSTEM).not.toContain("일상 비유로 풀어 써요");
   });
 });
+
+describe("childhood decades and lived-experience wording (P22)", () => {
+  it("gives a past childhood decade only the weight of the flow, not adult life areas", () => {
+    let seen = 0;
+    for (const reading of readings) {
+      const plan = buildBookPlan(reading, null);
+      const h = plan.contrast.hardship;
+      if (h?.when !== "past" || h.lifeStage !== "childhood") continue;
+      const call = plan.calls.find((c) => c.chapters.includes("contrast-times"));
+      if (!call) continue;
+      const text = bookMaterial({ reading, plan, call, chapters: ["contrast-times"], concernText: null });
+      const block = text.split("- 고단할 수 있는 시절: ")[1]?.split(/\n- /u)[0] ?? "";
+      expect(block, reading.story.id).toContain("흐름: ");
+      expect(block, reading.story.id).not.toMatch(/받쳐 주는 쪽: |짐이 되는 쪽: |눈여겨볼 점: /u);
+      expect(block, reading.story.id).toContain("어린 시절이라 돈·일·책임 같은 생활 영역으로 풀지 않아요");
+      seen += 1;
+      if (seen >= 15) break;
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it("notes a computed flow told as something the reader lived through", () => {
+    const body: CheckContext = {
+      mode: "body",
+      allowedNumbers: [],
+      concernKind: null,
+      concernText: null,
+      glossedTerms: [],
+      computed: { structureName: "건록격", climatePrimary: "병화" },
+      priorActions: [],
+    };
+    const codes = (text: string) => checkText(text, body).violations.map((v) => [v.rule, v.severity, v.code]);
+    expect(codes("이전 시기에 겪었던 엇갈림이 잦아들어요.")).toEqual([["W15", "soft", "past-experience"]]);
+    expect(codes("계산에서는 엇갈리는 흐름이었어요.")).toEqual([]);
+    expect(BODY_SYSTEM).toContain("계산의 흐름을 독자가 실제로 겪은 일처럼 쓰지 않아요");
+  });
+});

@@ -3,6 +3,7 @@
 import {
   type BookPlan,
   type CallPlan,
+  type ChapterId,
   type ChapterPlan,
   CONCERN_LABELS,
   type Concern,
@@ -119,7 +120,8 @@ ${COMMON_RULES}
 - 서두와 일상의 작은 의식 장을 빼고, 장마다 생활 장면을 '예를 들어 ~라면'으로 한 번 이상 써요. 장면은 자료의 '받쳐 주는 쪽'·'짐이 되는 쪽'·고민 종류 안의 일에서만 고르고, 독자의 직장·가족·형편을 아는 것처럼 쓰지 않아요. 그 장면에서 달리 볼 수 있는 경우도 한 줄 덧붙여요.
 - 본문 문단은 조건과 이유와 생활 장면을 쓰고, 할 일·하지 말 일은 따로 채울 칸에만 써요. 문단에서 칸의 행동을 미리 말하거나 되풀이하지 않아요.
 - 흐름을 말할 때는 어느 시기(그 달·그해·그 10년)의 흐름인지 늘 밝혀요. 달·해·10년의 흐름은 서로 다를 수 있어요. 섞어 쓰지 말고 '10년 전체는 ~, 그해 한 해는 ~'처럼 나눠 말해요.
-- 자료의 '눈여겨볼 점'은 그 뜻 그대로 쓰고, 일터·윗사람·가족 같은 자리를 붙여 사건처럼 만들지 않아요.
+- 자료의 '눈여겨볼 점'은 그 뜻 그대로 쓰고, 일터·윗사람·가족 같은 자리를 붙여 사건처럼 만들지 않아요. '자주 일어나요'처럼 일이 벌어진다고 단정하지 않고 '~하기 쉬워요'로 써요.
+- 계산의 흐름을 독자가 실제로 겪은 일처럼 쓰지 않아요('겪었던 ~', '~을 견뎌 온'). 지나간 시기는 '계산에서는 ~한 흐름이었어요'처럼 말해요.
 - 시제는 자료의 '오늘'을 기준으로 맞춰요. 올해를 '다가오는 해'라고 부르지 않고, 이미 시작된 구간은 '지금 지나는'으로 써요. 남은 기간이 짧으면 그 안에 해 볼 수 있는 일로 좁혀요.
 - '겉기운'·'속기운'·'위 글자'·'아래 글자'·'위아래 기운'이라는 말은 쓰지 않아요. 자료의 '받쳐 주는 쪽'·'짐이 되는 쪽'처럼 생활에서 무엇이 가벼워지고 무거워지는지로 써요. '기운'이라는 말을 한 문단에 거듭 쓰지 말고 생활에서 달라지는 일로 바꿔 써요.
 - 좋은 기운을 두고 보는 법이 갈리면 자료의 '기운마다 보는 법이 말하는 것' 짝과 '언제' 그대로 써요. 보는 법과 기운을 바꿔 붙이거나 자료에 없는 짝을 만들지 않아요.
@@ -371,6 +373,10 @@ export interface BookPromptInput {
   glossedTerms: readonly string[];
   /** 앞 호출·앞 장에서 이미 쓴 행동(W11) */
   priorActions: readonly string[];
+  /** 앞에서 쓴 권하는 행동의 종류와 횟수(P22, "믿을 만한 사람에게 묻기 ×2") */
+  priorKinds?: readonly string[];
+  /** 장마다 재료의 생활 영역(P22 — 행동을 고르는 범위) */
+  groundAreas?: Partial<Record<ChapterId, readonly string[]>>;
   /** 첫 호출: 카드 문장(되풀이 금지) */
   shown: readonly string[];
   /** 앞 호출(기본편·앞 심화편 호출)에서 쓴 장의 요지 — 이미 다룬 해석(되풀이 금지) */
@@ -380,14 +386,33 @@ export interface BookPromptInput {
   feedback: readonly string[];
 }
 
-function chapterBlock(chapter: ChapterPlan): string {
+/** 행동을 받는 칸(P22 — 이 칸이 있는 장에만 '행동은 이 쪽에서' 줄을 준다). */
+const ACTION_FIELDS = new Set([
+  "doOne",
+  "doNot",
+  "stopCondition",
+  "windows",
+  "years",
+  "hardship",
+  "peace",
+  "now",
+  "steady",
+  "keyYears",
+  "segments",
+  "rituals",
+]);
+
+function chapterBlock(chapter: ChapterPlan, areas: readonly string[] = []): string {
   const [from, to] = requestedLength(chapter.length);
-  const fields = fieldKeys(chapter).map((key) => FIELD_GUIDES[key] ?? key);
+  const keys = fieldKeys(chapter);
+  const fields = keys.map((key) => FIELD_GUIDES[key] ?? key);
+  const acts = areas.length > 0 && keys.some((key) => ACTION_FIELDS.has(key));
   return [
     `## ${chapter.id} — 예정 제목: ${chapter.title}`,
     `- 분량: 문단 합계 공백 포함 ${count(from)}~${count(to)}자(공백 포함 ${count(chapter.floor)}자보다 짧거나 ${count(lengthCeiling(chapter.length))}자보다 길면 다시 써야 해요). 문단 ${paragraphTarget(chapter.length)}개 이상, 문단마다 네다섯 문장(공백 포함 ${PARAGRAPH_CHARS[0]}~${PARAGRAPH_CHARS[1]}자)으로 쓰면 맞아요. 따로 채울 칸의 글은 이 분량에 들지 않아요.`,
     ...(fields.length > 0 ? [`- 따로 채울 칸: ${fields.join(" / ")}`] : []),
     ...(chapter.focus ? [`- 이 장의 초점: ${chapter.focus}`] : []),
+    ...(acts ? [`- 이 장의 행동은 자료가 말하는 이 쪽에서 골라요: ${areas.join(" · ")}`] : []),
     ...chapter.guide.map((g) => `- 주의: ${g}`),
   ].join("\n");
 }
@@ -400,7 +425,9 @@ export function bookPrompt(input: BookPromptInput): string {
   const shape = `{${ids.map((id) => `"${id}": {"title": "장 제목", "paragraphs": ["문단"], "evidenceIds": ["근거 id"], …장 칸}`).join(", ")}}`;
   return join([
     `사주 풀이 책 ${partWord}의 장을 써 주세요.${nickname ? ` 독자는 '${nickname}' 님이에요(본문에서 가끔 '${nickname} 님'으로 불러도 돼요).` : ""}`,
-    ["# 이번에 쓸 장(이 순서대로)", ...chapters.map(chapterBlock)].join("\n\n"),
+    ["# 이번에 쓸 장(이 순서대로)", ...chapters.map((c) => chapterBlock(c, input.groundAreas?.[c.id]))].join(
+      "\n\n",
+    ),
     ["# 자료(쉬운 말로 정리한 계산 결과 — 이름표는 글에 옮기지 않아요)", material].join("\n"),
     list("# 허용 숫자(계산값 — 이 밖에는 작은 일상 수량만, 그 밖의 수는 한글로)", [
       call.allowedNumbers.join(", "),
@@ -409,6 +436,10 @@ export function bookPrompt(input: BookPromptInput): string {
     list("# 고민 종류 주의", kindGuards),
     list("# 이미 괄호 풀이를 붙인 용어(다시 괄호를 달지 않아요)", input.glossedTerms),
     list("# 이미 쓴 행동(같은 행동을 다시 쓰지 않아요)", input.priorActions),
+    list(
+      "# 이미 쓴 행동의 종류(같은 종류는 이 장의 자료에 근거가 있을 때만 다시 쓰고, 그때는 앞 장과 다른 상황·다른 때로 써요. 겹치지 않으려고 자료에 없는 새 조언을 만들지는 않아요)",
+      input.priorKinds ?? [],
+    ),
     list("# 이미 카드로 보여 준 문장(그대로 되풀이하지 않아요)", input.shown),
     list(
       "# 이미 다룬 해석(앞 장에서 쓴 요지 — 같은 해석·같은 문장을 되풀이하지 말고, 이 장의 초점에 맞는 새 이야기로 더 깊이 써요)",

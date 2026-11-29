@@ -1,5 +1,24 @@
 // AI 글 생성: 공급자 추상화 · 호출별 JSON 계약 · 재료 · 프롬프트 · 숏폼/책 생성 순서.
-export { type BookOptions, coveredLines, type DeepOptions, writeBookBasic, writeBookDeep } from "./book.ts";
+export {
+  ACTION_KINDS,
+  type ActionGroup,
+  type ActionKindId,
+  type ActionTag,
+  actionGroup,
+  actionKind,
+  classifyAction,
+  type GroundToken,
+  isGrounded,
+  kindSummary,
+} from "./action-kinds.ts";
+export {
+  type BookOptions,
+  chapterTags,
+  coveredLines,
+  type DeepOptions,
+  writeBookBasic,
+  writeBookDeep,
+} from "./book.ts";
 export { CallBudget, MAX_ATTEMPTS, READING_BUDGET } from "./budget.ts";
 export { FakeProvider, type FakeReply } from "./fake-provider.ts";
 export {
@@ -14,7 +33,9 @@ export { toProviderSchema } from "./json-schema.ts";
 export {
   bookCheckContext,
   bookMaterial,
+  type ChapterGrounds,
   cardLines,
+  chapterGrounds,
   computedValues,
   videoCheckContext,
   videoMaterial,

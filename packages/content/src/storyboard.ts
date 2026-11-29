@@ -1,10 +1,12 @@
 // ② 숏폼 장면 계획. 장면·배역·그림은 계산이 정하고, AI는 장면마다 자막만 쓴다. docs/content/design.md 3장.
 // AI에 주는 재료(material)는 쉬운 말 · 한자 0자 · 숫자는 자막 허용 연도만. 도움 카드(띠·해·달)는 화면이 그린다.
+// 10년(대운)은 '십 년'으로, 다가오는 구간은 절기 이름 없이 '이번 달·다음 달·새해 첫 달'로 준다 — 일반 독자는
+// '열 해'와 절기 이름(입동·대설·소한)을 몰랐다(5단계 피드백). 절기 이름은 문 장면 그림(날짜 아래 작은 글씨)에만 있다.
 import { attachParticle, type Element } from "@paseo/saju-core";
 import { CONCERN_LABELS, type Concern, type ConcernKind } from "./concern";
 import { goodElement, lifeStage, type NowDecade, nowDecade, referenceYear, windowFacts } from "./facts";
 import type { FullReading } from "./reading";
-import { decadeSpan, elementWord, joinWords, TONE_WORDS } from "./words";
+import { decadeCaption, elementWord, joinWords, monthDay, TONE_WORDS } from "./words";
 
 export type SceneId =
   | "hook"
@@ -26,7 +28,7 @@ export interface CaptionRule {
   maxChars: number;
   /** 한 줄 글자 수 [최소, 최대] */
   lineChars: [number, number];
-  /** 자막에 꼭 들어갈 낱말(세 문의 절기 이름 등) */
+  /** 자막에 꼭 들어갈 낱말(만나는 기운의 낱말, 세 문의 상대 표현 '이번 달'·'다음 달' 등) */
   mustInclude: string[];
 }
 
@@ -51,8 +53,16 @@ export interface HelpCard {
   years: number[];
 }
 
+/** 문 장면이 그리는 문 하나(화면 고정 글 — AI 재료가 아님): 날짜를 크게, 절기 이름을 작게. */
+export interface StoryDoor {
+  name: string;
+  startDate: string;
+}
+
 export interface Storyboard {
   scenes: ScenePlan[];
+  /** 문 장면의 문들(0~3개, windowFacts 순서). 문 장면이 없으면 빈 목록 */
+  doors: StoryDoor[];
   /** 장면 사이 전환 하나의 길이(초) */
   transitionSeconds: number;
   /** 장면 + 전환 합계(초). 상한 60, 목표 58 이하 */
@@ -92,15 +102,15 @@ function rule(seconds: number, lines: [number, number], mustInclude: string[] = 
   return { lines, maxChars, lineChars: CAPTION_LINE_CHARS, mustInclude };
 }
 
-/** 열 해 표기: "2026년부터 열 해"(끝 연도를 붙이면 열한 해로 읽힌다). */
+/** 10년 표기(자막 재료): "2026년부터 이어지는 십 년"(끝 연도를 붙이면 열한 해로 읽힌다, 숫자 10은 자막에 못 쓴다). */
 function yearsText(d: { startYear: number } | null): string {
-  return d ? decadeSpan(d.startYear) : "";
+  return d ? decadeCaption(d.startYear) : "";
 }
 
 /** 고단한 대운이 갈림길 장면의 대운과 같으면 연도를 되풀이하지 않는다(층 안 반복 규칙). */
 function hardshipWhen(hardship: { startYear: number }, now: NowDecade): string {
   if (now.kind !== "after" && now.decade.startYear === hardship.startYear) {
-    return now.kind === "now" ? "지금 열 해" : "곧 시작될 첫 열 해";
+    return now.kind === "now" ? "지금의 십 년" : "곧 시작될 첫 십 년";
   }
   return yearsText(hardship);
 }
@@ -137,7 +147,7 @@ function showsYears(d: CastPick | null): d is CastPick {
 
 /**
  * 자막 허용 연도: 올해 + 지금(또는 첫) 대운 + 고단한·평안한 대운의 시작·끝. 도움 카드의 해는 넣지 않는다.
- * 재료는 끝 연도를 보이지 않지만(decadeSpan) 지금 대운의 끝 연도는 카드 4의 '다음 열 해로 바뀌는 때'라 허용을 유지한다.
+ * 재료는 끝 연도를 보이지 않지만(decadeCaption) 지금 대운의 끝 연도는 카드 4의 '다음 10년 흐름으로 바뀌는 때'라 허용을 유지한다.
  * 먼 노년(76세부터) 대운은 자막에 연도를 쓰지 않으므로 넣지 않는다.
  */
 export function captionYears(reading: FullReading): number[] {
@@ -154,8 +164,8 @@ export function captionYears(reading: FullReading): number[] {
 function hookLine(reading: FullReading, concern: Concern): string {
   if (concern) return `${CONCERN_LABELS[concern.kind]} 고민을 안고 온 오늘`;
   const now = nowDecade(reading);
-  if (now.kind === "now") return `지금 열 해는 ${TONE_WORDS[now.decade.toneKey]}`;
-  if (now.kind === "first") return "곧 시작될 첫 열 해";
+  if (now.kind === "now") return `지금의 십 년은 ${TONE_WORDS[now.decade.toneKey]}`;
+  if (now.kind === "first") return "곧 시작될 첫 십 년";
   return "긴 흐름을 지나온 오늘";
 }
 
@@ -231,10 +241,10 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
         : `${now.decade.ganZhiKo} 대운 갈림길 · ${yearsText(now.decade)}`,
     material:
       now.kind === "now"
-        ? [`지금 열 해: ${yearsText(now.decade)}`, `흐름: ${TONE_WORDS[now.decade.toneKey]}`]
+        ? [`지금의 십 년: ${yearsText(now.decade)}`, `흐름: ${TONE_WORDS[now.decade.toneKey]}`]
         : now.kind === "first"
-          ? [`곧 시작될 첫 열 해: ${yearsText(now.decade)}`, `흐름: ${TONE_WORDS[now.decade.toneKey]}`]
-          : ["열한 번의 큰 흐름을 모두 지나온 시기", "해마다 바뀌는 흐름을 살피는 때"],
+          ? [`곧 시작될 첫 십 년: ${yearsText(now.decade)}`, `흐름: ${TONE_WORDS[now.decade.toneKey]}`]
+          : ["십 년마다 바뀌는 큰 흐름을 모두 지나온 시기", "해마다 바뀌는 흐름을 살피는 때"],
     caption: rule(7, [1, 2]),
   };
 
@@ -263,7 +273,7 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
       mood: "평안",
       visual: peace ? `넓은 들판 · ${yearsText(peace)}` : "작은 길 위의 한 걸음",
       material: !peace
-        ? ["지금 열 해에서 할 일 하나"]
+        ? ["지금의 십 년에서 할 일 하나"]
         : childhood
           ? [`어린 시절의 환경이 평안했을 수 있는 때: ${yearsText(peace)}`, CHILDHOOD_NOTE]
           : [`가장 평안할 수 있는 시절: ${yearsText(peace)}`],
@@ -272,15 +282,19 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
   }
   if (windows.length > 0) {
     const seconds = windows.length === 3 ? 7 : windows.length === 2 ? 6 : 5;
-    const names = windows.map((w) => w.name);
+    // 자막은 절기 이름 대신 상대 표현만(재료·꼭 넣을 낱말 모두). 날짜와 절기 이름은 화면이 문 위에 그린다.
+    const relatives = windows.map((w) => w.relative);
     scenes.push({
       id: "doors",
       name: windows.length === 3 ? "다가오는 세 문" : "다가오는 문",
       seconds,
       mood: "평안",
-      visual: `문 위의 절기 이름: ${names.join(" · ")}`,
-      material: windows.map((w) => `${w.name}: ${TONE_WORDS[w.toneKey]}`),
-      caption: rule(seconds, [1, 2], names),
+      visual: `문 위의 날짜(아래 작은 글씨로 절기 이름): ${windows.map((w) => `${monthDay(w.startDate)}(${w.name})`).join(" · ")}`,
+      material: [
+        ...windows.map((w) => `${w.relative}: ${TONE_WORDS[w.toneKey]}`),
+        "주의: 날짜나 계절 마디의 이름은 쓰지 않고, 위의 말('이번 달' 등)로만 가리켜요.",
+      ],
+      caption: rule(seconds, [1, 2], relatives),
     });
   }
   scenes.push({
@@ -296,6 +310,7 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
   const sceneSeconds = scenes.reduce((sum, s) => sum + s.seconds, 0);
   return {
     scenes,
+    doors: windows.map((w) => ({ name: w.name, startDate: w.startDate })),
     transitionSeconds: TRANSITION_SECONDS,
     totalSeconds: sceneSeconds + TRANSITION_SECONDS * (scenes.length - 1),
     helpCard: cast.helper

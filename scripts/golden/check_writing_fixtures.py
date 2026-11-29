@@ -57,7 +57,9 @@ def main() -> int:
                 if name not in checks | {"structure_mismatch", "climate_mismatch", "empty_field", "solo_overreach",
                                          "health_symptom", "finance_number", "relation_claim", "branch_ten_god",
                                          # 4단계 실측 뒤 추가(03 W18~W20, 2026-11-28)
-                                         "general_law", "abstract_word", "repeated_phrase", "double_space"}:
+                                         "general_law", "abstract_word", "repeated_phrase", "double_space",
+                                         # 5단계 독자 피드백 뒤 추가(03 W21, 2026-11-29)
+                                         "decade_word", "solar_term"}:
                     errors.append(f"{cid}: 모르는 검사 {check}")
         if kind == "regex" and case.get("regex") not in regex_ids:
             errors.append(f"{cid}: lexicon에 없는 정규식 {case.get('regex')}")

@@ -3,7 +3,7 @@ import type { ConcernKind } from "@paseo/content";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CHARACTERS } from "../../src/composition/characters/index.tsx";
-import { STATIC_LABELS } from "../../src/composition/labels.ts";
+import { doorDateLabel, STATIC_LABELS } from "../../src/composition/labels.ts";
 import { allSampleProps } from "../../src/composition/sample-props.ts";
 import { SCENE_COMPONENTS } from "../../src/composition/scenes/index.tsx";
 import { DOOR } from "../../src/composition/scenes/journey.tsx";
@@ -55,7 +55,15 @@ describe("scene components", () => {
           } else {
             for (const line of scene.lines) expect(html, `${scene.id}`).toContain(line);
           }
-          if (scene.id === "doors") for (const door of props.doors) expect(html).toContain(door);
+          if (scene.id === "doors") {
+            // 문 위에는 날짜를 크게("11월 7일"), 그 아래 절기 이름을 작게
+            for (const door of props.doors) {
+              expect(html).toContain(doorDateLabel(door.startDate));
+              expect(html).toMatch(/\d{1,2}월 \d{1,2}일/u);
+              expect(html).toContain(door.name);
+              expect(html.indexOf(doorDateLabel(door.startDate))).toBeLessThan(html.lastIndexOf(door.name));
+            }
+          }
           if (scene.id === "meeting" && props.helpCard) {
             for (const year of props.helpCard.years) expect(html).toContain(String(year));
             expect(html).toContain(props.helpCard.months);
@@ -94,7 +102,7 @@ describe("scene components", () => {
     const zero = { ...noCard, doors: [] };
     const html = renderToStaticMarkup(<VideoFrame video={zero} frame={middleFrame(doors)} />);
     expectClean(html);
-    // 문 아치가 하나도 없다(자막에는 절기 이름이 남아 있을 수 있음).
+    // 문 아치가 하나도 없다(문 위의 날짜·절기 이름도 없다).
     expect(html).not.toContain(` A ${DOOR.width / 2} ${DOOR.width / 2} `);
   });
 

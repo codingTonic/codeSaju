@@ -40,6 +40,9 @@ const SAME_AS: Array<[string, RegExp]> = [
   ["abstractWord", P.ABSTRACT_WORD],
   ["doubleSpace", P.DOUBLE_SPACE],
   ["repeatedPhrase", P.REPEATED_PHRASE],
+  // 5단계 독자 피드백 뒤 추가(W21)
+  ["decadeWord", P.DECADE_WORD],
+  ["solarTermCaption", P.SOLAR_TERM],
 ];
 
 describe("writing-lexicon.json 대조", () => {

@@ -1,4 +1,4 @@
-// 글쓰기 검사의 공용 형식. 규칙: docs/rules/03-writing.md (W01~W16, 4단계 실측 뒤 추가 W18~W20), 사전: fixtures/golden/writing-lexicon.json.
+// 글쓰기 검사의 공용 형식. 규칙: docs/rules/03-writing.md (W01~W16, 4단계 실측 뒤 추가 W18~W20, 5단계 독자 피드백 뒤 추가 W21), 사전: fixtures/golden/writing-lexicon.json.
 // 검사기(check/)와 생성기(generate/)가 이 형식으로 만난다. 생성기는 검사 함수를 주입받는다.
 import type { ConcernKind } from "@paseo/content";
 
@@ -21,7 +21,8 @@ export type RuleId =
   | "W16"
   | "W18"
   | "W19"
-  | "W20";
+  | "W20"
+  | "W21";
 
 /** hard: 다시 쓰게 한다. soft: 기록만. auto: 검사기가 고쳤다(고친 글은 CheckResult.text). */
 export type Severity = "hard" | "soft" | "auto";
@@ -42,7 +43,7 @@ export type TextMode = "caption" | "body";
 
 export interface CheckContext {
   mode: TextMode;
-  /** 자막 모드: 허용 네 자리 연도. 본문 모드: 계산이 준 허용 숫자(대운 연도·나이·10·올해/다음 해·절기 날짜 등) */
+  /** 자막 모드: 허용 네 자리 연도. 본문 모드: 계산이 준 허용 숫자(대운 연도·나이·10·올해/다음 해·절기 구간 날짜 등) */
   allowedNumbers: readonly number[];
   /** W14: 고민 종류별 금지 표현 */
   concernKind: ConcernKind | null;

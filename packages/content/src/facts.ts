@@ -1,5 +1,5 @@
 // 세 층이 같은 말을 하도록 한곳에서 고르는 값. docs/content/design.md 1장 "층 공통 값".
-// 카드·숏폼·책은 이 함수들만 거쳐 '좋은 기운', '지금의 열 해', '오행 지도', '세 절기'를 읽는다.
+// 카드·숏폼·책은 이 함수들만 거쳐 '좋은 기운', '지금의 10년', '오행 지도', '세 절기'를 읽는다.
 import type { Element, ToneKey } from "@paseo/saju-core";
 import type { FullReading } from "./reading";
 import { ELEMENT_ORDER, ganzhiKo } from "./words";
@@ -31,10 +31,10 @@ export function goodElement({ story }: Pick<FullReading, "story">): GoodElement 
   return { primary, basis, secondary };
 }
 
-// ── 열 해의 생애 단계 ──────────────────────────────────────────
+// ── 10년(대운)의 생애 단계 ──────────────────────────────────────────
 
 /**
- * 열 해가 시작하는 세는나이로 본 생애 단계(4단계 실측 뒤 추가).
+ * 10년(대운)이 시작하는 세는나이로 본 생애 단계(4단계 실측 뒤 추가).
  * - childhood(20세 전): 독자가 고르거나 버텨 낸 일이 아니라 '어린 시절의 환경·배경'으로만 말한다.
  * - elder(76세부터): 자막에서 연도를 빼고, 노년의 어려움을 예고하지 않는다(수명을 가정하지 않음 — W05 취지).
  */
@@ -48,7 +48,7 @@ export function lifeStage(startAge: number): LifeStage {
   return startAge >= ELDER_FROM_AGE ? "elder" : "adult";
 }
 
-// ── 지금의 열 해 (H1·H5) ────────────────────────────────────────
+// ── 지금의 10년 (H1·H5) ────────────────────────────────────────
 
 export interface DecadeFacts {
   ganZhiKo: string;
@@ -138,6 +138,9 @@ export function surfaceElements({
 
 // ── 세 절기 (H5) ────────────────────────────────────────────────
 
+/** 숏폼 자막 재료가 절기 이름 대신 쓰는 상대 표현(design 3장). 일반 독자는 절기 이름을 몰랐다(5단계 피드백). */
+export type WindowRelative = "이번 달" | "다음 달" | "그다음 달" | "새해 첫 달";
+
 export interface WindowFacts {
   name: string;
   startDate: string;
@@ -145,11 +148,27 @@ export interface WindowFacts {
   endDate: string;
   ganZhiKo: string;
   toneKey: ToneKey;
+  /** 자막용 상대 표현: 첫 칸 '이번 달', 해가 바뀌는 칸 '새해 첫 달', 그 밖은 '다음 달'·'그다음 달' */
+  relative: WindowRelative;
+}
+
+const RELATIVE_ORDER: readonly WindowRelative[] = ["이번 달", "다음 달", "그다음 달"];
+
+/** 구간의 상대 표현. 앞 구간보다 시작 연도가 크면(해가 바뀌면) '새해 첫 달'. */
+export function windowRelative(
+  index: number,
+  startDate: string,
+  previousStart: string | null,
+): WindowRelative {
+  if (index === 0 || previousStart === null) return "이번 달";
+  if (Number(startDate.slice(0, 4)) > Number(previousStart.slice(0, 4))) return "새해 첫 달";
+  return RELATIVE_ORDER[Math.min(index, RELATIVE_ORDER.length - 1)] ?? "그다음 달";
 }
 
 /** 출처: luck.monthly.slice(0, 3). 첫 칸은 기준일이 든(이미 시작된) 절기다. */
 export function windowFacts({ chart, luck }: Pick<FullReading, "chart" | "luck">): WindowFacts[] {
-  return luck.monthly.slice(0, 3).map((month, index) => {
+  const months = luck.monthly.slice(0, 3);
+  return months.map((month, index) => {
     const flow = chart.monthly[index];
     return {
       name: month.start,
@@ -157,6 +176,7 @@ export function windowFacts({ chart, luck }: Pick<FullReading, "chart" | "luck">
       endDate: flow?.end.datetime.slice(0, 10) ?? month.startDate,
       ganZhiKo: flow?.ganzhiKo ?? ganzhiKo(month.ganZhi),
       toneKey: month.toneKey,
+      relative: windowRelative(index, month.startDate, months[index - 1]?.startDate ?? null),
     };
   });
 }

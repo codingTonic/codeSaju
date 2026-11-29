@@ -16,7 +16,7 @@ export function BookExcerpt() {
       </div>
       <aside className="mt-5 rounded-2xl border border-line px-4 py-3 text-sm">
         <p className="text-xs text-muted">근거</p>
-        <p className="mt-1">월지 묘 · 일간 을목 · 보태면 좋은 기운 쇠</p>
+        <p className="mt-1">태어난 달 묘 · 타고난 날 을목 · 보태면 좋은 기운 쇠</p>
       </aside>
     </article>
   );

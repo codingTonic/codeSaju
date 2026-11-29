@@ -1,7 +1,8 @@
 // 호출마다 AI에 주는 재료(쉬운 말)와 검사 맥락(CheckContext).
 // 보내는 것: 계산 결과·고민(필요한 호출에만)·별명(책만). 생년월일·시각은 보내지 않는다(T16·P02).
 // 재료는 이름표 없는 쉬운 말(W10)·관계 이름 없이 뜻으로(W09)·한자 0자, 숫자는 그 호출의 허용 숫자만(W07).
-// 열 해는 끝 연도 없이 "2026년부터 열 해, 세는나이 35세부터"로 준다(끝 연도를 붙이면 열한 해로 옮겨 썼다 — 4단계 실측).
+// 10년(대운)은 끝 연도 없이 "2026년부터 10년, 한국식 나이 35세부터"(세는나이)로 준다(끝 연도를 붙이면 열한 해로 옮겨 썼다 — 4단계 실측).
+// '열 해'는 쓰지 않는다. 절기 구간은 날짜를 먼저 "11월 7일부터 한 달(입동 무렵)"으로 준다(일반 독자가 '열 해'와 절기 이름을 몰랐다 — 5단계 피드백).
 import {
   AXIS_TOPICS,
   type BookPlan,
@@ -32,6 +33,7 @@ import {
   TEN_GOD_WORDS,
   VERDICT_WORDS,
   windowFacts,
+  windowSpan,
 } from "@paseo/content";
 import type { Category, Element, TenGod, ToneGroup, WantedKey } from "@paseo/saju-core";
 import type { CheckContext } from "../check/types.ts";
@@ -224,19 +226,24 @@ function concernSection(concern: Concern, text: string | null): string[] {
   return lines;
 }
 
+/** 10년의 나이 표기: 세는나이를 일반 독자가 알아듣는 '한국식 나이'로(만 나이와 헷갈리지 않게). */
+function ageText(startAge: number): string {
+  return `한국식 나이 ${startAge}세부터`;
+}
+
 function nowSection(reading: FullReading): string[] {
   const now = nowDecade(reading);
   if (now.kind === "after") {
     return [
-      "지금의 열 해",
-      "- 열한 번의 큰 흐름을 모두 지나온 시기예요. 해마다 바뀌는 흐름을 중심으로 봐요.",
+      "지금의 10년 흐름(대운)",
+      "- 10년마다 바뀌는 큰 흐름을 모두 지나온 시기예요. 해마다 바뀌는 흐름을 중심으로 봐요.",
     ];
   }
-  if (now.kind === "first") return ["지금의 열 해", "- 첫 큰 흐름이 아직 시작되기 전이에요."];
+  if (now.kind === "first") return ["지금의 10년 흐름(대운)", "- 첫 큰 흐름이 아직 시작되기 전이에요."];
   const current = reading.luck.currentDecade;
   return [
-    "지금의 열 해",
-    `- ${decadeSpan(now.decade.startYear)}, 세는나이 ${now.decade.startAge}세부터`,
+    "지금의 10년 흐름(대운)",
+    `- ${decadeSpan(now.decade.startYear)}, ${ageText(now.decade.startAge)}`,
     ...luckLines(reading, current?.ganZhi ?? ""),
   ];
 }
@@ -264,10 +271,10 @@ function focusSection(plan: BookPlan, concern: Concern): string[] {
 }
 
 function windowsSection(reading: FullReading): string[] {
-  const lines = ["다가오는 절기 구간(첫 구간은 이미 시작된 구간)"];
+  const lines = ["다가오는 세 달(날짜마다 한 달씩, 첫 구간은 이미 시작된 구간)"];
   windowFacts(reading).forEach((w, index) => {
     const row = reading.luck.monthly[index];
-    lines.push(`- ${w.name}: ${monthDay(w.startDate)}~${monthDay(w.endDate)}`);
+    lines.push(`- ${windowSpan(w)}: ${monthDay(w.startDate)}~${monthDay(w.endDate)}`);
     if (row) lines.push(...luckLines(reading, row.ganZhi));
   });
   return lines;
@@ -303,7 +310,7 @@ function stageTag(d: StagedDecade): string {
 
 function decadeBlock(reading: FullReading, label: string, d: StagedDecade): string[] {
   return [
-    `- ${label}: ${decadeSpan(d.startYear)}, 세는나이 ${d.startAge}세부터(${WHEN_WORDS[d.when]}${stageTag(d)})`,
+    `- ${label}: ${decadeSpan(d.startYear)}, ${ageText(d.startAge)}(${WHEN_WORDS[d.when]}${stageTag(d)})`,
     ...luckLines(reading, d.ganZhi),
   ];
 }
@@ -323,15 +330,15 @@ function contrastSection(reading: FullReading, plan: BookPlan): string[] {
 
 function newDecadeSection(reading: FullReading, plan: BookPlan): string[] {
   const fresh = plan.newDecade;
-  const lines = [`열 해(${fresh.title})`];
+  const lines = [`10년 흐름(${fresh.title})`];
   const ref = reading.luck.newDecade;
   if (fresh.decade && ref) {
     lines.push(
-      `- 열 해: ${decadeSpan(fresh.decade.startYear)}, 세는나이 ${ref.startAge}세부터`,
+      `- 10년 흐름: ${decadeSpan(fresh.decade.startYear)}, ${ageText(ref.startAge)}`,
       ...luckLines(reading, ref.ganZhi),
     );
   } else {
-    lines.push(`- 큰 흐름이 끝나 올해(${fresh.years[0]}년)부터 열 해를 해마다의 흐름으로 봐요.`);
+    lines.push(`- 큰 흐름이 끝나 올해(${fresh.years[0]}년)부터 10년을 해마다의 흐름으로 봐요.`);
   }
   lines.push("- 흐름이 크게 바뀌는 해:");
   for (const year of fresh.keyYears) {

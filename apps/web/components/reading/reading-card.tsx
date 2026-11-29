@@ -6,7 +6,7 @@ export function ReadingCard({ reading }: { reading: SampleReading }) {
   return (
     <article className="rounded-[28px] border border-line bg-surface p-5">
       <p className="text-xs text-muted">
-        {reading.name} 님의 일간 · {reading.dayMaster}
+        {reading.name} 님의 타고난 날 · {reading.dayMaster}
       </p>
       <h3 className="mt-1 text-[40px] leading-none font-bold tracking-tight">{reading.character}</h3>
       <p className="mt-2 text-sm text-muted">{reading.season}에 태어난 바탕이에요.</p>

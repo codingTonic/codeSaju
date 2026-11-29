@@ -2,12 +2,13 @@ import { elementWord, type ForceVerdict } from "@paseo/saju-core";
 import { describe, expect, it } from "vitest";
 import { buildCards, CARD_COUNT } from "../src/cards.ts";
 import { CONCERN_KINDS } from "../src/concern.ts";
-import { goodElement, nowDecade, referenceYear } from "../src/facts.ts";
+import { goodElement, nowDecade, referenceYear, windowFacts } from "../src/facts.ts";
 import { buildNotices } from "../src/notices.ts";
 import { DIRECTIONS, TEMPERAMENTS } from "../src/temperament.ts";
-import { TONE_BADGES, TONE_WORDS } from "../src/words.ts";
+import { DECADE_GLOSS, monthDay, TONE_BADGES, TONE_WORDS } from "../src/words.ts";
 import {
   CONCERNS,
+  DECADE_WORD,
   goldenReadings,
   KIND_FORBIDDEN,
   particleProblems,
@@ -65,9 +66,13 @@ describe("cards over every golden input", () => {
           ...card.body,
           ...card.badges.flatMap((b) => [b.label, b.text]),
           ...card.notes,
+          ...card.terms.flatMap((t) => [t.term, t.meaning]),
           card.evidence,
         ].join("\n");
         expect(ruleProblems(text), where).toEqual([]);
+        // 일반 독자가 몰랐던 '열 해'는 어떤 칸에도 없다(5단계 피드백 — 10년으로)
+        expect(text, where).not.toMatch(DECADE_WORD);
+        expect(text, where).not.toContain("열 해");
         expect(card.body.length, where).toBeGreaterThan(0);
         for (const sentence of [...card.body, ...card.notes]) {
           expect(sentenceProblems(sentence), where).toEqual([]);
@@ -95,7 +100,7 @@ describe("cards over every golden input", () => {
       const pair = TEMPERAMENTS[reading.story.dayMaster.stemKo as keyof typeof TEMPERAMENTS];
       expect(character?.body, id).toContain(pair[reading.luck.summaryPick.strong ? 0 : 1]);
       expect(
-        character?.notes.some((n) => n.includes("시주를 빼고")),
+        character?.notes.some((n) => n.includes("시각의 두 글자(시주)는 빼고")),
         id,
       ).toBe(!reading.chart.timeKnown);
     }
@@ -117,7 +122,7 @@ describe("cards over every golden input", () => {
         } else if (reading.story.force.absentElements.includes(element)) {
           expect(body, id).toMatch(new RegExp(`${word}[^.]*비어 있어요`));
         } else {
-          expect(body, id).toMatch(new RegExp(`${word}[^.]*속\\(지장간\\)에 있어요`));
+          expect(body, id).toMatch(new RegExp(`${word}[^.]*글자 속에 숨어 있어요`));
         }
       }
       expect(elements?.notes.length ?? 0, id).toBe(reading.luck.elementCountsEstimated ? 1 : 0);
@@ -153,13 +158,45 @@ describe("cards over every golden input", () => {
     expect([...kinds].sort()).toEqual(["after", "first", "now"]);
   });
 
-  it("card 5 shows three solar terms with an action badge each", () => {
+  it("card 4 says '10년' and explains 대운 on the card", () => {
+    for (const { id, reading } of readings) {
+      const decade = buildCards(reading)[3];
+      expect(decade?.title, id).toMatch(/10년 흐름$/u);
+      expect(decade?.terms, id).toEqual([{ term: "대운", meaning: DECADE_GLOSS }]);
+      expect(decade?.body.join(" "), id).toContain("10년");
+      const now = nowDecade(reading);
+      if (now.kind === "now") {
+        expect(decade?.body[0], id).toBe(`${now.decade.startYear}년부터 이어지는 10년 흐름(대운)이에요.`);
+        expect(decade?.evidence, id).toBe(`대운 ${now.decade.ganZhiKo} · ${now.decade.startYear}년부터 10년`);
+      }
+    }
+  });
+
+  it("card 5 leads every line with the start date and keeps the solar term in brackets", () => {
     for (const { id, reading } of readings) {
       const months = buildCards(reading)[4];
+      const windows = windowFacts(reading);
+      expect(months?.title, id).toBe("다가오는 세 달");
       expect(
         months?.badges.map((b) => b.text),
         id,
       ).toEqual(reading.luck.monthly.slice(0, 3).map((m) => TONE_BADGES[m.toneKey]));
+      expect(
+        months?.badges.map((b) => b.label),
+        id,
+      ).toEqual(windows.map((w) => `${monthDay(w.startDate)}부터 (${w.name})`));
+      for (const badge of months?.badges ?? [])
+        expect(badge.label, id).toMatch(/^\d{1,2}월 \d{1,2}일부터 \(/u);
+      // 절기 이름은 괄호 속에만, 큰 글씨·본문은 날짜와 쉬운 말로
+      const first = windows[0];
+      if (first) expect(months?.headline, id).toBe(`${monthDay(first.startDate)}부터 세 달`);
+      for (const text of [months?.headline ?? "", ...(months?.body ?? [])]) {
+        for (const w of windows) expect(text, id).not.toContain(w.name);
+      }
+      expect(
+        months?.terms.map((t) => t.term),
+        id,
+      ).toEqual(["절기"]);
     }
   });
 });
@@ -172,6 +209,7 @@ describe("result notices", () => {
       for (const notice of notices) {
         seen.add(notice.id);
         expect(ruleProblems(notice.text.replace(/\d{4}년/g, "")), id).toEqual([]);
+        expect(notice.text, id).not.toMatch(/시주를|지장간|열 해/u);
         expect(particleProblems(notice.text), id).toEqual([]);
         expect(sentenceProblems(notice.text), id).toEqual([]);
       }

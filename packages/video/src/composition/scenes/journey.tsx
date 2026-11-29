@@ -1,9 +1,11 @@
 // 지금의 갈림길 · 평안한 들판(또는 지금 할 일) · 다가오는 문.
+import { Fragment } from "react";
 import { interpolate } from "remotion";
 import { Character } from "../characters/index.tsx";
+import { doorDateLabel } from "../labels.ts";
 import { ease, pop, wave } from "../motion.ts";
 import { Backdrop, BottomFade, Glow, GROUND_Y } from "../stage.tsx";
-import { Caption, SceneHeader, Tag } from "../text.tsx";
+import { Caption, SceneHeader, SmallLabel, Tag } from "../text.tsx";
 import { COLORS, ELEMENT_COLORS, mix, SEASON_PALETTES, tones } from "../theme.ts";
 import { SceneLayout, type SceneProps } from "./common.tsx";
 
@@ -233,7 +235,7 @@ export function DoorsScene({ video, scene, frame, sceneFrames, intro, fps }: Sce
             const arch = `M ${left} ${bottom} L ${left} ${top + DOOR.width / 2} A ${DOOR.width / 2} ${DOOR.width / 2} 0 0 1 ${left + DOOR.width} ${top + DOOR.width / 2} L ${left + DOOR.width} ${bottom} Z`;
             return (
               <g
-                key={`${doors[i]}${cx}`}
+                key={`${doors[i]?.startDate ?? ""}${cx}`}
                 opacity={Math.min(1, rise)}
                 transform={`translate(0 ${(1 - rise) * 40})`}
               >
@@ -277,17 +279,24 @@ export function DoorsScene({ video, scene, frame, sceneFrames, intro, fps }: Sce
       }
     >
       <SceneHeader title={scene.name} frame={t} />
-      {centers.map((cx, i) => (
-        <Tag
-          key={`label${cx}`}
-          text={doors[i] ?? ""}
-          x={cx}
-          y={top - 64}
-          size={40}
-          weight={700}
-          opacity={interpolate(ease(t, 10 + i * 8, 12), [0, 1], [0, 1])}
-        />
-      ))}
+      {centers.map((cx, i) => {
+        // 문 위: 날짜를 크게, 그 아래 절기 이름을 작게(일반 독자는 절기 이름을 몰랐다 — 5단계 피드백).
+        const door = doors[i];
+        const opacity = interpolate(ease(t, 10 + i * 8, 12), [0, 1], [0, 1]);
+        return door ? (
+          <Fragment key={`label${cx}`}>
+            <Tag
+              text={doorDateLabel(door.startDate)}
+              x={cx}
+              y={top - 96}
+              size={38}
+              weight={700}
+              opacity={opacity}
+            />
+            <SmallLabel text={door.name} x={cx} y={top - 40} opacity={opacity} />
+          </Fragment>
+        ) : null;
+      })}
       <Caption lines={scene.lines} frame={frame} sceneFrames={sceneFrames} fps={fps} />
     </SceneLayout>
   );

@@ -215,3 +215,38 @@ export function Tag({
     </div>
   );
 }
+
+/** 띠 없는 작은 글(문 날짜 아래의 절기 이름 같은 보조 정보). 가운데 기준. */
+export function SmallLabel({
+  text,
+  x,
+  y,
+  color = COLORS.muted,
+  size = 26,
+  opacity = 1,
+}: {
+  text: string;
+  x: number;
+  y: number;
+  color?: string;
+  size?: number;
+  opacity?: number;
+}) {
+  return (
+    <div
+      style={{
+        ...base,
+        left: x,
+        top: y,
+        transform: "translate(-50%, -50%)",
+        fontSize: size,
+        fontWeight: 500,
+        color,
+        opacity,
+        textShadow: "0 2px 8px rgba(5, 6, 6, 0.85)",
+      }}
+    >
+      {text}
+    </div>
+  );
+}

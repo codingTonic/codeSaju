@@ -2,7 +2,7 @@ import type { CardView as Card } from "@paseo/content";
 import type { Element } from "@paseo/saju-core";
 import { ElementBar } from "./element-bar";
 
-/** ① 카드 한 장 (4:5, 공유 이미지 비율). 본문(해요체)과 배지·근거(명사형)를 칸으로 나눈다. */
+/** ① 카드 한 장 (4:5, 공유 이미지 비율). 본문(해요체)과 배지·용어 풀이·근거(명사형)를 칸으로 나눈다. */
 export function CardView({
   card,
   index,
@@ -43,6 +43,11 @@ export function CardView({
         </ul>
       )}
       <div className="mt-auto space-y-1 pt-4">
+        {card.terms.map((term) => (
+          <p key={term.term} className="text-[11px] text-muted">
+            <span className="font-semibold text-fg">{term.term}</span>: {term.meaning}
+          </p>
+        ))}
         {card.notes.map((note) => (
           <p key={note} className="text-[11px] text-muted">
             ※ {note}

@@ -4,7 +4,7 @@
 // - 다시 쓸 장의 문제가 모두 문장 안의 낱말 문제(단정어·숫자 등)면 장 전체 대신 걸린 문장만 다시 받아 끼운다(repair.ts).
 // - 호출이 실패하면 뒤 호출은 보내지 않고 "이어서 쓰기"가 되는 상태로 남긴다(T15·P11). 가짜 글로 채우지 않는다.
 // - 뒤 호출은 앞에서 괄호 풀이를 붙인 용어(W03)와 행동 줄(W11), 앞 장의 요지('이미 다룬 해석')를 받는다.
-//   같은 열 해를 여러 장이 받으면 계획(ChapterPlan.focus)이 장마다 다른 초점을 준다. 앞 장 문장과 거의 같은 문장은 soft 메모(W11 확장).
+//   같은 10년(대운)을 여러 장이 받으면 계획(ChapterPlan.focus)이 장마다 다른 초점을 준다. 앞 장 문장과 거의 같은 문장은 soft 메모(W11 확장).
 // - 장 분량이 권장 최대의 1.3배를 넘으면 장 다시 쓰기, 1.15배를 넘으면 메모(W20).
 import {
   type BookPlan,
@@ -129,7 +129,7 @@ const COVERED_MAX = 24;
 const CONCERN_CHAPTERS: ReadonlySet<ChapterId> = new Set(["question", "theme"]);
 
 /**
- * 앞 장들의 요지(문단 첫 문장 세 개까지). 같은 열 해를 여러 장이 받을 때 앞 장의 해석을 되풀이하지 않게
+ * 앞 장들의 요지(문단 첫 문장 세 개까지). 같은 10년(대운)을 여러 장이 받을 때 앞 장의 해석을 되풀이하지 않게
  * 뒤 호출의 프롬프트에 '이미 다룬 해석'으로 준다. 고민 글을 보내지 않는 호출에는 고민 장의 요지 한 줄만.
  */
 export function coveredLines(chapters: readonly WrittenChapter[], sendsConcernText: boolean): string[] {

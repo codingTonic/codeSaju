@@ -63,16 +63,40 @@ export function yearMonth(isoDate: string): string {
 }
 
 /**
- * 열 해(대운)를 독자에게 보일 때의 표기: "2026년부터 열 해". 끝 연도는 붙이지 않는다 —
- * 끝 연도(= 다음 대운 전환일의 연도)를 붙인 "2026~2036년"·"2026년부터 2036년까지"는 열한 해로 읽힌다(4단계 실측).
+ * 10년(대운)을 독자에게 보일 때의 표기(카드·책 재료): "2026년부터 10년". '열 해'는 쓰지 않는다 — 일반 독자가
+ * 알아듣지 못했다(5단계 피드백). 끝 연도는 붙이지 않는다 — 끝 연도(= 다음 대운 전환일의 연도)를 붙인
+ * "2026~2036년"·"2026년부터 2036년까지"는 열한 해로 읽힌다(4단계 실측).
  */
 export function decadeSpan(startYear: number): string {
-  return `${startYear}년부터 열 해`;
+  return `${startYear}년부터 10년`;
 }
+
+/**
+ * 숏폼 자막 재료의 10년 표기: "2026년부터 이어지는 십 년". 자막은 허용 연도 밖의 아라비아 숫자를 쓰지 않으므로(W07)
+ * '10년' 대신 한글 '십 년'으로 준다. '열 해'는 쓰지 않는다.
+ */
+export function decadeCaption(startYear: number): string {
+  return `${startYear}년부터 이어지는 십 년`;
+}
+
+/** 대운 풀이(카드 4 용어 칸, 책 첫 언급 괄호 풀이와 같은 뜻). */
+export const DECADE_GLOSS = "10년마다 바뀌는 큰 운의 흐름";
+/** 절기 풀이(카드 5 용어 칸, 책 첫 언급). */
+export const SOLAR_TERM_GLOSS = "계절이 바뀌는 마디";
 
 /** "2026-11-07" → "11월 7일" */
 export function monthDay(isoDate: string): string {
   return `${Number(isoDate.slice(5, 7))}월 ${Number(isoDate.slice(8, 10))}일`;
+}
+
+/** 날짜를 앞에 둔 절기 구간 표기(카드 5 줄): "11월 7일부터 (입동)". 절기 이름은 괄호 속 보조 정보. */
+export function windowLabel(window: { name: string; startDate: string }): string {
+  return `${monthDay(window.startDate)}부터 (${window.name})`;
+}
+
+/** 책 재료의 절기 구간 표기: "11월 7일부터 한 달(입동 무렵)". */
+export function windowSpan(window: { name: string; startDate: string }): string {
+  return `${monthDay(window.startDate)}부터 한 달(${window.name} 무렵)`;
 }
 
 export type Axis = "비겁" | "식상" | "재성" | "관성" | "인성";

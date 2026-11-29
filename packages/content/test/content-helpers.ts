@@ -55,6 +55,16 @@ export const KIND_FORBIDDEN: Record<string, RegExp> = Object.fromEntries(
     .filter(([, rule]) => isPattern(rule))
     .map(([kind, rule]) => [kind, compile(rule)]),
 );
+/** W21: '열 해'(두 모드)와 자막의 절기 이름 — 사전 패턴 그대로. */
+export const DECADE_WORD = compile(lexicon.regex.decadeWord);
+export const SOLAR_TERM = compile(lexicon.regex.solarTermCaption);
+/** 스물네 절기 이름(자막 재료에 이 낱말이 한 글자도 섞이지 않는지 볼 때). */
+export const SOLAR_TERM_NAMES = [
+  ..."입춘 우수 경칩 춘분 청명 곡우 입하 소만 망종 하지 소서 대서 입추 처서 백로 추분 한로 상강 입동 소설 대설 동지 소한 대한".split(
+    " ",
+  ),
+];
+
 /** 점수·백분율처럼 보이는 표기(W06 보강). */
 export const SCORE_LIKE = /\d+\s*(?:점|%)|퍼센트/u;
 

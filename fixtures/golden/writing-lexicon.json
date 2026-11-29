@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "revised": "2026-11-28 — claudedocs/review-phase0-resolution.md (리뷰 H1·H2·H3·H4·H6, L5, M4 반영) · 2026-11-28 4단계 실측 뒤 W18~W20 패턴 추가(regex.generalLaw·abstractWord·doubleSpace·repeatedPhrase)",
+  "revised": "2026-11-28 — claudedocs/review-phase0-resolution.md (리뷰 H1·H2·H3·H4·H6, L5, M4 반영) · 2026-11-28 4단계 실측 뒤 W18~W20 패턴 추가(regex.generalLaw·abstractWord·doubleSpace·repeatedPhrase) · 2026-11-29 5단계 독자 피드백 뒤 W21 패턴 추가(regex.decadeWord·solarTermCaption)",
   "written": "2026-11-28",
   "doc": "docs/rules/03-writing.md",
   "sources": {
@@ -417,6 +417,28 @@
       "kind": "repeated_phrase",
       "allowed": {"pattern":"^(?:한\\s+[가-힣]+|[가-힣]+씩|천천히|하루|하나|조금|가만히|오래|멀리|자꾸|사이|구석|군데|마디|조각|가지|송이|차근차근)$","flags":"u"},
       "use": "W20 hard(문장 안). 그룹1(한 낱말~네 낱말)이 공백만 두고 바로 되풀이되면 위반, 둘째 것 뒤 조사는 허용. 그룹1이 allowed(첩어)에 맞거나 한 글자 낱말 하나면 넘긴다."
+    },
+    "decadeWord": {
+      "pattern": "(?<![가-힣])열\\s?해(?=[^가-힣]|$|[는가를의에도와로만예]|마다|부터|동안)",
+      "flags": "gu",
+      "original": null,
+      "source": "03 W21 (added 2026-11-29, phase 5 reader feedback — 일반 독자가 '열 해'와 절기 이름을 몰랐다)",
+      "scope": "generic",
+      "origin": "added",
+      "kind": "decade_word",
+      "use": "W21 hard(두 모드, 문장 안 — 문장 고치기 대상). '열 해'(띄어 쓰지 않은 '열해' 포함) 뒤가 비한글·글 끝이거나 조사(는·가·를·의·에·도·와·로·만·예요, 마다·부터·동안)일 때. 본문은 '10년', 자막은 '십 년'으로 고친다. '열 해결책'처럼 낱말 조각은 넘긴다.",
+      "knownMisses": ["'열 해' 대신 쓴 다른 옛말(예: '십 년 세월')은 보지 않는다 — 본체는 프롬프트"]
+    },
+    "solarTermCaption": {
+      "pattern": "(?<![가-힣])(?:입춘|우수|경칩|춘분|청명|곡우|입하|소만|망종|하지(?![도는만]|\\s*(?:않|말|마|못|아니))|소서|대서|입추|처서|백로|추분|한로|상강|입동|소설|대설|동지|소한|대한(?<!에\\s?대한)|절기)(?=[^가-힣]|$|[을를이가은는과와의도로에엔만]|부터|까지|처럼|무렵|마다)",
+      "flags": "gu",
+      "original": null,
+      "source": "03 W21 (added 2026-11-29, phase 5 reader feedback — 일반 독자가 '열 해'와 절기 이름을 몰랐다)",
+      "scope": "generic",
+      "origin": "added",
+      "kind": "solar_term",
+      "use": "W21 hard(자막 모드만, 문장 안). 스물네 절기 이름과 '절기'라는 말 — 낱말 첫머리이고 뒤가 비한글·글 끝·조사(을·를·이·가·은·는·과·와·의·도·로·에·엔·만, 부터·까지·처럼·무렵·마다)일 때. 일상어 겹침은 넘긴다: '하지 않아요·하지만·하지도·하지는'(하지), '~에 대한'(대한), '우수한'·'대한민국'(뒤가 한글). 자막은 '이번 달·다음 달·새해 첫 달'로 가리킨다.",
+      "knownMisses": ["'소설을 읽어요'·'우수 사원'·'동지와 함께'처럼 절기 이름과 같은 일상어는 잡는다(자막에서는 드묾 — 오탐)"]
     }
   },
   "lists": {

@@ -1,4 +1,4 @@
-// fixtures/golden/writing-cases.jsonl 376개 사례(0단계 352개 + 4단계 실측 뒤 추가한 W18~W20 24개)를 모두 돌린다. 사례마다 셋 중 하나:
+// fixtures/golden/writing-cases.jsonl 389개 사례(0단계 352개 + 4단계 실측 뒤 추가한 W18~W20 24개 + 5단계 독자 피드백 뒤 추가한 W21 13개)를 모두 돌린다. 사례마다 셋 중 하나:
 // - 실행: 기대값과 같아야 함
 // - 결정 반영 실행: 결정(T10~T13, docs/decisions.md)으로 판정이 바뀐 사례 — 바뀐 기대값과 이유를 아래 OVERRIDES에 적었다
 // - 건너뜀: 이유 분류(product-specific / not-applicable-decision / structural-handled-by-generator)와 이유 문장이 있어야 함
@@ -336,8 +336,8 @@ const outcomes = cases.map((c) => ({ c, outcome: classify(c) }));
 const executed = outcomes.filter(({ outcome }) => outcome.kind !== "skip");
 
 describe("writing-cases.jsonl", () => {
-  it("376개 사례가 모두 실행되거나 이유와 함께 건너뛴다", () => {
-    expect(cases).toHaveLength(376);
+  it("389개 사례가 모두 실행되거나 이유와 함께 건너뛴다", () => {
+    expect(cases).toHaveLength(389);
     const counts = new Map<string, number>();
     for (const { outcome } of outcomes) {
       const key = outcome.kind === "skip" ? `skip:${outcome.category}` : outcome.kind;

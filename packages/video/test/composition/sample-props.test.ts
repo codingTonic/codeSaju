@@ -1,4 +1,4 @@
-// 견본 자막이 자막 규칙(W01~W20, 자막 모드)을 지키는지 4단계 검사기로 확인한다.
+// 견본 자막이 자막 규칙(W01~W21, 자막 모드)을 지키는지 4단계 검사기로 확인한다.
 import { buildStoryboard, computeReading } from "@paseo/content";
 import { checkCaptionLines, checkText, videoCheckContext } from "@paseo/writer";
 import { describe, expect, it } from "vitest";
@@ -51,7 +51,7 @@ describe("sample props", () => {
             ? {
                 ...plan.caption,
                 maxChars: Math.min(44, Math.floor(doorsScenePlan(props.doors.length).seconds * 6.3)),
-                mustInclude: props.doors,
+                mustInclude: plan.caption.mustInclude.slice(0, props.doors.length),
               }
             : plan.caption;
         expect(checkCaptionLines(scene.lines, { id: scene.id, caption }), scene.id).toEqual([]);

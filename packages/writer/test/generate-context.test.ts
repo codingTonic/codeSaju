@@ -1,18 +1,21 @@
 // 개인정보(T16·P02·P11)와 호출별 검사 맥락(허용 숫자·W03·W08)을 정답 입력으로 확인한다.
-import { buildBookPlan, buildStoryboard, type FullReading, ganzhiKo } from "@paseo/content";
+import { buildBookPlan, buildStoryboard, type FullReading, ganzhiKo, windowFacts } from "@paseo/content";
 import type { GoldenInput } from "@paseo/golden";
 import { describe, expect, it } from "vitest";
+import { DECADE_WORD, SOLAR_TERM } from "../src/check/patterns.ts";
 import {
   bookCheckContext,
   bookMaterial,
   CallBudget,
   type ConcernInput,
+  cardLines,
   computedValues,
   FakeProvider,
   type GenerateJsonRequest,
   resolveConcern,
   videoCheckContext,
   videoMaterial,
+  videoPrompt,
   writeBookBasic,
   writeBookDeep,
   writeVideoScript,
@@ -104,6 +107,39 @@ describe("privacy: what is sent to the AI", () => {
         }
         const board = buildStoryboard(reading, state);
         if (board) expect(videoMaterial(board)).not.toMatch(/\p{Script=Han}/u);
+      }
+    }
+  });
+});
+
+describe("plain words for a general reader (5단계 피드백)", () => {
+  it("never sends '열 해' in material, and keeps solar term names out of the whole caption prompt", () => {
+    for (const index of SAMPLES) {
+      const { reading } = goldenReading(index);
+      for (const concern of CONCERNS) {
+        const { concern: state, text: concernText } = resolveConcern(concern);
+        const plan = buildBookPlan(reading, state);
+        for (const call of plan.calls) {
+          const material = bookMaterial({ reading, plan, call, chapters: call.chapters, concernText });
+          expect(material).not.toMatch(DECADE_WORD);
+          // 절기 구간은 날짜를 먼저 쓰고 이름은 '무렵' 괄호 보조로만
+          for (const w of windowFacts(reading)) {
+            for (const line of material.split("\n").filter((l) => l.includes(w.name))) {
+              expect(line).toMatch(/^- \d{1,2}월 \d{1,2}일부터 한 달\(/u);
+            }
+          }
+        }
+        const board = buildStoryboard(reading, state);
+        if (!board) continue;
+        // 자막 호출이 받는 글(재료·이미 보여 준 카드 문장)에는 '열 해'도 절기 이름도 없다. 지시문의 금지 안내는 빼고 본다.
+        const material = videoMaterial(board);
+        const shown = cardLines(reading, state);
+        for (const text of [material, ...shown]) {
+          expect(text).not.toMatch(DECADE_WORD);
+          expect(text).not.toMatch(SOLAR_TERM);
+        }
+        const prompt = videoPrompt({ board, concern: state, material, shown, feedback: [] });
+        for (const w of windowFacts(reading)) expect(prompt).not.toContain(w.name);
       }
     }
   });

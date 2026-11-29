@@ -16,7 +16,7 @@ export interface Span {
 /**
  * 문장 안에서 끝나는 hard 규칙(규칙:코드). 검사기 정규식이 낱말·어미·숫자 하나를 보는 것들.
  * W01 해요체, W02 한자, W04 단정어, W05 사건·건강 확정, W06 점수·부적 등, W07 숫자, W09 관계 이름,
- * W14 고민 종류별 금지 표현, W15 증상 단정·금액 숫자, W18 일반론, W20 붙은 낱말 중복.
+ * W14 고민 종류별 금지 표현, W15 증상 단정·금액 숫자, W18 일반론, W20 붙은 낱말 중복, W21 '열 해'·자막의 절기 이름.
  */
 export const SENTENCE_LOCAL: ReadonlySet<string> = new Set([
   "W01:formal-ending",
@@ -31,6 +31,8 @@ export const SENTENCE_LOCAL: ReadonlySet<string> = new Set([
   "W15:finance-number",
   "W18:general-law",
   "W20:repeated-phrase",
+  "W21:decade-word",
+  "W21:solar-term",
 ]);
 
 export function isSentenceLocal(violation: Violation): boolean {

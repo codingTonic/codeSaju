@@ -9,7 +9,7 @@ import {
 import { type Concern, type ConcernKind, type SafetyNote, safetyNotesFor } from "./concern";
 import { type DecadeFacts, decadeFacts, type LifeStage, lifeStage, windowFacts } from "./facts";
 import type { FullReading } from "./reading";
-import { AXIS_TOPICS, type Axis, axisOf } from "./words";
+import { AXIS_TOPICS, type Axis, axisOf, windowSpan } from "./words";
 
 export type ChapterId =
   | "intro"
@@ -46,7 +46,7 @@ export interface ChapterPlan {
   /** 장별 금지·주의(프롬프트) */
   guide: string[];
   /**
-   * 같은 열 해를 여러 장이 받을 때(예: 평안한 시절 = 지금 = 막 시작된 열 해) 이 장이 맡는 초점(프롬프트).
+   * 같은 10년(대운)을 여러 장이 받을 때(예: 평안한 시절 = 지금 = 막 시작된 10년) 이 장이 맡는 초점(프롬프트).
    * 겹치지 않으면 null. 장마다 다른 초점을 줘서 같은 해석이 장마다 되풀이되지 않게 한다(4단계 실측 뒤 추가).
    */
   focus: string | null;
@@ -85,7 +85,7 @@ export interface ContrastTimes {
 export type NewDecadeMode = "fresh" | "next" | "remaining";
 
 export interface NewDecadePlan {
-  /** fresh: 시작한 지 두 해가 안 된 지금 대운 · next: 다음 대운 · remaining: 대운이 끝나 올해부터 열 해 */
+  /** fresh: 시작한 지 두 해가 안 된 지금 대운 · next: 다음 대운 · remaining: 대운이 끝나 올해부터 10년 */
   mode: NewDecadeMode;
   decade: DecadeFacts | null;
   years: number[];
@@ -181,9 +181,9 @@ export function contrastTimes({ story, cast }: Pick<FullReading, "story" | "cast
   };
   const missing: Record<ContrastMode, string | null> = {
     both: null,
-    "hardship-only": "전체 대운 흐름 중에는 크게 평안한 시절이 뚜렷하지 않아요.",
-    "peace-only": "전체 대운 흐름 중에는 크게 무거운 시절이 뚜렷하지 않아요.",
-    neither: "전체 대운 흐름 중에는 크게 치우친 시절이 뚜렷하지 않아요.",
+    "hardship-only": "계산된 큰 흐름(대운) 가운데 크게 평안한 시절은 뚜렷하지 않아요.",
+    "peace-only": "계산된 큰 흐름(대운) 가운데 크게 무거운 시절은 뚜렷하지 않아요.",
+    neither: "계산된 큰 흐름(대운) 가운데 크게 치우친 시절은 뚜렷하지 않아요.",
   };
   return { mode, hardship, peace, current, title: titles[mode], missingLine: missing[mode] };
 }
@@ -213,16 +213,16 @@ export function lifeStageGuide(contrast: ContrastTimes): string[] {
   return lines;
 }
 
-/** 같은 열 해를 받는 장마다 맡길 초점(겹칠 때만 쓴다). */
+/** 같은 10년(대운)을 받는 장마다 맡길 초점(겹칠 때만 쓴다). */
 export const CHAPTER_FOCUS: Partial<Record<ChapterId, string>> = {
   question:
-    "이 장의 초점은 지금 고민에서 내릴 결정 하나예요. 같은 열 해를 다른 장도 다루니 열 해의 성격은 한두 문장으로만 짚고, 결정의 근거와 조건에 분량을 써요.",
+    "이 장의 초점은 지금 고민에서 내릴 결정 하나예요. 같은 10년 흐름을 다른 장도 다루니 그 10년의 성격은 한두 문장으로만 짚고, 결정의 근거와 조건에 분량을 써요.",
   theme:
-    "이 장의 초점은 고민 종류에서 되풀이되는 모양과 쓰는 기준이에요. 열 해의 성격은 한 문장으로만 짚고, 앞 장에서 다룬 결정·해석을 되풀이하지 않아요.",
+    "이 장의 초점은 고민 종류에서 되풀이되는 모양과 쓰는 기준이에요. 10년 흐름의 성격은 한 문장으로만 짚고, 앞 장에서 다룬 결정·해석을 되풀이하지 않아요.",
   "contrast-times":
-    "이 장의 초점은 이 열 해가 타고난 사주(태어날 때 받은 기운)와 왜 다르게 느껴지는지예요. 타고난 기운과 열 해의 기운을 맞대어 비교하고, 해마다의 흐름·전환이 큰 해·초반·중반·후반 구간은 새 열 해 장 몫으로 남겨요.",
+    "이 장의 초점은 이 10년 흐름이 타고난 사주(태어날 때 받은 기운)와 왜 다르게 느껴지는지예요. 타고난 기운과 그 10년의 기운을 맞대어 비교하고, 해마다의 흐름·전환이 큰 해·초반·중반·후반 구간은 새 10년 장 몫으로 남겨요.",
   "new-decade":
-    "이 장의 초점은 전환이 큰 해와 초반·중반·후반 구간이에요. 열 해 전체의 성격(위·아래 글자가 보탬인지 짐인지 같은 해석)은 앞 장에서 다뤘으니 한 문장으로만 짚어요.",
+    "이 장의 초점은 전환이 큰 해와 초반·중반·후반 구간이에요. 10년 전체의 성격(위·아래 글자가 보탬인지 짐인지 같은 해석)은 앞 장에서 다뤘으니 한 문장으로만 짚어요.",
 };
 
 /** 장마다 재료로 받는 대운(전환일로 구분). 1·4장은 지금 대운, 6장은 대조 대운, 7장은 새 대운. */
@@ -267,7 +267,7 @@ function assignFocus(
   }
 }
 
-// ── 7장: 새 대운 열 해 ─────────────────────────────────────────
+// ── 7장: 새 10년(대운) ─────────────────────────────────────────
 
 function majority(groups: ToneGroup[]): ToneGroup {
   const count = (g: ToneGroup) => groups.filter((x) => x === g).length;
@@ -316,9 +316,9 @@ export function newDecadePlan(reading: Pick<FullReading, "chart" | "luck">): New
     toneGroup: majority(rows.slice(from, to).map((r) => groupOf(r?.toneKey))),
   }));
   const titles: Record<NewDecadeMode, string> = {
-    fresh: "막 시작된 열 해",
-    next: "다가올 새 대운 열 해",
-    remaining: "앞으로의 열 해",
+    fresh: "막 시작된 10년",
+    next: "다가올 새 10년 흐름",
+    remaining: "앞으로의 10년",
   };
   return { mode, decade, years, keyYears, segments, title: titles[mode] };
 }
@@ -441,7 +441,7 @@ export function buildBookPlan(reading: FullReading, concern: Concern = null): Bo
       materials: [
         "고민 글과 종류(분석할 데이터 표시)",
         "좋은 기운과 렌즈 합의 정도",
-        "지금 열 해와 올해 흐름",
+        "지금 10년 흐름과 올해 흐름",
       ],
       safety: safetyNotesFor(kind),
       guide: hasTheme ? THEME[kind as Exclude<ConcernKind, "other">].guide : [],
@@ -455,7 +455,7 @@ export function buildBookPlan(reading: FullReading, concern: Concern = null): Bo
     ...size("months"),
     call: callOf("months"),
     fields: [`windows[${windows.length}]: term · doOne · stopCondition`],
-    materials: windows.map((w) => `${w.name} 구간의 흐름과 세 렌즈 읽기`),
+    materials: windows.map((w) => `${windowSpan(w)} 구간의 흐름과 세 렌즈 읽기`),
   });
   add({
     id: "years",
@@ -480,7 +480,7 @@ export function buildBookPlan(reading: FullReading, concern: Concern = null): Bo
       ...size("theme"),
       call: callOf("theme"),
       fields: ["doOne", "doNot", "flipCondition"],
-      materials: ["고민 종류", "좋은 기운", "지금 열 해·올해의 흐름"],
+      materials: ["고민 종류", "좋은 기운", "지금 10년 흐름·올해의 흐름"],
       safety: safetyNotesFor(kind),
       guide: theme.guide,
     });
@@ -634,18 +634,18 @@ function deepTeaser(contrast: ContrastTimes, fresh: NewDecadePlan): string {
   const freshStart = fresh.decade?.startYear;
   const usable = (d: StagedDecade | null): d is StagedDecade =>
     d !== null && d.lifeStage === "adult" && d.startYear !== freshStart;
-  // 열 해는 끝 연도 없이 "1991년부터의 열 해"(끝 연도를 붙이면 열한 해로 읽힌다).
+  // 10년은 끝 연도 없이 "1991년부터의 10년"(끝 연도를 붙이면 열한 해로 읽힌다). '열 해'는 쓰지 않는다(5단계 피드백).
   if (usable(contrast.hardship)) {
-    parts.push(`가장 무거울 수 있는 ${contrast.hardship.startYear}년부터의 열 해`);
+    parts.push(`가장 무거울 수 있는 ${contrast.hardship.startYear}년부터의 10년`);
   } else if (usable(contrast.peace)) {
-    parts.push(`가장 평안할 수 있는 ${contrast.peace.startYear}년부터의 열 해`);
+    parts.push(`가장 평안할 수 있는 ${contrast.peace.startYear}년부터의 10년`);
   }
   parts.push(
     fresh.mode === "fresh"
-      ? "막 시작된 열 해"
+      ? "막 시작된 10년"
       : fresh.mode === "next" && fresh.decade
-        ? `${fresh.decade.startYear}년부터의 새 열 해`
-        : "앞으로의 열 해",
+        ? `${fresh.decade.startYear}년부터의 새 10년`
+        : "앞으로의 10년",
   );
   const [first, second] = parts;
   const subject = second ? `${attachParticle(first ?? "", "과", "와")} ${second}` : (first ?? "");

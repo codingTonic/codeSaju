@@ -1,6 +1,14 @@
 // 숏폼 영상 한 편의 입력(Remotion inputProps). 계산(배역·장면 계획)과 AI 자막을 합친 것.
 // JSON으로 직렬화되어 렌더 워커로 넘어가므로 함수·Date를 담지 않는다. 고민 글은 담지 않는다(결정 P11).
-import type { ConcernKind, FullReading, HelpCard, Mood, SceneId, Storyboard } from "@paseo/content";
+import type {
+  ConcernKind,
+  FullReading,
+  HelpCard,
+  Mood,
+  SceneId,
+  Storyboard,
+  StoryDoor,
+} from "@paseo/content";
 import type { Element } from "@paseo/saju-core";
 
 export const VIDEO_FPS = 30;
@@ -16,6 +24,12 @@ export interface VideoScene {
   /** AI가 쓰고 검사를 통과한 자막 줄 */
   lines: string[];
 }
+
+/**
+ * 다가오는 문 하나: 문 위에 날짜("11월 7일")를 크게, 그 아래 절기 이름을 작게 그린다(일반 독자는 절기 이름을 몰랐다 — 5단계 피드백).
+ * name = 절기 이름(보조), startDate = 구간 시작일 "YYYY-MM-DD".
+ */
+export type VideoDoor = StoryDoor;
 
 export interface VideoProps {
   character: {
@@ -34,8 +48,8 @@ export interface VideoProps {
   /** 모든 층에서 같은 '좋은 기운'(cast.meeting) */
   meeting: Element;
   concernKind: ConcernKind | null;
-  /** 세 문 위의 절기 이름(0~3개) */
-  doors: string[];
+  /** 세 문(0~3개): 문 장면 자막과 같은 구간(장면 계획 Storyboard.doors) */
+  doors: VideoDoor[];
   scenes: VideoScene[];
   transitionSeconds: number;
   /** 화면 도움 카드(띠·달·해). 자막과 별도로 서버가 그린다. */
@@ -85,7 +99,7 @@ export function buildVideoProps(
     burden: cast.burden,
     meeting: cast.meeting,
     concernKind,
-    doors: reading.windows.slice(0, 3),
+    doors: storyboard.doors.slice(0, 3).map((door) => ({ ...door })),
     scenes,
     transitionSeconds: storyboard.transitionSeconds,
     helpCard: storyboard.helpCard,

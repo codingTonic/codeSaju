@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { buildBookPlan, CHAPTER_FOCUS, type ChapterId, totalLength } from "../src/book-plan.ts";
 import { buildCards } from "../src/cards.ts";
 import type { Concern } from "../src/concern.ts";
-import { goodElement, lifeStage, nowDecade, windowFacts } from "../src/facts.ts";
+import { goodElement, lifeStage, nowDecade, windowFacts, windowRelative } from "../src/facts.ts";
+import { computeReading } from "../src/reading.ts";
 import {
   buildStoryboard,
   CAPTION_LINE_CHARS,
@@ -15,10 +16,13 @@ import {
 } from "../src/storyboard.ts";
 import {
   CONCERNS,
+  DECADE_WORD,
   goldenReadings,
   HAN,
   particleProblems,
   ruleProblems,
+  SOLAR_TERM,
+  SOLAR_TERM_NAMES,
   sentenceProblems,
 } from "./content-helpers";
 
@@ -50,11 +54,14 @@ describe("storyboard over every golden input", () => {
         expect(ids, id).not.toContain("concern");
         expect(ids, id).toContain("meadow");
       }
-      // 세 문 장면 = 세 절기 수
+      // 세 문 장면 = 세 절기 수. 자막이 꼭 넣을 말은 절기 이름이 아니라 상대 표현('이번 달'…)
       const windows = windowFacts(reading);
       const doors = board.scenes.find((s) => s.id === "doors");
       if (windows.length === 0) expect(doors, id).toBeUndefined();
-      else expect(doors?.caption.mustInclude, id).toEqual(windows.map((w) => w.name));
+      else {
+        expect(doors?.caption.mustInclude, id).toEqual(windows.map((w) => w.relative));
+        expect(doors?.caption.mustInclude[0], id).toBe("이번 달");
+      }
 
       for (const scene of board.scenes) {
         const where = `${id}/${scene.id}`;
@@ -77,6 +84,13 @@ describe("storyboard over every golden input", () => {
           expect(board.captionYears, where).toContain(Number(run));
         }
         if (board.helpCard) expect(material, where).not.toContain(board.helpCard.months);
+        // 5단계 독자 피드백: 자막 재료에 '열 해'·'10년'(숫자)·절기 이름·'절기'라는 말이 없다. 꼭 넣을 말에도 없다.
+        expect(material, where).not.toMatch(DECADE_WORD);
+        expect(material, where).not.toMatch(SOLAR_TERM);
+        for (const name of [...SOLAR_TERM_NAMES, "절기"]) {
+          expect(material, where).not.toContain(name);
+          expect(caption.mustInclude, where).not.toContain(name);
+        }
         // P11: 공유되는 영상의 자막 재료에는 고민 글을 쓰지 않는다(종류만).
         expect(material, where).not.toMatch(/고민 글|요지/);
       }
@@ -187,6 +201,71 @@ function basicKey(concern: Concern): string {
   const other = concern.kind === "other" ? "-other" : "";
   return (concern.hasText ? "text" : "kind") + other;
 }
+
+describe("plain words for a general reader (5단계 피드백)", () => {
+  it("says '십 년' in caption material for the current or first decade", () => {
+    for (const { id, reading } of readings) {
+      const board = buildStoryboard(reading);
+      const crossroads = board?.scenes.find((s) => s.id === "crossroads")?.material.join(" ") ?? "";
+      const now = nowDecade(reading);
+      if (now.kind !== "after") {
+        expect(crossroads, id).toContain(`${now.decade.startYear}년부터 이어지는 십 년`);
+      } else {
+        expect(crossroads, id).toContain("십 년마다");
+      }
+    }
+  });
+
+  it("labels windows relative to today: this month, then next, and the new year's first month", () => {
+    expect(windowRelative(0, "2026-11-07", null)).toBe("이번 달");
+    expect(windowRelative(1, "2026-12-07", "2026-11-07")).toBe("다음 달");
+    expect(windowRelative(2, "2027-01-05", "2026-12-07")).toBe("새해 첫 달");
+    expect(windowRelative(2, "2027-02-04", "2027-01-05")).toBe("그다음 달");
+    const december = computeReading(
+      {
+        calendar: "solar",
+        year: 1995,
+        month: 3,
+        day: 15,
+        isLeapMonth: false,
+        hour: 10,
+        minute: 30,
+        gender: "female",
+      },
+      "2026-12-20",
+    );
+    expect(windowFacts(december).map((w) => w.relative)).toEqual(["이번 달", "새해 첫 달", "그다음 달"]);
+    for (const { id, reading } of readings) {
+      const relatives = windowFacts(reading).map((w) => w.relative);
+      expect(relatives[0], id).toBe("이번 달");
+      expect(new Set(relatives).size, id).toBe(relatives.length);
+    }
+  });
+
+  it("never writes '열 해' in any book plan text and lets every call say '10년' and the window dates", () => {
+    for (const concern of CONCERNS) {
+      for (const { id, reading } of readings) {
+        const plan = buildBookPlan(reading, concern);
+        const texts = [
+          plan.deepTeaser,
+          plan.contrast.title,
+          plan.contrast.missingLine ?? "",
+          plan.newDecade.title,
+          ...plan.offers,
+          ...plan.chapters.flatMap((c) => [c.title, c.focus ?? "", ...c.materials, ...c.guide]),
+        ];
+        for (const text of texts) expect(text, id).not.toMatch(DECADE_WORD);
+        for (const call of plan.calls) {
+          expect(call.allowedNumbers, id).toContain(10);
+          for (const w of windowFacts(reading)) {
+            expect(call.allowedNumbers, id).toContain(Number(w.startDate.slice(5, 7)));
+            expect(call.allowedNumbers, id).toContain(Number(w.startDate.slice(8, 10)));
+          }
+        }
+      }
+    }
+  });
+});
 
 describe("book plan over every golden input", () => {
   it.each(CONCERNS.map((concern) => [label(concern), concern] as const))("고민 %s", (_label, concern) => {
@@ -320,7 +399,7 @@ describe("book plan over every golden input", () => {
       // 권유 문장에는 어른 시절 대운만 내세운다
       for (const decade of [plan.contrast.hardship, plan.contrast.peace]) {
         if (decade && decade.lifeStage !== "adult") {
-          expect(plan.deepTeaser, id).not.toContain(`${decade.startYear}년부터의 열 해`);
+          expect(plan.deepTeaser, id).not.toContain(`${decade.startYear}년부터의 10년`);
         }
       }
     }

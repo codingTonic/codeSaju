@@ -37,7 +37,7 @@ export const MESSAGES = {
   },
   /** added: 자막 줄 수 */
   lineCount: "{id} 장면 자막은 {min}~{max}줄로 쓰세요. 지금 {n}줄입니다.",
-  /** added: 자막 필수 낱말(만나는 기운의 낱말, 세 문의 절기 이름) */
+  /** added: 자막 필수 낱말(만나는 기운의 낱말, 세 문의 상대 표현 '이번 달'·'다음 달' 등) */
   mustInclude: "{id} 장면 자막에 다음 낱말을 넣으세요: {words}.",
   /** added: W11 (A gemini.py:590 프롬프트 문장을 검사 문구로) */
   repeated:
@@ -63,6 +63,12 @@ export const MESSAGES = {
   /** added 2026-11-28: W11 장 사이 비슷한 문장(soft, 기록만) */
   similarSentence:
     "앞 장의 문장과 거의 같은 문장이 있습니다. 같은 해석을 되풀이하지 마세요. 겹친 문장: {quotes}.",
+  /** added 2026-11-29(5단계 독자 피드백): W21 '열 해' */
+  decadeWord:
+    "‘열 해’라고 쓰지 마세요. 독자가 알아듣기 어렵습니다. 본문은 ‘10년’, 자막은 ‘십 년’으로 씁니다. 고칠 곳: {quotes}.",
+  /** added 2026-11-29: W21 자막의 절기 이름 */
+  solarTerm:
+    "자막에 절기 이름이나 ‘절기’라는 말을 쓰지 마세요. 재료의 ‘이번 달’·‘다음 달’·‘새해 첫 달’ 같은 말로 가리킵니다. 고칠 곳: {quotes}.",
   /** added: W02 auto 기록 (B report.rs:1744-1749) */
   classicGloss: "고전 책 이름에 붙은 한자 풀이를 지웠습니다: {names}.",
 } as const;

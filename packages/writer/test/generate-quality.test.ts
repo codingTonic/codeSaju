@@ -1,6 +1,13 @@
 // 4단계 실측(claudedocs/phase4-live-run.md 7·8장) 뒤 더한 생성 쪽 장치: 장 분량 상한(W20), 장마다 다른 초점과
-// '이미 다룬 해석', 장 사이 비슷한 문장(W11 확장 soft), 열 해 표기, 생애 단계(어린 시절·노년), 프롬프트 보강.
-import { buildBookPlan, CHAPTER_FOCUS, computeReading, type FullReading } from "@paseo/content";
+// '이미 다룬 해석', 장 사이 비슷한 문장(W11 확장 soft), 10년 표기('열 해' 없음), 생애 단계(어린 시절·노년), 프롬프트 보강.
+import {
+  buildBookPlan,
+  CHAPTER_FOCUS,
+  computeReading,
+  type FullReading,
+  monthDay,
+  windowFacts,
+} from "@paseo/content";
 import { readGolden, readInputs } from "@paseo/golden";
 import { describe, expect, it } from "vitest";
 import { checkSimilarSentences } from "../src/check/index.ts";
@@ -95,8 +102,8 @@ describe("장 분량 상한 (W20)", () => {
   });
 });
 
-describe("같은 열 해를 받는 장: 초점과 이미 다룬 해석", () => {
-  // 평안한(또는 고단한) 시절 = 지금 = 막 시작된 열 해인 풀이
+describe("같은 10년을 받는 장: 초점과 이미 다룬 해석", () => {
+  // 평안한(또는 고단한) 시절 = 지금 = 막 시작된 10년인 풀이
   const shared = findReading((r) => {
     const plan = buildBookPlan(r, null);
     return (
@@ -177,7 +184,7 @@ describe("같은 열 해를 받는 장: 초점과 이미 다룬 해석", () => {
         violations: [...result.violations, ...checkSimilarSentences(text, context.priorSentences ?? [])],
       };
     };
-    const same = "이 열 해는 위 글자가 하루 님을 돕고 아래 글자가 짐이 되는 흐름이에요.";
+    const same = "이 10년은 위 글자가 하루 님을 돕고 아래 글자가 짐이 되는 흐름이에요.";
     const reply = autoReply((path, value) =>
       path.join(".") === "intro.paragraphs.0" || path.join(".") === "years.paragraphs.0"
         ? `${same} ${String(value)}`
@@ -197,7 +204,7 @@ describe("같은 열 해를 받는 장: 초점과 이미 다룬 해석", () => {
   });
 });
 
-describe("열 해 표기와 생애 단계 (책 재료)", () => {
+describe("10년 표기와 생애 단계 (책 재료)", () => {
   it("never shows a decade with its end year in book material (segments of years may keep ranges)", () => {
     for (const index of [0, 3, 5, 17, 42, 101, 640, 1500]) {
       const { reading: r } = goldenReading(index);
@@ -205,13 +212,20 @@ describe("열 해 표기와 생애 단계 (책 재료)", () => {
       for (const call of plan.calls) {
         const material = bookMaterial({ reading: r, plan, call, chapters: call.chapters, concernText: null });
         expect(material).not.toMatch(/\d+~\d+세|년부터\s*\d{4}년까지/u);
+        // 5단계 독자 피드백: '열 해'·'세는나이' 대신 '10년'·'한국식 나이', 절기 구간은 날짜 먼저
+        expect(material).not.toMatch(/열 해|세는나이/u);
+        for (const w of windowFacts(r)) {
+          if (material.includes(`${w.name} 무렵`)) {
+            expect(material).toContain(`${monthDay(w.startDate)}부터 한 달(${w.name} 무렵)`);
+          }
+        }
         for (const line of material.split("\n").filter((l) => /\d{4}~\d{4}년/u.test(l))) {
           expect(line).toMatch(/^- (?:초반|중반|후반)\(/u);
         }
         for (const line of material
           .split("\n")
-          .filter((l) => /^- (?:열 해|고단할|평안할|지금의 큰 흐름)/u.test(l))) {
-          expect(line).toMatch(/\d{4}년부터 열 해, 세는나이 \d+세부터/u);
+          .filter((l) => /^- (?:10년 흐름|고단할|평안할|지금의 큰 흐름)/u.test(l))) {
+          expect(line).toMatch(/\d{4}년부터 10년, 한국식 나이 \d+세부터/u);
         }
       }
     }
@@ -255,9 +269,19 @@ describe("프롬프트 보강과 예산 기본값", () => {
       expect(system).toContain("'누구에게나 찾아와요'");
       expect(system).toContain("같은 낱말·구절을 바로 이어 두 번 쓰지 않아요");
       expect(system).toContain("'에너지'");
-      expect(system).toContain("'YYYY년부터 열 해'");
+      expect(system).toContain("'열 해'라는 말은 쓰지 않아요");
+      expect(system).toContain("끝 연도를 붙이면 열한 해로 읽혀요");
       expect(system).toContain("어린 시절의 환경·배경");
     }
+  });
+
+  it("tells captions to say '십 년' and relative months, and the book to say '10년' and lead with dates", () => {
+    expect(CAPTION_SYSTEM).toContain("'십 년'으로 써요");
+    expect(CAPTION_SYSTEM).toContain("'절기'라는 말은 자막에 쓰지 않아요");
+    expect(CAPTION_SYSTEM).toContain("'이번 달'·'다음 달'·'새해 첫 달'");
+    expect(BODY_SYSTEM).toContain("'대운(10년마다 바뀌는 큰 흐름)'");
+    expect(BODY_SYSTEM).toContain("날짜를 먼저 써요");
+    expect(BODY_SYSTEM).toContain("'절기(계절이 바뀌는 마디)'");
   });
 
   it("uses ten requests per reading as the default budget (T14)", () => {

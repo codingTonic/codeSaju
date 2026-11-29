@@ -66,7 +66,7 @@ export const DIRECTIONS: Record<ConcernKind, Record<ToneGroup, Direction>> = {
   love: {
     support: {
       headline: "마음을 표현해 보기 좋은 때",
-      line: "지금 열 해의 흐름이 거들어 주니, 내 마음을 한 걸음 먼저 꺼내 봐도 좋아요.",
+      line: "지금 10년 흐름이 거들어 주니, 내 마음을 한 걸음 먼저 꺼내 봐도 좋아요.",
     },
     burden: {
       headline: "속도보다 나를 먼저 챙길 때",

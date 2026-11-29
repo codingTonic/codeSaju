@@ -19,6 +19,13 @@ export interface Notice {
   toggle?: string;
 }
 
+/** 시각을 모를 때의 안내(결과 안내 · 카드 1 공통). '시주'는 괄호 속에 두고 쉬운 말을 먼저 쓴다. */
+export const TIME_UNKNOWN_NOTE = "태어난 시각을 몰라 시각의 두 글자(시주)는 빼고 계산했어요.";
+
+/** 절입일 출생 안내(카드 2 작은 글씨). '절기'는 처음 나올 때 쉬운 말 뒤 괄호로. */
+export const UNCERTAIN_SEASON_NOTE =
+  "계절이 바뀌는 날(절기)에 태어나, 태어난 시각에 따라 해·달 기운이 달라질 수 있어요.";
+
 const MINUTES: Record<number, string> = { 30: "삼십 분", 32: "삼십이 분", 60: "한 시간" };
 
 function minutesWord(minutes: number): string {
@@ -64,13 +71,13 @@ export function buildNotices({
     });
   }
   if (!chart.timeKnown) {
-    notices.push({ id: "time-unknown", text: "태어난 시각을 몰라 시주를 빼고 계산했어요." });
+    notices.push({ id: "time-unknown", text: TIME_UNKNOWN_NOTE });
   }
   if (luck.uncertainPillars.length > 0) {
     const which = luck.uncertainPillars.map((p) => (p === "year" ? "해" : "달")).join("·");
     notices.push({
       id: "uncertain-pillars",
-      text: `절기가 바뀌는 날에 태어나, 시각에 따라 태어난 ${which}의 기운이 달라질 수 있어요.`,
+      text: `계절이 바뀌는 날(절기)에 태어나, 시각에 따라 태어난 ${which}의 기운이 달라질 수 있어요.`,
     });
   }
   return notices;

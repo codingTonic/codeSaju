@@ -132,8 +132,15 @@ export function videoReply(
   return {
     json: {
       scenes: board.scenes.map((scene) => {
-        const must = scene.caption.mustInclude.join("·");
-        const lines = [`오늘도 ${must ? `${must} ` : ""}흐름을 따라가요`];
+        const words = scene.caption.mustInclude;
+        // 꼭 넣을 말이 여럿이면(세 문의 '이번 달'·'다음 달'·'새해 첫 달') 두 개씩 한 줄로 나눠 줄 길이를 지킨다.
+        const lines =
+          words.length <= 1
+            ? [`오늘도 ${words[0] ? `${words[0]} ` : ""}흐름을 따라가요`]
+            : Array.from({ length: Math.ceil(words.length / 2) }, (_, i) => {
+                const pair = words.slice(i * 2, i * 2 + 2).join("·");
+                return `${pair}의 흐름을 따라가요`;
+              });
         return { id: scene.id, lines: override ? override(scene.id, lines) : lines };
       }),
     },

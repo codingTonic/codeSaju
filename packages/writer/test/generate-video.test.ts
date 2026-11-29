@@ -35,7 +35,7 @@ describe("writeVideoScript", () => {
     expect(provider.requests).toHaveLength(1);
     expect(budget.spent).toBe(1);
     // 자막 모드 검사: 줄마다 한 번, 허용 숫자는 자막 허용 연도
-    expect(calls).toHaveLength(board.scenes.length);
+    expect(calls).toHaveLength(result.script?.scenes.reduce((n, s) => n + s.lines.length, 0) ?? -1);
     expect(calls[0]?.context.mode).toBe("caption");
     expect(calls[0]?.context.allowedNumbers).toEqual(board.captionYears);
     const prompt = provider.requests[0]?.prompt ?? "";

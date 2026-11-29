@@ -2,7 +2,7 @@
 // 한글 폰트는 유니코드 구간마다 파일이 나뉘어(약 120개) 있어, 화면 글자가 든 구간만 받는다.
 import { getInfo, loadFont } from "@remotion/google-fonts/NotoSansKR";
 import type { VideoProps } from "../props.ts";
-import { STATIC_LABELS } from "./labels.ts";
+import { doorDateLabel, STATIC_LABELS } from "./labels.ts";
 import { ELEMENT_WORDS } from "./theme.ts";
 
 export type FontWeight = "500" | "700" | "900";
@@ -47,8 +47,10 @@ export function textByWeight(props: VideoProps): Record<FontWeight, string> {
   const labels = [...Object.values(ELEMENT_WORDS), ...Object.values(STATIC_LABELS), identity];
   return {
     "900": [...(hook?.lines ?? []), STATIC_LABELS.cta].join(""),
-    "700": [...captions, ...props.doors, ...cardText, ...labels].join(""),
-    "500": [...props.scenes.map((s) => s.name), ...labels].join(""),
+    "700": [...captions, ...props.doors.map((d) => doorDateLabel(d.startDate)), ...cardText, ...labels].join(
+      "",
+    ),
+    "500": [...props.scenes.map((s) => s.name), ...props.doors.map((d) => d.name), ...labels].join(""),
   };
 }
 

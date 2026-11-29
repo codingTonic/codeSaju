@@ -3,17 +3,21 @@
 import { attachParticle, type ForceVerdict } from "@paseo/saju-core";
 import { CONCERN_LABELS, type Concern } from "./concern";
 import { type GoodElement, goodElement, nowDecade, surfaceElements, windowFacts } from "./facts";
+import { TIME_UNKNOWN_NOTE, UNCERTAIN_SEASON_NOTE } from "./notices";
 import type { FullReading } from "./reading";
 import { DIRECTIONS, temperamentLine } from "./temperament";
 import {
   andWords,
+  DECADE_GLOSS,
   decadeSpan,
   elementWord,
   isIt,
   joinWords,
   monthDay,
+  SOLAR_TERM_GLOSS,
   TONE_BADGES,
   TONE_WORDS,
+  windowLabel,
   yearMonth,
 } from "./words";
 
@@ -26,10 +30,12 @@ export interface CardView {
   headline: string;
   /** 본문 문장(해요체, '요.'로 끝남) */
   body: string[];
-  /** 카드 5의 절기 배지(명사형) */
+  /** 카드 5의 구간 줄: 날짜 먼저, 절기 이름은 괄호 속 보조("11월 7일부터 (입동)") + 행동 배지(명사형) */
   badges: { label: string; text: string }[];
   /** 작은 글씨 안내(시간 모름·절입일 등) */
   notes: string[];
+  /** 용어 풀이(이 카드에 처음 나온 명리 낱말과 쉬운 뜻, 명사형). 화면은 "대운: 10년마다 바뀌는 큰 운의 흐름"처럼 그린다 */
+  terms: { term: string; meaning: string }[];
   /** 근거 줄(쉬운 말, 명사형) */
   evidence: string;
 }
@@ -37,6 +43,11 @@ export interface CardView {
 export const CARD_COUNT = 5;
 
 const COUNT_WORDS: Record<number, string> = { 1: "한", 2: "두", 3: "세" };
+
+const SCOPE_WORDS: Record<FullReading["story"]["scope"], string> = {
+  "여덟 글자 기준": "여덟 글자 기준",
+  "시주를 뺀 여섯 글자 기준": "시각을 뺀 여섯 글자 기준",
+};
 
 const BALANCE_HEADLINES: Record<ForceVerdict, string> = {
   "매우 강한 신강": "스스로 서는 힘이 아주 큰 편이에요",
@@ -73,7 +84,13 @@ function characterCard(reading: FullReading): CardView {
       ...(temperament ? [temperament] : []),
     ],
     badges: [],
-    notes: chart.timeKnown ? [] : ["태어난 시각을 몰라 시주를 빼고 계산했어요."],
+    notes: chart.timeKnown ? [] : [TIME_UNKNOWN_NOTE],
+    terms: [
+      {
+        term: `${dm.stemKo}${dm.element}`,
+        meaning: `태어난 날을 나타내는 글자 '${dm.stemKo}', 그 기운은 ${elementWord(dm.element)}`,
+      },
+    ],
     evidence: `타고난 날 ${dm.stemKo}${dm.element} · 태어난 달 ${chart.pillars.month.ganzhiKo}`,
   };
 }
@@ -94,7 +111,7 @@ function elementsCard(reading: FullReading): CardView {
     body.push("다섯 기운이 모두 겉에 있어요.");
   if (surface.absent.length > 0) body.push(`${joinWords(words(surface.absent))} 기운은 비어 있어요.`);
   if (surface.hiddenOnly.length > 0) {
-    body.push(`${joinWords(words(surface.hiddenOnly))} 기운은 겉엔 없지만 속(지장간)에 있어요.`);
+    body.push(`${joinWords(words(surface.hiddenOnly))} 기운은 겉엔 없지만 글자 속에 숨어 있어요.`);
   }
   return {
     key: "elements",
@@ -102,8 +119,9 @@ function elementsCard(reading: FullReading): CardView {
     headline,
     body,
     badges: [],
-    notes: surface.estimated ? ["절기가 바뀌는 날에 태어나 해·달 기운은 달라질 수 있어요."] : [],
-    evidence: `${reading.story.scope} · 겉으로 드러난 글자 수`,
+    notes: surface.estimated ? [UNCERTAIN_SEASON_NOTE] : [],
+    terms: [{ term: "오행", meaning: "나무·불·흙·쇠·물, 다섯 가지 기운" }],
+    evidence: `${SCOPE_WORDS[reading.story.scope]} · 겉으로 드러난 글자 수`,
   };
 }
 
@@ -117,6 +135,7 @@ function balanceCard(reading: FullReading): CardView {
     body: goodLines(good),
     badges: [],
     notes: [],
+    terms: [],
     evidence: [
       force.deukryeong ? "계절의 힘 얻음" : "계절의 힘 약함",
       force.deukji ? "내 자리의 뿌리 있음" : "내 자리의 뿌리 약함",
@@ -135,24 +154,32 @@ function directionCard(reading: FullReading, kind: NonNullable<Concern>["kind"])
     body: [direction.line, ...goodLines(good)],
     badges: [],
     notes: [],
-    evidence: `지금 열 해의 흐름 · ${GOOD_BASIS[good.basis]}`,
+    terms: [],
+    evidence: `지금 10년 흐름 · ${GOOD_BASIS[good.basis]}`,
   };
 }
 
 function decadeCard(reading: FullReading): CardView {
   const now = nowDecade(reading);
-  const base = { key: "decade" as const, badges: [], notes: [] };
+  // '열 해'는 쓰지 않는다(일반 독자가 몰랐다 — 5단계 피드백). '10년'으로 쓰고 대운은 용어 칸에서 푼다.
+  const base = {
+    key: "decade" as const,
+    badges: [],
+    notes: [],
+    terms: [{ term: "대운", meaning: DECADE_GLOSS }],
+  };
   if (now.kind === "now") {
     const { decade, next } = now;
     return {
       ...base,
-      title: "지금의 열 해",
+      title: "지금의 10년 흐름",
       headline: `${decade.ganZhiKo} 대운`,
       body: [
-        `${decadeSpan(decade.startYear)}는 ${isIt(TONE_WORDS[decade.toneKey])}.`,
+        `${decade.startYear}년부터 이어지는 10년 흐름(대운)이에요.`,
+        `이 10년은 ${isIt(TONE_WORDS[decade.toneKey])}.`,
         next
-          ? `${yearMonth(next.transitionDate)}에 다음 열 해로 바뀌어요.`
-          : "이번 열 해가 계산된 마지막 큰 흐름이에요.",
+          ? `${yearMonth(next.transitionDate)}에 다음 10년 흐름으로 바뀌어요.`
+          : "이번 10년이 계산된 마지막 큰 흐름이에요.",
       ],
       evidence: `대운 ${decade.ganZhiKo} · ${decadeSpan(decade.startYear)}`,
     };
@@ -161,20 +188,23 @@ function decadeCard(reading: FullReading): CardView {
     const { decade } = now;
     return {
       ...base,
-      title: "첫 열 해",
+      title: "첫 10년 흐름",
       headline: `${decade.ganZhiKo} 대운`,
       body: [
-        `첫 큰 흐름은 ${yearMonth(decade.transitionDate)}에 시작해요.`,
-        `시작하는 열 해는 ${isIt(TONE_WORDS[decade.toneKey])}.`,
+        `첫 큰 흐름(대운)은 ${yearMonth(decade.transitionDate)}에 시작해요.`,
+        `시작하는 10년은 ${isIt(TONE_WORDS[decade.toneKey])}.`,
       ],
       evidence: `첫 대운 ${decade.ganZhiKo} · ${decadeSpan(decade.startYear)}`,
     };
   }
   return {
     ...base,
-    title: "지금의 열 해",
+    title: "지금의 10년 흐름",
     headline: "긴 흐름의 뒤편",
-    body: ["열한 번의 큰 흐름을 모두 지나온 시기예요.", "지금은 해마다 바뀌는 흐름을 함께 살펴봐요."],
+    body: [
+      "10년마다 바뀌는 큰 흐름(대운)을 열한 번 모두 지나온 시기예요.",
+      "지금은 해마다 바뀌는 흐름을 함께 살펴봐요.",
+    ],
     evidence: "대운 계산 범위를 지난 시기",
   };
 }
@@ -182,18 +212,16 @@ function decadeCard(reading: FullReading): CardView {
 function monthsCard(reading: FullReading): CardView {
   const windows = windowFacts(reading);
   const first = windows[0];
+  const count = COUNT_WORDS[windows.length] ?? "세";
+  // 날짜를 먼저, 절기 이름은 괄호 속 보조로(일반 독자는 절기 이름을 몰랐다 — 5단계 피드백).
   return {
     key: "months",
-    title: "이번 절기부터 세 달",
-    headline: first ? `${first.name}부터 ${COUNT_WORDS[windows.length] ?? "세"} 절기` : "다가오는 절기",
-    body: first
-      ? [`${monthDay(first.startDate)} ${first.name}부터 이어지는 흐름이에요.`]
-      : ["다가오는 절기를 계산하지 못했어요."],
-    badges: windows.map((w) => ({
-      label: `${w.name} ${monthDay(w.startDate)}~`,
-      text: TONE_BADGES[w.toneKey],
-    })),
+    title: `다가오는 ${count} 달`,
+    headline: first ? `${monthDay(first.startDate)}부터 ${count} 달` : "다가오는 달",
+    body: first ? ["날짜마다 한 달씩 흐름이 바뀌어요."] : ["다가오는 달의 흐름을 계산하지 못했어요."],
+    badges: windows.map((w) => ({ label: windowLabel(w), text: TONE_BADGES[w.toneKey] })),
     notes: [],
+    terms: first ? [{ term: "절기", meaning: `${SOLAR_TERM_GLOSS}(날짜 옆 괄호 속 이름)` }] : [],
     evidence: `달마다 바뀌는 기운 ${windows.map((w) => w.ganZhiKo).join(" · ")}`,
   };
 }

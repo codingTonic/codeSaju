@@ -1,4 +1,4 @@
-// 글 조각 하나(문단·자막 한 줄·행동 칸)를 W01~W16·W18~W20으로 검사하고 auto 규칙을 적용한다. docs/rules/03-writing.md.
+// 글 조각 하나(문단·자막 한 줄·행동 칸)를 W01~W16·W18~W21로 검사하고 auto 규칙을 적용한다. docs/rules/03-writing.md.
 // 조각마다 따로 부른다 — 이어 붙이면 \s가 문단 경계를 넘어 오탐이 난다(lexicon usage.perText).
 // 자막 장면의 줄 수·길이(W12)는 checkCaptionLines가 맡는다.
 import { checkEmpty } from "./captions.ts";
@@ -10,6 +10,7 @@ import { checkJargon } from "./jargon.ts";
 import { MESSAGES, violation } from "./messages.ts";
 import { preprocess } from "./normalize.ts";
 import { checkCertain, checkConcernKind, checkOffLimits, checkUnsafe } from "./phrases.ts";
+import { checkReaderWords } from "./reader-words.ts";
 import { actionLines, checkRepetition, wholeAction } from "./repetition.ts";
 import { checkFinanceNumber, checkHealthSymptom } from "./scope.ts";
 import {
@@ -71,6 +72,7 @@ export const checkText: CheckText = (raw: string, context: CheckContext): CheckR
     ...checkRepeatedPhrase(text),
     ...checkAbstractWords(text),
     ...checkSimilarSentences(text, context.priorSentences ?? []),
+    ...checkReaderWords(text, mode),
   ];
   // W20 auto: 겹친 공백은 검사가 끝난 뒤에 줄인다 — 앞의 규칙 판정(예: W07 '3  번'은 일상 단위가 아님)을 바꾸지 않는다.
   const collapsed = collapseSpaces(text);

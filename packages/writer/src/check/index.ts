@@ -1,4 +1,4 @@
-// 글쓰기 검사기. 규칙: docs/rules/03-writing.md (W01~W16, W18~W20), 사전: fixtures/golden/writing-lexicon.json.
+// 글쓰기 검사기. 규칙: docs/rules/03-writing.md (W01~W16, W18~W21), 사전: fixtures/golden/writing-lexicon.json.
 // 쓰는 법:
 // - 글 조각마다 checkText(문단·자막 한 줄·행동 칸). 결과의 newGlossedTerms·actions를 다음 호출의 glossedTerms·priorActions에 더한다.
 // - 숏폼 장면마다 checkCaptionLines(lines, scenePlan)로 줄 수·길이·필수 낱말(W12), 줄마다 checkText(mode: "caption").
@@ -29,6 +29,7 @@ export { checkJargon, JARGON_PER_PARAGRAPH, jargonIn } from "./jargon.ts";
 export { MESSAGES } from "./messages.ts";
 export { charCount, preprocess, sentences } from "./normalize.ts";
 export { checkCertain, checkConcernKind, checkOffLimits, checkUnsafe } from "./phrases.ts";
+export { checkReaderWords } from "./reader-words.ts";
 export {
   ACTION_MIN_CHARS,
   actionLines,

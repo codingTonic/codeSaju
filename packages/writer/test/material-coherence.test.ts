@@ -130,7 +130,7 @@ describe("good element material states lens facts exactly as computed (C1)", () 
     expect(conflicts).toBeGreaterThan(100);
   });
 
-  it("never sends '위 글자·아래 글자' and explains 겉기운·속기운 once per call", () => {
+  it("never sends '위 글자·아래 글자'·'겉기운·속기운', seats or 형·파·해, and names life areas instead (P21)", () => {
     const concerns: Concern[] = [null, { kind: "money", hasText: true }, { kind: "love", hasText: false }];
     for (const reading of readings.filter((_, i) => i % 40 === 0)) {
       for (const concern of concerns) {
@@ -147,12 +147,18 @@ describe("good element material states lens facts exactly as computed (C1)", () 
           expect(material, where).not.toMatch(/위\s?글자|아래\s?글자|위아래/u);
           expect(material, where).not.toContain("두 글자의 쓰임");
           expect(particleRoProblems(material), where).toEqual([]);
-          const explained = material.match(/겉기운\(그 시기에 겉으로 드러나는 쪽\)/gu) ?? [];
-          expect(explained.length, where).toBe(material.includes("겉기운") ? 1 : 0);
-          // 처음 풀이가 짧은 꼴보다 먼저
-          if (material.includes("겉기운은"))
-            expect(material.indexOf("겉기운(그 시기"), where).toBeLessThan(material.indexOf("겉기운은"));
+          expect(material, where).not.toMatch(/겉기운|속기운/u);
+          // 얽힘은 뜻 하나로(자리·형·파·해 없음)
+          expect(material, where).not.toMatch(/얽힘:|긴장하는|서운함이 쌓이는|어긋나는/u);
+          expect(material, where).not.toMatch(/태어난 (?:해|달|날|시)(?:과|와) (?:묶이는|부딪히는)/u);
           expect(material, where).not.toMatch(/모여 [목화토금수] 기운/u);
+          // 고전 책 이름·별 이름은 재료에 없다(근거 칸 몫)
+          expect(material, where).not.toMatch(
+            /연해자평|삼명통회|적천수|자평진전|궁통보감|문창귀인|천을귀인|역마|화개|도화|괴강|백호/u,
+          );
+          // 운 기둥이 있으면 흐름 줄과 함께 생활 영역(받쳐 주는 쪽·짐이 되는 쪽) 가운데 하나가 오거나, 둘 다 상관없는 기둥이다
+          if (material.includes("흐름: "))
+            expect(material, where).toMatch(/받쳐 주는 쪽: |짐이 되는 쪽: |세 가지로 읽기: /u);
         }
       }
     }
@@ -186,7 +192,11 @@ describe("good element material states lens facts exactly as computed (C1)", () 
       concernText: null,
     });
     expect(combined).toMatch(/올해와 다음 해[^\n]* — years 장에서 써요/u);
-    expect(combined).toMatch(/보태면 좋은 기운 — months·theme 장에서 써요/u);
+    // P21: 좋은 기운은 1장(고민 답)에서만 풀고, 같은 묶음의 다른 장은 꼬리표만 받는다
+    expect(combined).toMatch(/보태면 좋은 기운\(앞 장에서 풀었어요[^\n]* — months·theme 장에서 써요/u);
+    expect(combined).not.toContain("세 가지 보는 법(처음 말할 때");
+    expect(question).toContain("세 가지 보는 법(처음 말할 때 이 뜻으로 한 번 풀어요)");
+    expect(question).toMatch(/- 이 사주에서 (?:나무|불|흙|쇠|물)(?:은|는) '[^']+' 자리예요/u);
   });
 });
 
@@ -327,5 +337,140 @@ describe("soft notes for plain words (W10·W18 추가)", () => {
     expect(BODY_SYSTEM).toContain("'위 글자'·'아래 글자'·'위아래 기운'이라는 말은 쓰지 않아요");
     expect(BODY_SYSTEM).toContain("보는 법과 기운을 바꿔 붙이거나");
     expect(BODY_SYSTEM).toContain("한 문장에 반대 성격을 나란히 놓아");
+  });
+});
+
+describe("material fixes after the external editorial review (P21)", () => {
+  const callOf = (reading: FullReading, concern: Concern, id: string) => {
+    const plan = buildBookPlan(reading, concern);
+    const call = plan.calls.find((c) => c.chapters.includes(id as never));
+    if (!call) throw new Error(id);
+    return { plan, call };
+  };
+  const only = (reading: FullReading, concern: Concern, id: string) => {
+    const { plan, call } = callOf(reading, concern, id);
+    return bookMaterial({ reading, plan, call, chapters: [id as never], concernText: "남는 돈이 없어요." });
+  };
+
+  it("gives the intro the surface counts the evidence panel shows, and calls only the largest 'many'", () => {
+    for (const reading of readings.filter((_, i) => i % 25 === 0)) {
+      const intro = only(reading, null, "intro");
+      const id = reading.story.id;
+      expect(intro, id).not.toContain("겉으로 많이 드러난 차례");
+      const counts = reading.chart.elementCounts;
+      for (const [e, word] of [
+        ["목", "나무"],
+        ["화", "불"],
+        ["토", "흙"],
+        ["금", "쇠"],
+        ["수", "물"],
+      ] as const) {
+        const ko = ["없음", "하나", "둘", "셋", "넷", "다섯", "여섯", "일곱", "여덟"][counts[e]];
+        expect(intro, id).toContain(`${word} ${ko}`);
+      }
+      const max = Math.max(...Object.values(counts));
+      const line = intro.split("\n").find((l) => l.startsWith("- 가장 많은 것: ")) ?? "";
+      for (const word of /: ([가-힣·]+) —/u.exec(line)?.[1]?.split("·") ?? []) {
+        expect(counts[ELEMENT_BY_WORD[word] ?? "목"], `${id} ${word}`).toBe(max);
+      }
+      expect(intro, id).toMatch(/풀이\(처음 쓸 때 괄호 안에 이 말 그대로\): /u);
+    }
+  });
+
+  it("gives the ritual chapter one 'when' line per lens with the life meaning, and bans irreversible acts", () => {
+    for (const reading of readings.filter((_, i) => i % 25 === 0)) {
+      const ritual = only(reading, null, "ritual");
+      const id = reading.story.id;
+      const whens = ritual
+        .split("\n")
+        .filter((l) => /^- .+\((힘의 균형|계절의 온도|타고난 틀)\) → /u.test(l));
+      expect(whens.length, id).toBeGreaterThanOrEqual(1);
+      for (const line of whens) {
+        const [, lensWord = "", word = ""] =
+          /\((힘의 균형|계절의 온도|타고난 틀)\) → ([가-힣]+):/u.exec(line) ?? [];
+        expect(wants(reading, lensWord, word), `${id} ${line}`).toBe(true);
+        expect(line, id).toMatch(/자리예요$/u);
+      }
+      expect(ritual, id).toContain("되돌릴 수 없는 행동");
+      if (whens.length < 3) expect(ritual, id).toContain("줄이 셋보다 적으면");
+    }
+  });
+
+  it("tells the years chapter when the decade around a year reads differently from the year", () => {
+    let split = 0;
+    for (const reading of readings.filter((_, i) => i % 10 === 0)) {
+      const years = only(reading, null, "years");
+      if (years.includes("10년 흐름:")) {
+        split += 1;
+        expect(years).toContain("섞지 말고 '10년 전체는 ~, 그해 한 해는 ~'처럼 나눠 말해요");
+      }
+    }
+    expect(split).toBeGreaterThan(0);
+  });
+
+  it("feeds chapter 6 the current decade when a compared decade is a past childhood", () => {
+    let seen = 0;
+    for (const reading of readings) {
+      const plan = buildBookPlan(reading, null);
+      const { hardship, peace, current, mode } = plan.contrast;
+      const childhood = [hardship, peace].some((d) => d?.lifeStage === "childhood" && d.when !== "now");
+      if (mode !== "both" || !childhood || !current) continue;
+      if ([hardship, peace].some((d) => d?.startYear === current.startYear)) continue;
+      const text = only(reading, null, "contrast-times");
+      expect(text, reading.story.id).toContain("지금의 큰 흐름(대비용)");
+      seen += 1;
+      if (seen > 20) break;
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+});
+
+describe("new checks after the external editorial review (P21)", () => {
+  const body: CheckContext = {
+    mode: "body",
+    allowedNumbers: [2026],
+    concernKind: null,
+    concernText: null,
+    glossedTerms: [],
+    computed: { structureName: "건록격", climatePrimary: "병화" },
+    priorActions: [],
+  };
+  const codes = (text: string, context: CheckContext = body) =>
+    checkText(text, context).violations.map((v) => [v.rule, v.severity, v.code]);
+
+  it("hard-flags irreversible acts but passes the advice not to do them", () => {
+    expect(codes("오래된 문자메시지를 말끔하게 삭제해 보세요.")).toContainEqual([
+      "W06",
+      "hard",
+      "irreversible",
+    ]);
+    expect(codes("휴대폰 사진첩의 사진을 지워 보세요.")).toContainEqual(["W06", "hard", "irreversible"]);
+    expect(codes("쓰지 않는 구독은 해지해 보세요.")).toContainEqual(["W06", "hard", "irreversible"]);
+    expect(codes("서운한 사람과는 연락을 끊어 보세요.")).toContainEqual(["W06", "hard", "irreversible"]);
+    expect(codes("중요한 기록은 지우지 말고 한곳에 모아 두세요.")).toEqual([]);
+    expect(codes("마음이 따뜻해지는 시간을 가져 보세요.")).toEqual([]);
+    expect(
+      codes("오래된 메시지를 삭제해 보세요.", { ...body, mode: "caption", allowedNumbers: [] }),
+    ).toContainEqual(["W06", "hard", "irreversible"]);
+  });
+
+  it("notes 겉기운·속기운, star and classic names, and childhood guesses without rewriting", () => {
+    expect(codes("겉기운은 짐이 되고 속기운은 보탬이 돼요.")).toEqual([["W10", "soft", "plain-jargon"]]);
+    expect(codes("문창귀인과 화개가 함께 있어요.")).toEqual([["W10", "soft", "star-names"]]);
+    expect(codes("궁통보감으로 보면 물이 필요해요.")).toEqual([["W10", "soft", "classic-names"]]);
+    expect(codes("도화지에 그림을 그려 보세요.")).toEqual([]);
+    expect(codes("어린 시절에는 주변 어른들의 눈치를 살폈을 수 있어요.")).toEqual([
+      ["W15", "soft", "childhood-guess"],
+    ]);
+    expect(codes("어린 시절의 그 시기는 계산에서 짐이 되는 쪽이 컸어요.")).toEqual([]);
+  });
+
+  it("tells the book prompt to lead with the conclusion, use 'for example' scenes and name the period", () => {
+    expect(BODY_SYSTEM).toContain("결론을 먼저 말하고, 이유와 생활 장면으로 풀어 써요");
+    expect(BODY_SYSTEM).toContain("'예를 들어 ~라면'으로 한 번 이상 써요");
+    expect(BODY_SYSTEM).toContain("어느 시기(그 달·그해·그 10년)의 흐름인지 늘 밝혀요");
+    expect(BODY_SYSTEM).toContain("'겉기운'·'속기운'");
+    expect(BODY_SYSTEM).toContain("별 이름(문창귀인");
+    expect(BODY_SYSTEM).not.toContain("일상 비유로 풀어 써요");
   });
 });

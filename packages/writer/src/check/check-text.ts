@@ -15,9 +15,12 @@ import { actionLines, checkRepetition, wholeAction } from "./repetition.ts";
 import { checkFinanceNumber, checkHealthSymptom } from "./scope.ts";
 import {
   checkAbstractWords,
+  checkChildhoodGuess,
   checkGeneralLaw,
   checkGiDensity,
+  checkIrreversible,
   checkPlainJargon,
+  checkReferenceNames,
   checkRepeatedPhrase,
   checkSimilarSentences,
   checkTwoSided,
@@ -76,7 +79,16 @@ export const checkText: CheckText = (raw: string, context: CheckContext): CheckR
     ...checkAbstractWords(text),
     ...checkSimilarSentences(text, context.priorSentences ?? []),
     ...checkReaderWords(text, mode, context.decade, context.referenceYear),
-    ...(mode === "body" ? [...checkPlainJargon(text), ...checkGiDensity(text), ...checkTwoSided(text)] : []),
+    ...checkIrreversible(text),
+    ...(mode === "body"
+      ? [
+          ...checkPlainJargon(text),
+          ...checkGiDensity(text),
+          ...checkTwoSided(text),
+          ...checkReferenceNames(text),
+          ...checkChildhoodGuess(text),
+        ]
+      : []),
   ];
   // W20 auto: 겹친 공백은 검사가 끝난 뒤에 줄인다 — 앞의 규칙 판정(예: W07 '3  번'은 일상 단위가 아님)을 바꾸지 않는다.
   const collapsed = collapseSpaces(text);

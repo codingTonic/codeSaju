@@ -271,7 +271,8 @@ describe("프롬프트 보강과 예산 기본값", () => {
       expect(system).toContain("'에너지'");
       expect(system).toContain("'열 해'라는 말은 쓰지 않아요");
       expect(system).toContain("끝 연도를 붙이면 열한 해로 읽혀요");
-      expect(system).toContain("어린 시절의 환경·배경");
+      expect(system).toContain("그때의 가정·어른·마음을 짐작하지 않아요");
+      expect(system).toContain("되돌릴 수 없는 행동은 권하지 않아요");
     }
   });
 

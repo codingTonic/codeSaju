@@ -3,6 +3,9 @@ import {
   CATEGORY_WORDS,
   CLASSIC_WORDS,
   CROSSING_WORDS,
+  DAY_STEM_GLOSS,
+  LUCK_SIDE_WORDS,
+  luckSides,
   plainClimate,
   plainLuck,
   plainReview,
@@ -10,7 +13,12 @@ import {
   plainStructureVerdict,
   READING_WORDS,
   ROLE_WORDS,
+  STAR_GLOSS,
+  STRUCTURE_GLOSS,
+  starGlosses,
+  structureGloss,
   TEN_GOD_WORDS,
+  tieLine,
   VERDICT_WORDS,
 } from "../src/plain.ts";
 import { goldenReadings, HAN } from "./content-helpers";
@@ -39,6 +47,10 @@ describe("plain words for AI material", () => {
       ROLE_WORDS,
       TEN_GOD_WORDS,
       VERDICT_WORDS,
+      DAY_STEM_GLOSS,
+      STRUCTURE_GLOSS,
+      STAR_GLOSS,
+      ...Object.values(LUCK_SIDE_WORDS),
     ];
     for (const table of tables) {
       for (const text of Object.values(table)) {
@@ -58,8 +70,18 @@ describe("plain words for AI material", () => {
       ];
       for (const ganZhi of pillars) {
         const plain = plainLuck(reading, ganZhi);
-        const text = [plain.tone, plain.readings, plain.roles, plain.climate ?? "", ...plain.ties].join("\n");
+        const text = [
+          plain.tone,
+          plain.readings,
+          ...plain.sides.support,
+          ...plain.sides.burden,
+          plain.climate ?? "",
+          plain.tie ?? "",
+          ...plain.ties,
+        ].join("\n");
         expect(problems(text), `${id}/${ganZhi}`).toEqual([]);
+        // P21: 재료 말에 '겉기운·속기운'·'위 글자·아래 글자'가 없다
+        expect(text, `${id}/${ganZhi}`).not.toMatch(/겉기운|속기운|위\s?글자|아래\s?글자/u);
       }
       const structure = [
         plainStructureVerdict(story.structure.verdict) ?? "",
@@ -91,5 +113,49 @@ describe("plain words for AI material", () => {
     const ties = plainLuck(sample.reading, decade?.ganZhi ?? "");
     expect(ties.ties.length).toBeGreaterThan(0);
     for (const tie of ties.ties) expect(tie).toMatch(/관계$/u);
+  });
+});
+
+describe("luck sides, tie meanings and glosses (P21)", () => {
+  it("names what supports and what weighs by life area, from the pillar's roles", () => {
+    // 병화 일간: 甲(나무) = 인성, 申(쇠) = 재성
+    expect(luckSides("화", "甲申", ["용신", "기신"])).toEqual({
+      support: [LUCK_SIDE_WORDS.인성.support],
+      burden: [LUCK_SIDE_WORDS.재성.burden],
+    });
+    // 같은 쪽·같은 무리면 한 번만, 한신은 말하지 않음
+    expect(luckSides("화", "庚申", ["희신", "용신"])).toEqual({
+      support: [LUCK_SIDE_WORDS.재성.support],
+      burden: [],
+    });
+    expect(luckSides("화", "甲申", ["한신", "한신"])).toEqual({ support: [], burden: [] });
+  });
+
+  it("fixes one meaning per tie, clash first, and drops 형·파·해 and seats", () => {
+    expect(tieLine([])).toBeNull();
+    expect(tieLine([{ name: "자축합", with: "month" }])).toMatch(/^사람이나 일과 단단히 엮이기 쉬운 때/u);
+    expect(
+      tieLine([
+        { name: "자축합", with: "year" },
+        { name: "자오충", with: "month" },
+      ]),
+    ).toBe("계획이나 일정이 흔들리기 쉬운 때");
+    expect(
+      tieLine([
+        { name: "인사형(해 겸함)", with: "day" },
+        { name: "자유파", with: "time" },
+      ]),
+    ).toBeNull();
+    expect(tieLine([{ name: "신자진삼합", with: "chart" }])).toMatch(/엮이기/u);
+  });
+
+  it("has a gloss for every day stem, structure name and star in the golden readings", () => {
+    for (const { id, reading } of readings) {
+      const { dayMaster, structure, encyclopedia } = reading.story;
+      expect(DAY_STEM_GLOSS[dayMaster.stemKo], id).toBeTruthy();
+      expect(structureGloss(structure.name), `${id} ${structure.name}`).not.toBeNull();
+      const names = encyclopedia.stars.map((s) => s.name);
+      expect(starGlosses(names).length, id).toBe(new Set(names).size);
+    }
   });
 });

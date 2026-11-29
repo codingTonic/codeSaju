@@ -10,8 +10,11 @@ export interface ReaderChapter extends BookChapterView {
   safety: string[];
 }
 
-/** AI 생성물 표시 자리(문구는 공개 전 전문가 확인 — 결정 P6) */
-export const AI_NOTICE = "이 글은 계산 결과를 바탕으로 AI가 쓴 글이에요.";
+/**
+ * AI 생성물 표시 자리(문구는 공개 전 전문가 확인 — 결정 P6). "예측이 아님"은 장마다 쓰지 않고 여기 한 번만 둔다(P21).
+ */
+export const AI_NOTICE =
+  "이 글은 계산 결과를 바탕으로 AI가 쓴 글이에요. 전통 해석을 풀어 쓴 것이지, 일어날 일을 미리 알려 주는 예측이 아니에요.";
 
 const SAFETY_CHAPTERS = new Set(["question", "theme"]);
 
@@ -73,7 +76,7 @@ export function escapeHtml(text: string): string {
 export interface BookHtmlInput {
   nickname: string;
   chapters: ReaderChapter[];
-  /** 계산 근거 줄(쉬운 말) */
+  /** 해석 근거 줄(쉬운 말) */
   evidence: string[];
 }
 
@@ -96,7 +99,7 @@ export function buildBookHtml({ nickname, chapters, evidence }: BookHtmlInput): 
   const evidenceHtml =
     evidence.length === 0
       ? ""
-      : `<section class="evidence"><h2>계산 근거</h2><ul>${evidence.map((e) => `<li>${escapeHtml(e)}</li>`).join("")}</ul></section>`;
+      : `<section class="evidence"><h2>해석 근거</h2><ul>${evidence.map((e) => `<li>${escapeHtml(e)}</li>`).join("")}</ul></section>`;
   const title = `${escapeHtml(nickname)} 님의 사주 책`;
   return `<!doctype html>
 <html lang="ko">

@@ -232,7 +232,7 @@ export function BookPanel({
             onToggle={(e) => setEvidenceOpen(e.currentTarget.open)}
             className="mt-6 rounded-2xl border border-line px-4 py-3"
           >
-            <summary className="cursor-pointer font-semibold">계산 근거 보기</summary>
+            <summary className="cursor-pointer font-semibold">해석 근거 자세히 보기</summary>
             <p className="mt-2 text-sm text-muted">
               이 기기에서 계산한 값이에요. 책의 글은 이 값을 바탕으로 썼어요.
             </p>

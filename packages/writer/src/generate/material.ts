@@ -4,8 +4,10 @@
 // 10년(대운)은 끝 연도 없이 "2026년부터 10년, 한국식 나이 35세부터"(세는나이)로 준다(끝 연도를 붙이면 열한 해로 옮겨 썼다 — 4단계 실측).
 // '열 해'는 쓰지 않는다. 절기 구간은 날짜를 먼저 "11월 7일부터 한 달(입동 무렵)"으로 준다(일반 독자가 '열 해'와 절기 이름을 몰랐다 — 5단계 피드백).
 // 6단계 리뷰 뒤(2026-11-29): 맨 앞에 오늘(기준일)을 주고 올해·첫 구간의 남은 기간을 말한다(C4), 좋은 기운은 오행마다 렌즈별 사실과
-// '언제'로만 준다(C1 — '부딪히는 쪽' 한 줄이 AI의 귀속 오류를 낳았다), 운 기둥의 위·아래 글자는 '겉기운·속기운'으로 처음 한 번 풀어 준다,
-// 묶음마다 쓰는 장을 밝히고 1·3·4장에 다른 재료를 준다(4장은 타고난 힘의 짜임).
+// '언제'로만 준다(C1 — '부딪히는 쪽' 한 줄이 AI의 귀속 오류를 낳았다), 묶음마다 쓰는 장을 밝히고 1·3·4장에 다른 재료를 준다.
+// 외부 편집 평가·회의 뒤(2026-11-29, P21): 운 기둥은 '겉기운·속기운' 대신 받쳐 주는 쪽·짐이 되는 쪽(생활 영역)으로, 얽힘은 뜻 하나로
+// 고정해 준다. 오행은 겉으로 보이는 글자 수(근거 칸과 같은 값)로 주고, 일간·격 이름·별은 서버 풀이를 준다. 좋은 기운은 한 장에서만
+// 풀고 다른 장에는 꼬리표만 준다. 고전 책 이름·별 이름은 재료에 넣지 않는다(근거 칸 몫).
 import {
   AXIS_TOPICS,
   type BookPlan,
@@ -13,20 +15,22 @@ import {
   CATEGORY_WORDS,
   type CallPlan,
   type ChapterId,
-  CLASSIC_WORDS,
   CONCERN_LABELS,
   CONCERN_SHAPES,
   type Concern,
   CROSSING_WORDS,
+  countWord,
+  DAY_STEM_GLOSS,
   daysBetween,
   decadeSpan,
+  ELEMENT_ORDER,
   type ElementStance,
+  elementMeaning,
   elementWord,
   type FullReading,
   type GoodFacts,
   ganzhiKo,
   goodFacts,
-  isIt,
   joinWords,
   LENS_ORDER,
   LENS_SHORT,
@@ -41,9 +45,11 @@ import {
   plainStructureVerdict,
   type ReferenceFacts,
   referenceFacts,
-  rolesLine,
   type StagedDecade,
   type Storyboard,
+  starGlosses,
+  structureGloss,
+  surfaceElements,
   TEN_GOD_WORDS,
   VERDICT_WORDS,
   windowFacts,
@@ -101,21 +107,23 @@ function words(elements: readonly Element[]): string {
   return joinWords(elements.map(elementWord));
 }
 
-/** 운 기둥 하나의 재료 줄. 한 호출 안에서 겉기운·속기운은 처음 한 번만 풀어 쓴다(LuckWriter). */
+/**
+ * 운 기둥 하나의 재료 줄(P21): 흐름(좋은지 무거운지) → 받쳐 주는 쪽·짐이 되는 쪽(생활 영역) → 세 가지로 읽기 → 온도 → 눈여겨볼 점.
+ * '겉기운·속기운'·'위 글자·아래 글자'는 쓰지 않는다. 얽힘은 부딪힘·묶임 하나만, 자리 없이 정해진 뜻으로.
+ */
 type LuckWriter = (ganZhi: string, indent?: string) => string[];
 
 function luckWriter(reading: FullReading): LuckWriter {
-  let first = true;
   return (ganZhi, indent = "  ") => {
     const plain = plainLuck(reading, ganZhi);
-    const roles = rolesLine(plain.roleNames, first);
-    first = false;
+    const { support, burden } = plain.sides;
     return [
       `${indent}흐름: ${plain.tone}`,
+      ...(support.length > 0 ? [`${indent}받쳐 주는 쪽: ${support.join(" · ")}`] : []),
+      ...(burden.length > 0 ? [`${indent}짐이 되는 쪽: ${burden.join(" · ")}`] : []),
       `${indent}세 가지로 읽기: ${plain.readings}`,
-      `${indent}겉기운·속기운: ${roles}`,
       ...(plain.climate ? [`${indent}온도: ${plain.climate}`] : []),
-      ...plain.ties.map((tie) => `${indent}얽힘: ${tie}`),
+      ...(plain.tie ? [`${indent}눈여겨볼 점: ${plain.tie}`] : []),
     ];
   };
 }
@@ -229,12 +237,22 @@ const SECTIONS: Record<ChapterId, Section[]> = {
   months: ["windows", "good"],
   years: ["years", "focus"],
   theme: ["concern", "tendency", "good"],
-  "contrast-life": ["self", "structure"],
+  // P21: 서두와 겹치는 타고난 모습 묶음은 빼고, 틀 묶음이 타고난 날을 한 줄로 준다.
+  "contrast-life": ["structure"],
   "contrast-times": ["contrast", "now"],
   "new-decade": ["new-decade"],
-  classics: ["classics", "good"],
+  // P21: 좋은 기운은 기본편에서 풀었다 — 고전 장은 세 보는 법이 같은/갈리는 곳만(classics 묶음에 '언제'가 있다).
+  classics: ["classics"],
   ritual: ["ritual"],
 };
+
+/**
+ * 좋은 기운을 풀어 주는 장(P21 — 좋은 기운 묶음이 네 장에 들어가 장마다 "정돈하고 결실을 맺어라"로 끝났다).
+ * 1장(고민 답)이 있으면 1장, 없으면 2장(세 달). 다른 장은 꼬리표 한 줄만 받는다.
+ */
+export function goodHome(plan: BookPlan): ChapterId {
+  return plan.chapters.some((c) => c.id === "question") ? "question" : "months";
+}
 
 const SECTION_ORDER: Section[] = [
   "self",
@@ -262,34 +280,66 @@ export interface BookMaterialInput {
   concernText: string | null;
 }
 
-function selfSection({ story, cast }: FullReading): string[] {
+/** 타고난 날 한 줄: "병화(불) — 풀이(처음 쓸 때 괄호 안에 이 말 그대로): 해처럼 밝게 비추는 불". */
+function dayMasterLine({ story }: FullReading): string {
   const dm = story.dayMaster;
+  const gloss = DAY_STEM_GLOSS[dm.stemKo];
+  return `${dm.stemKo}${dm.element}(${elementWord(dm.element)})${gloss ? ` — 풀이(처음 쓸 때 괄호 안에 이 말 그대로): ${gloss}` : ""}`;
+}
+
+/**
+ * 타고난 모습. 오행은 겉으로 보이는 글자 수(카드 2·근거 칸과 같은 값)로 준다 — P21: 숨은 글자까지 가중한 순위에 "겉으로 많이
+ * 드러난 차례"라는 이름표를 붙여, 근거 칸이 흙 1인데 서두가 "나무와 흙이 풍성"이라고 썼다.
+ */
+function selfSection(reading: FullReading): string[] {
+  const { story, cast } = reading;
+  const surface = surfaceElements(reading);
+  const counts = ELEMENT_ORDER.map((e) => `${elementWord(e)} ${countWord(surface.counts[e])}`).join(" · ");
   return [
     "타고난 모습",
-    `- 타고난 날: ${dm.stemKo}${dm.element}(${elementWord(dm.element)})${cast ? `, 그림 속 캐릭터: ${cast.character}` : ""}`,
+    `- 타고난 날: ${dayMasterLine(reading)}. 사주에서는 태어난 날의 글자를 '나'로 봐요${cast ? `, 그림 속 캐릭터: ${cast.character}` : ""}`,
+    "- 다섯 기운: 나무·불·흙·쇠·물은 진짜 나무나 쇠붙이가 아니라 성질에 붙인 이름이에요(쇠의 전통 이름은 금). 처음 쓸 때 이 뜻을 한 번 풀어요",
     `- 태어난 계절: ${story.season.label}(${story.season.weather} 때)`,
     `- 힘의 균형: ${VERDICT_WORDS[story.force.verdict]}`,
-    `- 겉으로 많이 드러난 차례: ${words(story.force.elementRank)}`,
-    ...(story.force.absentElements.length > 0
-      ? [`- 비어 있는 것: ${words(story.force.absentElements)}`]
-      : []),
+    `- 겉으로 보이는 글자 수(카드·근거 칸과 같은 값): ${counts}`,
+    surface.tops.length > 0
+      ? `- 가장 많은 것: ${words(surface.tops)} — 이것만 '많다'고 말해요`
+      : "- 다섯 기운이 고르게 있어요",
+    ...(surface.absent.length > 0 ? [`- 비어 있는 것(속에도 없음): ${words(surface.absent)}`] : []),
+    ...(surface.hiddenOnly.length > 0 ? [`- 겉에는 없고 속에만 있는 것: ${words(surface.hiddenOnly)}`] : []),
   ];
 }
 
+/** 세 가지 보는 법의 뜻(P21 — 책 어디에도 세 기준을 가르치는 자리가 없었다). 좋은 기운을 푸는 장이 처음 말할 때 한 번 푼다. */
+export const LENS_DEFINITIONS =
+  "- 세 가지 보는 법(처음 말할 때 이 뜻으로 한 번 풀어요): 힘의 균형 — 내 힘이 센지 약한지 보고 넘치면 덜고 모자라면 보태요 · 계절의 온도 — 태어난 계절이 더운지 추운지 보고 온도를 맞춰요 · 타고난 틀 — 태어난 달이 주는 힘으로 일과 사회에서 맡기 쉬운 역할을 봐요";
+
 export function goodSection(reading: FullReading): string[] {
   const facts = goodFacts(reading);
-  const { crossing } = reading.story;
+  const { crossing, dayMaster } = reading.story;
   const when = whenLines(reading, facts);
+  const meaning = elementMeaning(dayMaster.element, facts.primary);
   return [
     "보태면 좋은 기운",
     `- 좋은 기운(카드·영상과 같은 값): ${goodHeadline(facts)}`,
     ...(facts.secondary ? [`- 상황에 따라 돕는 쪽: ${elementWord(facts.secondary)}`] : []),
+    `- 이 사주에서 ${attachParticle(elementWord(facts.primary), "은", "는")} '${meaning.long}' 자리예요(이 뜻으로 생활에 잇고, 쇠붙이·나무 같은 물건 이야기로 풀지 않아요)`,
+    LENS_DEFINITIONS,
     "- 하나씩 보면(보는 법이 말하는 그대로 — 이 짝을 바꿔 붙이지 않아요):",
     ...facts.stances.map((stance) => `  - ${stanceLine(stance)}`),
     ...(when.length > 0
       ? ["- 언제 어느 쪽인지(생활에서 알아챌 수 있는 때):", ...when.map((l) => `  - ${l}`)]
       : []),
     `- 보는 법들의 합의: ${CROSSING_WORDS[crossing.kind]} — ${CROSSING_NOTE[crossing.kind]}`,
+  ];
+}
+
+/** 좋은 기운을 앞 장에서 풀었을 때 다른 장이 받는 꼬리표(P21). */
+function goodTag(reading: FullReading): string[] {
+  const { primary } = goodFacts(reading);
+  return [
+    "보태면 좋은 기운(앞 장에서 풀었어요 — 다시 설명하지 말고, 이 장의 이야기에 필요할 때만 한 줄로 이어요)",
+    `- 좋은 기운: ${elementWord(primary)}`,
   ];
 }
 
@@ -366,9 +416,31 @@ function yearsSection(reading: FullReading, luck: LuckWriter): string[] {
     const row = annualOutlook.find((r) => r.year === year);
     if (!row) continue;
     const tag = yearTag(year, ref);
-    lines.push(`- ${year}년${tag ? `(${tag})` : ""}`, ...luck(row.ganZhi));
+    lines.push(
+      `- ${year}년${tag ? `(${tag})` : ""}`,
+      ...luck(row.ganZhi),
+      ...decadeOfYear(reading, year, row.toneKey),
+    );
   }
   return lines;
+}
+
+/**
+ * 그해가 속한 10년 흐름이 그해 흐름과 다를 때의 한 줄(P21 — 2027년을 한 장은 '짐', 다른 장은 '보탬'이라 불러 독자가 "그래서 좋다는
+ * 거야 나쁘다는 거야"에 답을 못 얻었다). 그해에 새 10년이 시작되면 그 10년을, 아니면 그해를 품은 10년을 본다.
+ */
+function decadeOfYear(reading: FullReading, year: number, yearTone: string | undefined): string[] {
+  const { decades } = reading.story;
+  const decade =
+    decades.find((d) => d.startYear === year) ??
+    decades.find((d) => d.startYear < year && year < d.startYear + 10);
+  if (!decade) return [];
+  const plain = plainLuck(reading, decade.ganZhi);
+  if (plain.toneKey === yearTone) return [];
+  const which = decade.startYear === year ? "이 해에 시작하는 새 10년 흐름" : "이 해가 속한 10년 흐름";
+  return [
+    `  ${which}: ${plain.tone} — 그해 한 해의 흐름과 달라요. 섞지 말고 '10년 전체는 ~, 그해 한 해는 ~'처럼 나눠 말해요`,
+  ];
 }
 
 function focusSection(plan: BookPlan, concern: Concern): string[] {
@@ -413,13 +485,21 @@ function windowsSection(reading: FullReading, luck: LuckWriter): string[] {
   return lines;
 }
 
-function structureSection({ story }: FullReading): string[] {
-  const { structure, skeleton, force } = story;
+function structureSection(reading: FullReading): string[] {
+  const { structure, skeleton, force } = reading.story;
   const presence = (check: { visible: boolean; presence: string }) =>
     check.visible ? "겉에 드러남" : check.presence === "원국에 없음" ? "없음" : "속에만 있음";
+  const gloss = structureGloss(structure.name);
   return [
     "타고난 틀(사회적 쓰임)",
+    `- 타고난 날: ${dayMasterLine(reading)}`,
     `- 틀의 이름(근거 칸에 실림, 본문에 쓰면 처음 한 번만 괄호 한자): ${structure.name}`,
+    ...(gloss
+      ? [
+          `- 틀 이름 풀이(처음 쓸 때 괄호 안에 이 말 그대로): ${gloss}`,
+          "- 이 틀이 왜 중요한지: 일과 사회에서 맡기 쉬운 역할을 보여 줘요. 이름 바로 다음 문장에 이 사주에서 무엇이 틀을 받쳐 주고 흔드는지 이어요",
+        ]
+      : []),
     `- 틀의 상태: ${plainStructureVerdict(structure.verdict) ?? "따로 살펴볼 점이 있는 편"}`,
     ...structure.helpers.map((h) => `- 틀을 받쳐 주는 것: ${targetWord(h.target)} — ${presence(h)}`),
     ...structure.breakers.map((b) => `- 틀을 흔드는 것: ${targetWord(b.target)} — ${presence(b)}`),
@@ -453,8 +533,14 @@ function contrastSection(plan: BookPlan, luck: LuckWriter): string[] {
   const lines = [`대운 중 대조할 시절(${contrast.title})`];
   if (contrast.hardship) lines.push(...decadeBlock(luck, "고단할 수 있는 시절", contrast.hardship));
   if (contrast.peace) lines.push(...decadeBlock(luck, "평안할 수 있는 시절", contrast.peace));
-  if (contrast.mode !== "both" && contrast.current) {
-    lines.push(...decadeBlock(luck, "지금의 큰 흐름(대비용)", contrast.current));
+  // P21: 지나간 어린 시절은 짐작해 쓰지 않으니, 독자에게 쓸모 있는 비교(지금의 10년)를 함께 준다.
+  const childhood = [contrast.hardship, contrast.peace].some(
+    (d) => d?.lifeStage === "childhood" && d.when !== "now",
+  );
+  const current = contrast.current;
+  const sameAsShown = [contrast.hardship, contrast.peace].some((d) => d?.startYear === current?.startYear);
+  if (current && (contrast.mode !== "both" || (childhood && !sameAsShown))) {
+    lines.push(...decadeBlock(luck, "지금의 큰 흐름(대비용)", current));
   }
   if (contrast.missingLine) lines.push(`- 비는 쪽은 이 문장 그대로의 뜻으로: ${contrast.missingLine}`);
   lines.push("- 수명·사망을 가정하지 않고 '대운 중'으로만 말해요.");
@@ -487,44 +573,78 @@ function newDecadeSection(reading: FullReading, plan: BookPlan, luck: LuckWriter
   return lines;
 }
 
+/** 고전 렌즈 키 → 보는 법 이름(P21 — 본문에는 고전 책 이름을 쓰지 않는다. 책 이름은 근거 칸에 CLASSIC_WORDS로). */
+const LENS_OF_WANTED: Record<WantedKey, LensKey> = {
+  "적천수 억부": "force",
+  "궁통보감 조후": "season",
+  "자평진전 격국": "structure",
+};
+
 function classicsSection(reading: FullReading): string[] {
   const { synthesis, crossing, encyclopedia, force } = reading.story;
   const keys = Object.keys(synthesis.wanted) as WantedKey[];
+  const when = whenLines(reading, goodFacts(reading));
+  const stars = starGlosses(encyclopedia.stars.map((s) => s.name));
   return [
-    "다섯 고전으로 겹쳐 읽기",
-    "- 연해자평(뼈대): 타고난 날을 중심으로 한 힘의 짜임 — 기본 성향의 출발점",
+    "세 가지 보는 법으로 겹쳐 읽기(책 이름·별 이름은 근거 칸에 실려요 — 본문에는 쓰지 않아요)",
+    "- 바탕: 타고난 날을 중심으로 한 힘의 짜임 — 기본 성향의 출발점",
     ...keys.map(
-      (key) => `- ${CLASSIC_WORDS[key]}이 찾는 것: ${words(synthesis.wanted[key]) || "뚜렷하지 않음"}`,
+      (key) =>
+        `- ${attachParticle(LENS_SHORT[LENS_OF_WANTED[key]], "이", "가")} 찾는 것: ${words(synthesis.wanted[key]) || "뚜렷하지 않음"}`,
     ),
     `- 합의 정도: ${CROSSING_WORDS[crossing.kind]}`,
+    ...(when.length > 0 ? ["- 언제 어느 쪽인지(갈리는 곳):", ...when.map((l) => `  - ${l}`)] : []),
     ...(crossing.conflict
       ? [
           `- 부딪히는 렌즈: ${attachParticle(LENS_SHORT[crossing.conflict.lens === "조후" ? "season" : "structure"], "은", "는")} ${attachParticle(elementWord(crossing.conflict.element), "을", "를")} 찾지만, ${attachParticle(LENS_SHORT.force, "은", "는")} 덜어 낼 쪽으로 봐요`,
         ]
       : []),
-    ...(encyclopedia.stars.length > 0
+    ...(stars.length > 0
       ? [
-          `- 삼명통회(백과사전)로 보는 별(보조 근거, 이것만으로 결론 내지 않음): ${encyclopedia.stars.map((s) => s.name).join(" · ")}`,
+          `- 보조로 보는 별의 뜻(이름 없이 뜻만, 한두 가지만 골라 써요. 이것만으로 결론 내지 않아요): ${stars.map(([, gloss]) => gloss).join(" · ")}`,
         ]
       : []),
     ...plainReview(force.review).map((item) => `- 특수 구조로 살펴볼 점: ${item}`),
   ];
 }
 
+/** 기운마다 일상 습관의 방향(의식 장 재료). 물건이 아니라 하는 일로. */
+const ELEMENT_HABIT: Record<Element, string> = {
+  목: "새로 시작하고 키우는 일",
+  화: "드러내고 표현하는 일",
+  토: "중심을 잡고 고르게 다지는 일",
+  금: "기준을 정하고 마무리하는 일",
+  수: "쉬고 식히며 생각을 고르는 일",
+};
+
+/**
+ * 일상의 작은 의식(P21 — 재료가 '좋은 기운은 쇠, 짙은 계절은 가을' 두 줄뿐이라 '쇠 = 쳐내기' 연상으로 이불 정리·문자 삭제가 나왔다).
+ * 세 보는 법마다 '언제'(lensWhen) + 그때 맞는 기운(synthesis 그대로) + 이 사주에서 그 기운의 생활 뜻을 준다.
+ */
 function ritualSection(reading: FullReading): string[] {
   const facts = goodFacts(reading);
-  const when = whenLines(reading, facts);
-  return [
-    "일상의 작은 의식",
-    `- 좋은 기운: ${isIt(elementWord(facts.primary))}. 그 기운이 짙은 계절은 ${SEASON_OF_ELEMENT[facts.primary]}`,
-    ...(facts.secondary
-      ? [
-          `- 상황에 따라 ${elementWord(facts.secondary)}도 도움이 돼요${when.length > 0 ? "(언제인지는 아래 그대로)" : ""}`,
-          ...when.map((l) => `  - ${l}`),
-        ]
-      : []),
-    "- 일상 습관·환경·시간 쓰는 법으로만(물건 구매·의식·상담 권유 없음)",
-  ];
+  const { story } = reading;
+  const lines = ["일상의 작은 의식 — 아래 '언제' 줄마다 하나씩"];
+  for (const lens of LENS_ORDER) {
+    const key = (Object.keys(LENS_OF_WANTED) as WantedKey[]).find((k) => LENS_OF_WANTED[k] === lens);
+    const wanted = key ? story.synthesis.wanted[key] : [];
+    const element = wanted.includes(facts.primary) ? facts.primary : wanted[0];
+    if (!element) continue;
+    const meaning = elementMeaning(story.dayMaster.element, element).long;
+    lines.push(
+      `- ${lensWhen(story, lens)}(${LENS_SHORT[lens]}) → ${elementWord(element)}: ${ELEMENT_HABIT[element]} — 이 사주에서 ${attachParticle(elementWord(element), "은", "는")} '${meaning}' 자리예요`,
+    );
+  }
+  if (lines.length < 4) {
+    lines.push(
+      `- 줄이 셋보다 적으면 나머지는 좋은 기운 ${elementWord(facts.primary)}(${ELEMENT_HABIT[facts.primary]}, 짙은 계절은 ${SEASON_OF_ELEMENT[facts.primary]})으로 채워요`,
+    );
+  }
+  lines.push(
+    "- 되돌릴 수 없는 행동(문자·사진·기록 지우기, 버리기, 해지, 연락 끊기)은 권하지 않아요. 정리는 '한곳에 모으기'·'목록 적기'처럼 되돌릴 수 있는 일로 써요",
+    "- 일상 습관·환경·시간 쓰는 법으로만(물건 구매·의식·상담 권유 없음, 효과를 약속하지 않음)",
+  );
+  return lines;
 }
 
 /** 4장(고민 종류별 맞춤) 재료: 타고난 힘의 무리 크기와, 그 무리가 이 고민에서 드러나는 모양(CONCERN_SHAPES). */
@@ -564,7 +684,7 @@ function sectionLines(section: Section, input: BookMaterialInput, luck: LuckWrit
     case "self":
       return selfSection(reading);
     case "good":
-      return goodSection(reading);
+      return input.chapters.includes(goodHome(plan)) ? goodSection(reading) : goodTag(reading);
     case "concern":
       return concernSection(plan.concern, call.sendsConcernText ? concernText : null);
     case "tendency":

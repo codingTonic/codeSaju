@@ -170,6 +170,8 @@ export const INTRO_GUIDE: readonly string[] = [
   "첫 문장은 독자 자신(태어난 계절과 캐릭터, 타고난 날의 기운)으로 열어요. 보는 법·기준 같은 해석 방법 이야기로 시작하지 않아요.",
   "한 문장에 반대 성격을 나란히 넣지 않아요(예: '유연하게 적응하면서도 내면에는 주관을 지켜요'). 성향은 근거와 함께 한쪽으로 말해요.",
   "좋은 기운·보는 법끼리의 차이·시기 이야기는 뒤 장 몫이라 이 장에서는 쓰지 않아요.",
+  // P21(외부 편집 평가): "나무와 흙이 풍성"이라고 썼는데 근거 칸은 흙 1이었다.
+  "다섯 기운의 많고 적음은 자료의 '겉으로 보이는 글자 수' 그대로 말해요. 가장 많은 것이 아닌 기운을 '풍성하다'·'많다'고 쓰지 않아요.",
 ];
 
 /**
@@ -233,7 +235,8 @@ export function lifeStageGuide(contrast: ContrastTimes): string[] {
     if (!decade || decade.when === "now") continue;
     if (decade.lifeStage === "childhood") {
       lines.push(
-        `${label}은 스무 살 전에 시작한 어린 시절이에요. 독자가 고르거나 버텨 낸 일('버텼어요'·'견뎠어요'·'이겨 냈어요')처럼 쓰지 말고, 어린 시절의 환경·배경이 어떤 결이었을 수 있는지 '~였을 수 있어요' 같은 가정으로만 써요. ${field} 칸은 그 시절의 결이 지금 다시 느껴질 때 할 일로 써요.`,
+        // P21(외부 편집 평가·회의): "환경이 어땠을지 가정으로 쓰라"는 지침이 입력하지 않은 가정사(어른들 눈치·외로움)를 지어내게 했다.
+        `${label}은 스무 살 전에 시작한 어린 시절이에요. 독자가 고르거나 버텨 낸 일('버텼어요'·'견뎠어요'·'이겨 냈어요')처럼 쓰지 않고, 그때의 가정·어른·마음이 어땠는지 짐작해서 쓰지 않아요('눈치'·'외로움'·'위축'·'무력감'·'가정환경' 같은 말도 쓰지 않아요). 계산에서 그 10년이 타고난 사주와 어떻게 달랐는지(받쳐 주는 쪽·짐이 되는 쪽)만 두세 문장으로 말하고 "실제 기억과는 다를 수 있어요"를 한 번 붙여요. 나머지 분량은 다른 시절이나 지금의 10년과 견주는 데 써요. ${field} 칸은 어린 시절 이야기가 아니라, 그 10년처럼 짐이 되는 쪽이 같은 흐름이 앞으로 올 때 해 볼 일로 써요('되살아나는 마음' 같은 말은 쓰지 않아요).`,
       );
     } else if (decade.lifeStage === "elder") {
       lines.push(
@@ -253,7 +256,7 @@ export const CHAPTER_FOCUS: Partial<Record<ChapterId, string>> = {
   "contrast-times":
     "이 장의 초점은 이 10년 흐름이 타고난 사주(태어날 때 받은 기운)와 왜 다르게 느껴지는지예요. 타고난 기운과 그 10년의 기운을 맞대어 비교하고, 해마다의 흐름·전환이 큰 해·초반·중반·후반 구간은 새 10년 장 몫으로 남겨요.",
   "new-decade":
-    "이 장의 초점은 전환이 큰 해와 초반·중반·후반 구간이에요. 10년 전체의 성격(위·아래 글자가 보탬인지 짐인지 같은 해석)은 앞 장에서 다뤘으니 한 문장으로만 짚어요.",
+    "이 장의 초점은 전환이 큰 해와 초반·중반·후반 구간이에요. 10년 전체의 성격(무엇이 받쳐 주고 무엇이 짐인지)은 앞 장에서 다뤘으니 한 문장으로만 짚어요.",
 };
 
 /** 장마다 재료로 받는 대운(전환일로 구분). 1·4장은 지금 대운, 6장은 대조 대운, 7장은 새 대운. */
@@ -570,7 +573,8 @@ export function buildBookPlan(reading: FullReading, concern: Concern = null): Bo
     id: "classics",
     number: 8,
     part: "deep",
-    title: "다섯 고전으로 겹쳐 읽기",
+    // P21: 고전 책 이름·별 이름은 본문에서 빼고 근거 칸으로(겹쳐 읽기 개념은 유지).
+    title: "세 가지 보는 법으로 겹쳐 읽기",
     ...size("classics"),
     call: deep2,
     fields:
@@ -582,8 +586,9 @@ export function buildBookPlan(reading: FullReading, concern: Concern = null): Bo
       ...(reading.story.force.review.length > 0 ? ["특수 구조 살펴볼 점(force.review)"] : []),
     ],
     guide: [
-      "문단 하나에 고전 하나나 둘만(W10 — 명리 용어 세 개까지)",
-      "고전 책 이름에 한자를 붙이지 않기(W02)",
+      "고전 책 이름(연해자평·적천수·궁통보감·자평진전·삼명통회)과 별 이름(문창귀인·역마·화개 같은 말)은 본문에 쓰지 않아요. 이름과 풀이는 근거 칸에 따로 실려요.",
+      "문단마다 첫 문장은 결과(무엇을 하면 좋은지·언제 답이 갈리는지)로 열고, 이유는 그 뒤에 써요.",
+      "세 가지 보는 법이 같은 쪽을 가리키는 곳과 갈리는 곳을 나눠 말해요. 좋은 기운이 좋다는 말은 앞 장에서 했으니 한 문장으로만 짚어요.",
     ],
   });
   add({
@@ -594,8 +599,13 @@ export function buildBookPlan(reading: FullReading, concern: Concern = null): Bo
     ...size("ritual"),
     call: deep2,
     fields: ["rituals[3]: when · doOne"],
-    materials: ["좋은 기운의 일상 습관·환경·시간 사용"],
-    guide: ["물건 구매·의식·상담 권유 금지(W06)"],
+    materials: ["세 가지 보는 법마다 '언제' + 그때 맞는 기운 + 이 사주에서 그 기운의 생활 뜻"],
+    guide: [
+      "물건 구매·의식·상담 권유 금지(W06)",
+      "의식 셋은 자료의 '언제' 줄마다 하나씩 쓰고, 문단에서 왜 이 사주에 그 습관이 맞는지(그 기운의 생활 뜻)를 이어요.",
+      "지우기·버리기·해지·연락 끊기처럼 되돌릴 수 없는 행동은 권하지 않아요(문자·사진·기록 삭제 포함). 정리는 '한곳에 모으기'·'목록 적기'처럼 되돌릴 수 있는 일로 써요.",
+      "앞 장에서 쓴 행동(지출 적기·영수증 정리 같은 것)과 같은 종류는 다시 쓰지 않아요. 의식으로 운이 바뀐다고 약속하지 않아요.",
+    ],
   });
 
   assignFocus(chapters, reading, contrast, fresh);
@@ -679,7 +689,7 @@ function deepTeaser(contrast: ContrastTimes, fresh: NewDecadePlan): string {
   );
   const [first, second] = parts;
   const subject = second ? `${attachParticle(first ?? "", "과", "와")} ${second}` : (first ?? "");
-  return `${attachParticle(subject, "을", "를")} 다섯 고전으로 겹쳐 읽어 볼 수 있어요.`;
+  return `${attachParticle(subject, "을", "를")} 세 가지 보는 법으로 겹쳐 읽어 볼 수 있어요.`;
 }
 
 export function totalLength(chapters: ChapterPlan[], part: Part): [number, number] {

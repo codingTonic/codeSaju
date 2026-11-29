@@ -627,7 +627,7 @@ describe("book plan over every golden input", () => {
     expect([...modes].sort()).toEqual(["fresh", "next", "remaining"]);
   });
 
-  it("tells chapter 6 to frame past childhood decades as environment and elder decades gently", () => {
+  it("tells chapter 6 not to guess about past childhood decades and to treat elder decades gently", () => {
     const seen = new Set<string>();
     for (const { id, reading } of readings) {
       const plan = buildBookPlan(reading);
@@ -638,8 +638,11 @@ describe("book plan over every golden input", () => {
         if (decade.when === "now") continue;
         if (decade.lifeStage === "childhood") {
           seen.add("childhood");
-          expect(guide, id).toContain("어린 시절의 환경·배경");
+          // P21: 가정·마음 짐작 금지, 계산의 차이만, 기억과 다를 수 있음을 밝힘
+          expect(guide, id).toContain("짐작해서 쓰지 않아요");
+          expect(guide, id).toContain("실제 기억과는 다를 수 있어요");
           expect(guide, id).toContain("버텨 낸 일");
+          expect(guide, id).not.toContain("가정으로만");
         }
         if (decade.lifeStage === "elder") {
           seen.add("elder");

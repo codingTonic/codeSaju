@@ -1,6 +1,13 @@
 // 생성기 결과(BookPartResult) → 화면용 장(BookChapterView). 운영자 기록(시도·고칠 점·근거 id)은 넘기지 않는다(P10).
 // 칸 이름표는 독자용 말로(10년·날짜 먼저, P14).
-import { type FullReading, monthDay, SAFETY_NOTES, windowFacts } from "@paseo/content";
+import {
+  daysBetween,
+  type FullReading,
+  monthDay,
+  referenceFacts,
+  SAFETY_NOTES,
+  windowFacts,
+} from "@paseo/content";
 import type { BookChapterView } from "@paseo/contract";
 import type { ActionPair, BookPartResult, ChapterFields, ChapterResult } from "@paseo/writer";
 
@@ -20,9 +27,15 @@ const SEGMENT_LABELS = ["앞 구간", "가운데 구간", "뒤 구간"];
 
 export function fieldActions(fields: ChapterFields, reading: FullReading): Action[] {
   const windows = windowFacts(reading);
+  const today = referenceFacts(reading).date;
+  // 이미 시작된 구간은 지난 시작 날짜 대신 "지금부터 끝 날짜까지"(P21 — 11월 29일에 "11월 7일부터 해 볼 일"로 보였다)
   const windowLabel = (term: string) => {
     const found = windows.find((w) => w.name === term);
-    return found ? `${monthDay(found.startDate)}부터 (${term})` : term;
+    if (!found) return term;
+    const started = daysBetween(found.startDate, today) > 0 && daysBetween(today, found.endDate) > 0;
+    return started
+      ? `지금부터 ${monthDay(found.endDate)}까지 (${term})`
+      : `${monthDay(found.startDate)}부터 (${term})`;
   };
   return [
     ...single("고를 것", fields.choice),

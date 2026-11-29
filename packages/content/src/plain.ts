@@ -2,7 +2,10 @@
 // 이름표(억부·조후·격국·용신·지장간·원국·신강 같은 말)와 합·충 이름은 넣지 않는다. 한자 0자.
 import {
   attachParticle,
+  branchElement,
   type Category,
+  categoryOfElement,
+  type Element,
   type ForceVerdict,
   luckLens,
   natalOf,
@@ -10,6 +13,7 @@ import {
   type Reading,
   type Readings,
   type RoleName,
+  stemElement,
   type TenGod,
   type ToneKey,
   type WantedKey,
@@ -31,7 +35,7 @@ export const READING_WORDS: Record<Reading, string> = {
   중립: "큰 영향 없음",
 };
 
-/** 운 기둥 반쪽(겉기운·속기운)의 역할. '기운'을 겹쳐 쓰지 않게 '쪽'으로 말한다(6단계 리뷰 — '기운' 과다). */
+/** 힘의 균형에서 본 기운의 역할(숏폼 재료). '기운'을 겹쳐 쓰지 않게 '쪽'으로 말한다(6단계 리뷰 — '기운' 과다). */
 export const ROLE_WORDS: Record<RoleName, string> = {
   용신: "가장 보탬이 되는 쪽",
   희신: "보탬이 되는 쪽",
@@ -41,20 +45,112 @@ export const ROLE_WORDS: Record<RoleName, string> = {
 };
 
 /**
- * 운 기둥의 위 글자(천간)·아래 글자(지지)를 독자 말로(6단계 리뷰 — '위 글자·아래 글자'가 풀이 없이 책에 옮겨졌다).
- * 재료는 '위 글자·아래 글자'를 쓰지 않는다. 한 호출의 재료에서 처음 한 번은 풀어 쓰고(first), 그 뒤로는 짧게 쓴다.
+ * 운 기둥 두 글자가 독자의 삶에서 무엇을 받쳐 주고 무엇이 짐인지(생활 영역). 일간에게 그 오행이 어느 무리(십신 다섯 무리)인지로
+ * 고른다. 2026-11-29 외부 편집 평가·회의(P21): '겉기운·속기운'은 좋고 나쁨만 말해 "그래서 내 삶에서 무엇이냐"에 답하지 못했다.
+ * 명리 이름은 쓰지 않는다. 사건이 아니라 '그런 일이 무거워지기 쉬운 쪽'으로만 말한다(W05).
  */
-export const PILLAR_HALF_WORDS = {
-  topFirst: "겉기운(그 시기에 겉으로 드러나는 쪽)",
-  bottomFirst: "속기운(그 밑에 깔린 바탕)",
-  top: "겉기운",
-  bottom: "속기운",
-} as const;
+export const LUCK_SIDE_WORDS: Record<Category, { support: string; burden: string }> = {
+  비겁: { support: "동료·친구와 힘을 모으는 일", burden: "동료·경쟁자와 몫이 나뉘는 일" },
+  식상: { support: "표현하고 새로 만들어 보는 일", burden: "말과 일을 벌여 손이 모자라는 일" },
+  재성: { support: "돈과 결과를 챙기는 일", burden: "돈과 성과에 쫓기는 일" },
+  관성: { support: "맡은 자리와 책임이 힘이 되는 일", burden: "책임과 남의 기대가 무거워지는 일" },
+  인성: { support: "배우고 도움을 받는 일", burden: "생각만 길어지고 남에게 기대어 미루는 일" },
+};
 
-/** "겉기운은 보탬이 되는 쪽, 속기운은 짐이 되는 쪽" — first면 두 낱말을 풀어 쓴다. */
-export function rolesLine([top, bottom]: readonly [RoleName, RoleName], first = false): string {
-  const w = PILLAR_HALF_WORDS;
-  return `${first ? w.topFirst : w.top}은 ${ROLE_WORDS[top]}, ${first ? w.bottomFirst : w.bottom}은 ${ROLE_WORDS[bottom]}`;
+export interface LuckSides {
+  /** 받쳐 주는 쪽(용신·희신인 글자의 생활 영역) */
+  support: string[];
+  /** 짐이 되는 쪽(기신·구신인 글자의 생활 영역) */
+  burden: string[];
+}
+
+/** 운 기둥 두 글자 → 받쳐 주는 쪽·짐이 되는 쪽(같은 무리면 한 번만). 크게 상관없는 글자(한신)는 말하지 않는다. */
+export function luckSides(
+  dayElement: Element,
+  ganZhi: string,
+  roles: readonly [RoleName, RoleName],
+): LuckSides {
+  const [stem = "", branch = ""] = [...ganZhi];
+  const elements = [stemElement(stem), branchElement(branch)] as const;
+  const sides: LuckSides = { support: [], burden: [] };
+  elements.forEach((element, i) => {
+    const role = roles[i];
+    const category = categoryOfElement(dayElement, element);
+    const side =
+      role === "용신" || role === "희신" ? "support" : role === "기신" || role === "구신" ? "burden" : null;
+    if (!side) return;
+    const words = LUCK_SIDE_WORDS[category][side];
+    if (!sides[side].includes(words)) sides[side].push(words);
+  });
+  return sides;
+}
+
+/**
+ * 운 기둥과 타고난 사주의 얽힘 → 뜻을 하나로 고정한 한 줄(없으면 null). P21: 같은 '묶이는 관계'가 장마다 '정체'·'연대'로
+ * 반대로 풀렸고, 자리(태어난 달 = 일터)를 AI가 사건처럼 붙였다 → 부딪힘·묶임만, 자리 없이, 정해진 뜻으로. 부딪힘을 먼저 본다.
+ * 형·파·해(긴장·서운함·어긋남)는 재료에 넣지 않는다(근거 칸 몫, design.md 5.8).
+ */
+export function tieLine(relations: readonly { name: string; with: string }[]): string | null {
+  const kinds = relations.map((r) => (r.with === "chart" ? "합" : ([...r.name][2] ?? "")));
+  if (kinds.includes("충")) return "계획이나 일정이 흔들리기 쉬운 때";
+  if (kinds.includes("합")) return "사람이나 일과 단단히 엮이기 쉬운 때(한번 맡으면 쉽게 놓기 어려워요)";
+  return null;
+}
+
+/** 일간 이름 풀이(책 첫 언급의 괄호 풀이로 그대로 쓴다 — AI가 즉석에서 짓지 않게, P21). 천간 한글 → 풀이. */
+export const DAY_STEM_GLOSS: Record<string, string> = {
+  갑: "큰 나무처럼 곧게 뻗어 오르는 나무",
+  을: "풀과 덩굴처럼 휘어지며 자라는 나무",
+  병: "해처럼 밝게 비추는 불",
+  정: "촛불처럼 가까이를 밝히는 불",
+  무: "산처럼 묵직하게 버티는 흙",
+  기: "논밭처럼 기르고 품는 흙",
+  경: "바위와 무쇠처럼 단단한 쇠",
+  신: "보석처럼 다듬어진 쇠",
+  임: "큰 강과 바다 같은 물",
+  계: "비와 이슬 같은 물",
+};
+
+/** 격 이름 풀이(책 첫 언급의 괄호 풀이로 그대로 쓴다, P21). 모르는 이름은 null. */
+export const STRUCTURE_GLOSS: Record<string, string> = {
+  식신격: "타고난 재주로 꾸준히 무언가를 만들어 내는 쪽이 중심인 짜임",
+  상관격: "틀에 얽매이지 않고 말과 솜씨로 드러내는 쪽이 중심인 짜임",
+  편재격: "넓게 움직이며 돈과 기회를 굴리는 쪽이 중심인 짜임",
+  정재격: "차근차근 모으고 살림을 꾸리는 쪽이 중심인 짜임",
+  편관격: "압박과 큰 책임을 견디며 해내는 쪽이 중심인 짜임",
+  정관격: "규칙과 맡은 자리를 바르게 지키는 쪽이 중심인 짜임",
+  편인격: "남다르게 배우고 궁리하는 쪽이 중심인 짜임",
+  정인격: "배우고 돌보며 믿음을 쌓는 쪽이 중심인 짜임",
+  건록격: "스스로 일어서 제 힘으로 자리를 잡는 쪽이 중심인 짜임",
+  양인격: "결단이 빠르고 밀어붙이는 힘이 중심인 짜임",
+  월겁격: "동료와 겨루며 제 몫을 챙기는 쪽이 중심인 짜임",
+};
+
+export function structureGloss(name: string): string | null {
+  return STRUCTURE_GLOSS[name] ?? null;
+}
+
+/**
+ * 별(신살) 한 줄 풀이. 본문에는 이름 없이 뜻만 쓰고(P21 — 이름이 설명 없이 나열돼 전문가용으로 읽혔다), 이름과 풀이는 근거 칸에 싣는다.
+ * 겁주지 않고 사건을 예고하지 않는다(W05).
+ */
+export const STAR_GLOSS: Record<string, string> = {
+  천을귀인: "어려울 때 도와줄 사람을 만나기 쉬운 쪽",
+  문창귀인: "배움·글·기술 재주와 이어지는 쪽",
+  양인: "결단이 빠르고 밀어붙이는 힘이 센 쪽",
+  역마: "이동·변화·바깥 활동과 이어지는 쪽",
+  도화: "사람의 눈길을 끌고 어울림이 많은 쪽",
+  화개: "혼자 깊이 생각하고 파고드는 쪽",
+  괴강: "기세가 강하고 주관이 뚜렷한 쪽",
+  백호: "기운이 세고 급해지기 쉬워 속도를 고르라는 쪽",
+};
+
+/** 별 이름 목록 → 겹친 이름을 뺀 [이름, 풀이] (모르는 이름은 뺀다). */
+export function starGlosses(names: readonly string[]): [string, string][] {
+  return [...new Set(names)].flatMap((name) => {
+    const gloss = STAR_GLOSS[name];
+    return gloss ? [[name, gloss] as [string, string]] : [];
+  });
 }
 
 export const VERDICT_WORDS: Record<ForceVerdict, string> = {
@@ -172,12 +268,12 @@ export interface PlainLuck {
   toneKey: ToneKey;
   /** "힘의 균형: 보탬 · 계절의 온도: 짐 · 타고난 틀(사회적 쓰임): 큰 영향 없음" */
   readings: string;
-  /** [겉기운(천간) 역할, 속기운(지지) 역할] — 글은 rolesLine으로 만든다 */
-  roleNames: [RoleName, RoleName];
-  /** "겉기운은 보탬이 되는 쪽, 속기운은 짐이 되는 쪽"(짧은 꼴 — 처음 쓸 때 풀이는 rolesLine(…, true)) */
-  roles: string;
+  /** 받쳐 주는 쪽·짐이 되는 쪽(생활 영역, P21 — '겉기운·속기운'을 대신함) */
+  sides: LuckSides;
   climate: string | null;
-  /** 원국과의 합·충을 뜻으로(이름 없음) */
+  /** 원국과의 얽힘을 뜻 하나로 고정한 한 줄(부딪힘·묶임만, 자리 없이). 없으면 null */
+  tie: string | null;
+  /** 원국과의 합·충·형·파·해를 자리와 함께(근거 칸·검사용 — AI 재료에는 쓰지 않는다) */
   ties: string[];
 }
 
@@ -189,9 +285,9 @@ export function plainLuck({ chart, story }: Pick<FullReading, "chart" | "story">
     tone: TONE_WORDS[lens.toneKey],
     toneKey: lens.toneKey,
     readings: keys.map((key) => `${LENS_WORDS[key]}: ${READING_WORDS[lens.readings[key]]}`).join(" · "),
-    roleNames: lens.roles,
-    roles: rolesLine(lens.roles),
+    sides: luckSides(story.dayMaster.element, ganZhi, lens.roles),
     climate: plainClimate(lens.climate),
+    tie: tieLine(lens.relations),
     ties: plainTies(lens.relations).map(plainerTie),
   };
 }

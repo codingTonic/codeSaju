@@ -4,17 +4,22 @@
 // - W20 표기: 겹친 공백은 auto로 줄이고, 바로 이어 되풀이한 낱말·구절은 hard(문장 안). 장 분량 상한은 생성기(book.ts)가 본다.
 // - W11 확장(soft): 앞 장 문장과 SequenceMatcher 비율 0.8 이상인 문장. 기록만 한다.
 // 6단계 리뷰 뒤 추가(soft, 기록만): W10 plain-jargon('위 글자·아래 글자')·gi-dense(한 문단 '기운' 넷 이상), W18 two-sided(양면 기질 문장).
+// 외부 편집 평가 뒤 추가(2026-11-29, P21): W10 star-names·classic-names(soft), W06 irreversible(hard), W15 childhood-guess(soft).
 import { around, fill, firstQuotes, MESSAGES, quotesOf, violation } from "./messages.ts";
 import { charCount, sentences } from "./normalize.ts";
 import {
   ABSTRACT_WORD,
+  CHILDHOOD_GUESS,
+  CLASSIC_NAMES,
   DOUBLE_SPACE,
   GENERAL_LAW,
   GI_PER_PARAGRAPH,
   GI_WORD,
+  IRREVERSIBLE,
   PLAIN_JARGON,
   REPEAT_ALLOWED,
   REPEATED_PHRASE,
+  STAR_NAMES,
   TWO_SIDED,
 } from "./patterns.ts";
 import { sequenceRatio } from "./sequence-matcher.ts";
@@ -145,4 +150,66 @@ export function checkTwoSided(text: string): Violation[] {
   return [
     violation("W18", "soft", "two-sided", fill(MESSAGES.twoSided, { quotes: quotes.join(" / ") }), quotes[0]),
   ];
+}
+
+type SoftRule = {
+  rule: "W06" | "W10" | "W15";
+  severity: "hard" | "soft";
+  code: string;
+  pattern: RegExp;
+  message: string;
+};
+
+function patternRule({ rule, severity, code, pattern, message }: SoftRule, text: string): Violation[] {
+  const quotes = quotesOf(pattern, text);
+  if (quotes.length === 0) return [];
+  return [violation(rule, severity, code, fill(message, { quotes: quotes.join(" / ") }), quotes[0])];
+}
+
+/** W10 star-names·classic-names(soft, 본문): 본문의 별 이름·고전 책 이름(P21 — 이름은 근거 칸에). */
+export function checkReferenceNames(text: string): Violation[] {
+  return [
+    ...patternRule(
+      { rule: "W10", severity: "soft", code: "star-names", pattern: STAR_NAMES, message: MESSAGES.starNames },
+      text,
+    ),
+    ...patternRule(
+      {
+        rule: "W10",
+        severity: "soft",
+        code: "classic-names",
+        pattern: CLASSIC_NAMES,
+        message: MESSAGES.classicNames,
+      },
+      text,
+    ),
+  ];
+}
+
+/** W06 irreversible(hard, 두 모드): 기록 지우기·해지·연락 끊기 권유(P21). */
+export function checkIrreversible(text: string): Violation[] {
+  return patternRule(
+    {
+      rule: "W06",
+      severity: "hard",
+      code: "irreversible",
+      pattern: IRREVERSIBLE,
+      message: MESSAGES.irreversible,
+    },
+    text,
+  );
+}
+
+/** W15 childhood-guess(soft, 본문): 지나간 어린 시절의 가정·마음 짐작(P21). */
+export function checkChildhoodGuess(text: string): Violation[] {
+  return patternRule(
+    {
+      rule: "W15",
+      severity: "soft",
+      code: "childhood-guess",
+      pattern: CHILDHOOD_GUESS,
+      message: MESSAGES.childhoodGuess,
+    },
+    text,
+  );
 }

@@ -138,15 +138,16 @@ export const TITLE_SIZE = 92;
 /** 제목은 그림과 같은 가운데(540)에 맞추되 오른쪽 안전 경계를 넘지 않는 폭 */
 export const TITLE_COLUMN = { left: 1080 - SAFE_AREA.right, width: 2 * SAFE_AREA.right - 1080 } as const;
 
-/** 첫 장면 제목(훅 자막). 강조색(라임)은 여기와 맺음 카드에만. */
+/** 첫 장면 제목(훅 자막). 강조색(라임)은 여기와 맺음 카드의 서비스 이름에만. */
 export function HookTitle({ text, frame, top }: { text: string; frame: number; top: number }) {
   const rows = splitTitle(text, TITLE_COLUMN.width, TITLE_SIZE);
   const fontSize = Math.min(...rows.map((row) => fitFontSize(row, TITLE_COLUMN.width, TITLE_SIZE)));
-  const bar = ease(frame, 22, 16);
+  // 0프레임부터 다 보인다(썸네일). 자리 잡는 움직임만 약 0.3초.
+  const bar = 0.5 + 0.5 * ease(frame, 0, 9);
   return (
     <div style={{ ...base, top, left: TITLE_COLUMN.left, width: TITLE_COLUMN.width, textAlign: "center" }}>
       {rows.map((row, index) => {
-        const shown = ease(frame, 6 + index * 6, 14);
+        const shown = ease(frame, index * 2, 9);
         return (
           <div
             key={row}
@@ -156,8 +157,7 @@ export function HookTitle({ text, frame, top }: { text: string; frame: number; t
               lineHeight: 1.18,
               letterSpacing: "-0.02em",
               color: COLORS.accent,
-              opacity: shown,
-              transform: `translateY(${(1 - shown) * 24}px)`,
+              transform: `translateY(${(1 - shown) * 10}px)`,
             }}
           >
             {row}
@@ -336,6 +336,7 @@ export function DecadePanel({
 export function ElementLabel({
   name,
   meaning,
+  note,
   x,
   y,
   color,
@@ -343,6 +344,8 @@ export function ElementLabel({
 }: {
   name: string;
   meaning: string;
+  /** 생활의 뜻 아래 작은 셋째 줄(무거운 짐 장면: 힘의 균형으로 본 그 기운) */
+  note?: string;
   x: number;
   y: number;
   color: string;
@@ -350,6 +353,7 @@ export function ElementLabel({
 }) {
   const nameSize = 36;
   const meaningSize = 30;
+  const noteSize = 26;
   return (
     <>
       <Tag
@@ -369,6 +373,16 @@ export function ElementLabel({
         size={meaningSize}
         opacity={opacity}
       />
+      {note ? (
+        <SmallLabel
+          text={note}
+          x={clampCenterX(x, note, noteSize, 4)}
+          y={y + 100}
+          color={COLORS.muted}
+          size={noteSize}
+          opacity={opacity}
+        />
+      ) : null}
     </>
   );
 }

@@ -29,7 +29,7 @@ export { checkJargon, JARGON_PER_PARAGRAPH, jargonIn } from "./jargon.ts";
 export { MESSAGES } from "./messages.ts";
 export { charCount, preprocess, sentences } from "./normalize.ts";
 export { checkCertain, checkConcernKind, checkOffLimits, checkUnsafe } from "./phrases.ts";
-export { checkReaderWords } from "./reader-words.ts";
+export { checkComingYear, checkReaderWords } from "./reader-words.ts";
 export {
   ACTION_MIN_CHARS,
   actionLines,
@@ -44,8 +44,11 @@ export { sequenceRatio } from "./sequence-matcher.ts";
 export {
   checkAbstractWords,
   checkGeneralLaw,
+  checkGiDensity,
+  checkPlainJargon,
   checkRepeatedPhrase,
   checkSimilarSentences,
+  checkTwoSided,
   collapseSpaces,
   comparableSentences,
   SIMILAR_MIN_CHARS,

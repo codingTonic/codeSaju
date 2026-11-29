@@ -22,19 +22,4 @@ export function settle(frame: number, delay = 0, fps = VIDEO_FPS): number {
   return spring({ frame: frame - delay, fps, config: { damping: 200 } });
 }
 
-/** 주기 period(프레임)의 사인 흔들림, -1 ~ 1 */
-export function wave(frame: number, period: number, phase = 0): number {
-  return Math.sin(((frame + phase) / period) * Math.PI * 2);
-}
-
-/** 눈 뜬 정도 0~1. seed마다 깜빡이는 때가 다르다(약 3~4초에 한 번, 6프레임). */
-export function eyeOpen(frame: number, seed = 0): number {
-  const period = 96 + ((seed * 37) % 41);
-  const local = (((frame + seed * 23) % period) + period) % period;
-  if (local > 5) return 1;
-  return [0.6, 0.15, 0.05, 0.15, 0.6, 0.9][local] ?? 1;
-}
-
-export function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * t;
-}
+export { eyeOpen, lerp, wave } from "./wave.ts";

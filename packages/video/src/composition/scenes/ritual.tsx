@@ -1,8 +1,9 @@
-// 오늘의 작은 의식: 맺음 카드(캐릭터 · 맺음 자막) + '카드 보기' 버튼. 강조색(라임)은 버튼에만.
+// 오늘의 작은 의식: 맺음 카드(캐릭터 · 맺음 자막) + 서비스 이름과 AI 자막 표시(6단계 리뷰 V1 — MP4 안의 '카드 보기' 버튼은
+// 눌리지 않았다). 강조색(라임)은 서비스 이름에만.
 import { Character } from "../characters/index.tsx";
-import { STATIC_LABELS } from "../labels.ts";
+import { SERVICE_LABELS } from "../labels.ts";
 import { CAPTION_BOX, fitFontSize, SAFE_AREA, TEXT_COLUMN } from "../layout.ts";
-import { ease, pop, wave } from "../motion.ts";
+import { ease, pop } from "../motion.ts";
 import { Backdrop, Glow } from "../stage.tsx";
 import { COLORS, FONT_FAMILY, tones } from "../theme.ts";
 import { CAPTION_FADE_SECONDS, captionCues } from "../timeline.ts";
@@ -15,8 +16,7 @@ export function RitualScene({ video, scene, frame, sceneFrames, intro, fps }: Sc
   const t = frame + intro;
   const { character } = video;
   const card = ease(t, 0, 18);
-  const button = pop(t, Math.round(fps * 1.1));
-  const pulse = 1 + Math.max(0, wave(t, 50)) * 0.025;
+  const sign = pop(t, Math.round(fps * 1.1));
   const cues = captionCues(scene.lines, sceneFrames, fps);
   const fade = Math.round(CAPTION_FADE_SECONDS * fps);
   const inner = TEXT_COLUMN.width - 2 * 56;
@@ -94,22 +94,44 @@ export function RitualScene({ video, scene, frame, sceneFrames, intro, fps }: Sc
               );
             })}
           </div>
+          {/* 서비스 이름(라임) · 한 줄 소개 · AI 생성물 표시(P6 자리 표시 문구 — 공개 전 법률 확인). 공개 주소는 배포 뒤 소개 줄 아래에. */}
           <div
             style={{
-              marginTop: 72,
-              padding: "26px 84px",
-              borderRadius: 999,
-              backgroundColor: COLORS.accent,
-              color: COLORS.onAccent,
-              fontSize: 46,
-              fontWeight: 900,
-              letterSpacing: "-0.01em",
-              whiteSpace: "nowrap",
-              opacity: Math.min(1, button),
-              transform: `scale(${(0.8 + 0.2 * button) * pulse})`,
+              marginTop: 64,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 8,
+              opacity: Math.min(1, sign),
+              transform: `translateY(${(1 - Math.min(1, sign)) * 16}px)`,
             }}
           >
-            {STATIC_LABELS.cta}
+            <span
+              style={{
+                fontSize: 64,
+                fontWeight: 900,
+                letterSpacing: "0.04em",
+                color: COLORS.accent,
+                whiteSpace: "nowrap",
+              }}
+            >
+              {SERVICE_LABELS.name}
+            </span>
+            <span style={{ width: 96, height: 6, borderRadius: 3, backgroundColor: COLORS.accent }} />
+            <span
+              style={{
+                marginTop: 10,
+                fontSize: 32,
+                fontWeight: 500,
+                color: COLORS.text,
+                whiteSpace: "nowrap",
+              }}
+            >
+              {SERVICE_LABELS.tagline}
+            </span>
+            <span style={{ fontSize: 26, fontWeight: 500, color: COLORS.muted, whiteSpace: "nowrap" }}>
+              {SERVICE_LABELS.aiNote}
+            </span>
           </div>
         </div>
       </div>

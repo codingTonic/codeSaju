@@ -23,6 +23,8 @@ export interface StoredVideo {
   script: unknown;
   /** 화면에 보이는 한국어 문구(실패 때) */
   error: string | null;
+  /** 이 상태를 마지막으로 바꾼 시각(ISO). 저장 함수가 붙인다 — 멈춘 작업을 찾는 데 쓴다(응답에 내보내지 않음) */
+  updatedAt?: string;
 }
 
 /** 책 한 편 상태(저장 모양). chapters는 화면용, result는 이어서 쓰기용 원본(@paseo/writer BookPartResult — 운영자 기록 포함, 응답에 내보내지 않음). */
@@ -31,6 +33,8 @@ export interface StoredBookPart {
   chapters: BookChapterView[];
   error: string | null;
   result: unknown;
+  /** StoredVideo.updatedAt과 같다 */
+  updatedAt?: string;
 }
 
 export const IDLE_VIDEO: StoredVideo = {
@@ -61,14 +65,17 @@ export const readings = pgTable(
     video: jsonb("video").$type<StoredVideo>().notNull().default(IDLE_VIDEO),
     bookBasic: jsonb("book_basic").$type<StoredBookPart>().notNull().default(IDLE_BOOK_PART),
     bookDeep: jsonb("book_deep").$type<StoredBookPart>().notNull().default(IDLE_BOOK_PART),
-    /** 영상·책이 함께 쓰는 AI 요청 수(T14 상한 10, 공유) */
+    /** 영상·책을 합한 AI 요청 수(T14 상한 10) */
     budgetSpent: integer("budget_spent").notNull().default(0),
+    /** 그 가운데 영상 자막에 쓴 수(영상 몫 2, 책 몫 8 — readings.ts BUDGET 상수) */
+    videoBudgetSpent: integer("video_budget_spent").notNull().default(0),
     /** 완성 MP4 절대 경로(RENDER_DIR/<id>/<hash>.mp4). 없으면 null */
     renderPath: text("render_path"),
   },
   (table) => [
     index("readings_expires_at_idx").on(table.expiresAt),
     check("readings_budget_spent_check", sql`${table.budgetSpent} >= 0`),
+    check("readings_video_budget_spent_check", sql`${table.videoBudgetSpent} >= 0`),
   ],
 );
 

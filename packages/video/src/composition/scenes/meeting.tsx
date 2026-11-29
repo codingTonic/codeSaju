@@ -1,5 +1,6 @@
 // 나를 돕는 기운: 좋은 기운이 날아와 캐릭터 곁에 머물고, 그 아래 기운 이름과 생활의 뜻을 작게 그린다(P15).
 // 도움 카드(띠·달·해)는 있으면 늘 자막과 따로 화면이 그린다.
+// 짐 기운이 곧 나를 돕는 기운이면(6단계 리뷰 C3) 앞 장면의 짐 자루가 캐릭터의 발판이 된다 — '그 무게가 힘이 될 때'.
 import type { HelpCard as HelpCardData } from "@paseo/content";
 import type { ReactNode } from "react";
 import { interpolate } from "remotion";
@@ -12,6 +13,10 @@ import { Backdrop, BottomFade, Glow, GROUND_Y } from "../stage.tsx";
 import { Caption, ElementLabel, SceneHeader } from "../text.tsx";
 import { COLORS, ELEMENT_WORDS, FONT_FAMILY, tones } from "../theme.ts";
 import { SceneLayout, type SceneProps } from "./common.tsx";
+import { Sack } from "./opening.tsx";
+
+/** 발판 자루의 가로·세로 배율, 캐릭터를 올리는 높이, 도움 카드와 겹치지 않게 줄이는 캐릭터 배율 */
+export const PEDESTAL = { width: 1, height: 0.65, lift: 110, shrink: 0.82 } as const;
 
 export const HELP_CARD_TOP = HEADER_TOP + 72;
 
@@ -85,7 +90,10 @@ export function MeetingScene({ video, scene, frame, sceneFrames, intro, fps }: S
   const t = frame + intro;
   const { character, meeting, helpCard } = video;
   const hasCard = helpCard !== null;
-  const scale = hasCard ? 1.7 : 2.2;
+  const pedestal = video.meanings.burdenIsMeeting;
+  const scale = (hasCard ? 1.7 : 2.2) * (pedestal ? PEDESTAL.shrink : 1);
+  const lift = pedestal ? PEDESTAL.lift : 0;
+  const cx = hasCard ? 500 : 480;
   const arrive = settle(t, 6, fps);
   const glowing = ease(t, 30, 40);
   const startX = 1180;
@@ -101,15 +109,15 @@ export function MeetingScene({ video, scene, frame, sceneFrames, intro, fps }: S
         <>
           <Backdrop season={video.season} frame={t} mood={scene.mood} particles={12} orb={!hasCard} />
           <Glow
-            cx={hasCard ? 500 : 480}
-            cy={GROUND_Y - 100 * scale}
+            cx={cx}
+            cy={GROUND_Y - lift - 100 * scale}
             r={170 * scale}
             color={glow.base}
             opacity={0.4 * glowing}
           />
           <circle
-            cx={hasCard ? 500 : 480}
-            cy={GROUND_Y - 100 * scale}
+            cx={cx}
+            cy={GROUND_Y - lift - 100 * scale}
             r={125 * scale + wave(t, 50) * 6}
             fill="none"
             stroke={glow.light}
@@ -128,12 +136,17 @@ export function MeetingScene({ video, scene, frame, sceneFrames, intro, fps }: S
               opacity={(1 - arrive) * 0.8}
             />
           ))}
+          {pedestal ? (
+            <g transform={`translate(${cx} ${GROUND_Y + 18}) scale(${PEDESTAL.width} ${PEDESTAL.height})`}>
+              <Sack element={video.burden} frame={t} />
+            </g>
+          ) : null}
           <Character
             stemKo={character.stemKo}
             element={character.element}
             frame={t}
-            x={hasCard ? 500 : 480}
-            y={GROUND_Y + 10}
+            x={cx}
+            y={GROUND_Y + 10 - lift}
             scale={scale}
             look={0.7 * arrive}
           />

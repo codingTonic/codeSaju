@@ -3,9 +3,11 @@ import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   addBudgetSpent,
+  BOOK_BUDGET_LIMIT,
   createDatabase,
   deleteExpiredReadings,
   deleteReading,
+  failStaleJobs,
   findReadingByToken,
   getReading,
   hashToken,
@@ -16,12 +18,17 @@ import {
   newReadingId,
   patchReading,
   pruneRateCounters,
+  READING_BUDGET_LIMIT,
   READING_ID_PATTERN,
   READING_TTL_MS,
+  remainingBudget,
   requireEnv,
+  STALE_QUEUED_MS,
+  STALE_RUNNING_MS,
   takeDailyQuota,
   tokenMatches,
   updateReadingIf,
+  VIDEO_BUDGET_LIMIT,
 } from "../src/index.ts";
 import { migrate } from "../src/migrate.ts";
 
@@ -141,6 +148,68 @@ describe("patchReading · addBudgetSpent · deleteReading", () => {
     expect(await addBudgetSpent(db, id)).toBeNull();
     expect(await getReading(db, id, new Date())).toBeNull();
     expect(await deleteReading(db, id)).toBeNull();
+  });
+});
+
+describe("budget layers (video 2, book 8, total 10)", () => {
+  it("keeps the book's share when the video is retried, and the video's share when the book runs long", async () => {
+    expect(VIDEO_BUDGET_LIMIT + BOOK_BUDGET_LIMIT).toBe(READING_BUDGET_LIMIT);
+    const { id } = await make();
+    expect(await addBudgetSpent(db, id, 2, "video")).toBe(2);
+    let row = await getReading(db, id, new Date());
+    expect(row && remainingBudget(row, "video")).toBe(0);
+    expect(row && remainingBudget(row, "book")).toBe(BOOK_BUDGET_LIMIT);
+    expect(await addBudgetSpent(db, id, 7)).toBe(9);
+    row = await getReading(db, id, new Date());
+    expect(row?.videoBudgetSpent).toBe(2);
+    expect(row && remainingBudget(row, "book")).toBe(1);
+    // 전체 상한도 함께 본다(옛 줄처럼 영상 몫이 기록되지 않았어도 10을 넘지 않는다)
+    expect(remainingBudget({ budgetSpent: 10, videoBudgetSpent: 0 }, "video")).toBe(0);
+    expect(remainingBudget({ budgetSpent: 12, videoBudgetSpent: 0 }, "book")).toBe(0);
+  });
+});
+
+describe("stale jobs", () => {
+  // 실제 시계로 돌린다(다른 패키지 테스트의 진행 중 줄을 건드리지 않게) — 이 줄의 시각만 과거로 돌려 둔다.
+  const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+  const backdate = (id: string, key: "video" | "book_basic" | "book_deep", iso: string) =>
+    database.sql.unsafe(
+      `update readings set ${key} = jsonb_set(${key}, '{updatedAt}', to_jsonb($1::text)) where id = $2`,
+      [iso, id],
+    );
+
+  it("stamps every state change and fails only states left running or queued too long", async () => {
+    const { id } = await make();
+    const before = Date.now();
+    await patchReading(db, id, {
+      video: { ...IDLE_VIDEO, status: "running", stage: "writing" },
+      bookBasic: { ...IDLE_BOOK_PART, status: "queued" },
+      bookDeep: { ...IDLE_BOOK_PART, status: "done" },
+    });
+    const row = await getReading(db, id, new Date());
+    expect(Date.parse(row?.video.updatedAt ?? "")).toBeGreaterThanOrEqual(before - 1000);
+    expect(row?.bookBasic.updatedAt).toBe(row?.video.updatedAt);
+
+    // 진행 중 15분 안·대기 65분 안이면 그대로
+    await backdate(id, "video", ago(STALE_RUNNING_MS - 60_000));
+    await backdate(id, "book_basic", ago(STALE_QUEUED_MS - 60_000));
+    await failStaleJobs(db, new Date(), "멈춤");
+    expect((await getReading(db, id, new Date()))?.video.status).toBe("running");
+
+    // 진행 중만 넘음
+    await backdate(id, "video", ago(STALE_RUNNING_MS + 60_000));
+    await failStaleJobs(db, new Date(), "멈춤");
+    let after = await getReading(db, id, new Date());
+    expect(after?.video).toMatchObject({ status: "failed", stage: null, error: "멈춤" });
+    expect(after?.bookBasic.status).toBe("queued");
+
+    // 대기도 넘음, 끝난 편은 그대로
+    await backdate(id, "book_basic", ago(STALE_QUEUED_MS + 60_000));
+    await backdate(id, "book_deep", ago(STALE_QUEUED_MS + 60_000));
+    await failStaleJobs(db, new Date(), "멈춤");
+    after = await getReading(db, id, new Date());
+    expect(after?.bookBasic).toMatchObject({ status: "failed", error: "멈춤" });
+    expect(after?.bookDeep.status).toBe("done");
   });
 });
 

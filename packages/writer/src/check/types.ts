@@ -71,6 +71,10 @@ export interface CheckContext {
    * 주지 않으면 장면을 모르는 낱줄로 보고 보지 않는다.
    */
   decade?: "required" | "forbidden";
+  /**
+   * 본문 모드: 기준일의 달력 연도(6단계 리뷰 뒤 추가). 주면 이 연도와 그 앞의 해를 '다가오는 해'로 쓴 곳을 잡는다(W21 past-as-coming).
+   */
+  referenceYear?: number;
   /** 글 전체가 행동 칸(doOne·doNot·stopCondition 등): 목록 줄이 아니어도 W11 행동 줄로 본다. */
   isAction?: boolean;
 }

@@ -29,3 +29,9 @@ for (const path of PAGES) {
     expect(problems).toEqual([]);
   });
 }
+
+test("시안 페이지(/design*)는 운영 빌드에서 404", async ({ request }) => {
+  for (const path of ["/design", "/design/content", "/design/video"]) {
+    expect((await request.get(path)).status(), path).toBe(404);
+  }
+});

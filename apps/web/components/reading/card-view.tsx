@@ -1,5 +1,6 @@
 import type { CardView as Card } from "@paseo/content";
 import type { Element } from "@paseo/saju-core";
+import { CharacterArt } from "@paseo/video/character";
 import { ElementBar } from "./element-bar";
 
 /** ① 카드 한 장 (4:5, 공유 이미지 비율). 본문(해요체)과 배지·용어 풀이·근거(명사형)를 칸으로 나눈다. */
@@ -26,6 +27,12 @@ export function CardView({
           <p key={line}>{line}</p>
         ))}
       </div>
+      {card.figure && (
+        // 카드 1의 캐릭터(영상과 같은 그림의 정지 화면). 저장 그림에도 같은 그림이 들어간다.
+        <div className="mx-auto mt-4 w-40 sm:w-48">
+          <CharacterArt stemKo={card.figure.stemKo} element={card.figure.element} name={card.figure.name} />
+        </div>
+      )}
       {card.key === "elements" && (
         <div className="mt-4">
           <ElementBar counts={elementCounts} />

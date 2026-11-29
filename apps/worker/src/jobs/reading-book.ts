@@ -1,6 +1,7 @@
 // reading.book: 책 기본편 또는 심화편("더 깊이 읽기", P10)을 쓴다. 이어서 쓰기(P11·T15): 저장한 결과를 resume으로 넘겨
 // 끝난 장은 다시 쓰지 않고 남은 장만 쓴다. 가짜 글로 채우지 않고 남은 장은 failed/pending으로 남긴다.
 // 심화편은 기본편이 모두 끝나야 하고, 기본편의 용어·행동과 영상 맺음 줄을 이어받는다.
+// 호출 하나가 끝날 때마다 다 쓴 장을 저장해(상태는 running 그대로) 화면이 "다 쓴 장부터" 보여 줄 수 있게 한다.
 import { getReading, patchReading, type ReadingRow, type StoredBookPart } from "@paseo/db";
 import { type BookPart, READING_BOOK_QUEUE, type ReadingBookJob } from "@paseo/db/queue";
 import {
@@ -14,14 +15,7 @@ import type { PgBoss } from "pg-boss";
 import { ReadingBudget } from "../ai/budget.ts";
 import { bookChapterViews } from "./book-view.ts";
 import { errorSummary, JOB_MESSAGES } from "./messages.ts";
-import {
-  checkOf,
-  failureMessage,
-  nowOf,
-  type ReadingJobDeps,
-  readingOf,
-  remainingBudget,
-} from "./reading-common.ts";
+import { checkOf, failureMessage, nowOf, type ReadingJobDeps, readingOf } from "./reading-common.ts";
 import { withReadingLock } from "./reading-lock.ts";
 
 export type BookJobOutcome = "gone" | "done" | "failed";
@@ -78,10 +72,20 @@ export async function runReadingBook(
     const { reading, concern } = readingOf(row);
     const provider = deps.providerFor(reading, concern);
     if (!provider) return fail(JOB_MESSAGES.unavailable);
-    const budget = new ReadingBudget(db, readingId, remainingBudget(row));
+    const budget = new ReadingBudget(db, row, "book");
     const writerDeps = { provider, check: checkOf(deps), budget };
     const resume = resumeOf(before, part);
-    const options = { nickname: row.name, ...(resume ? { resume } : {}) };
+    // 중간 저장: 지워진 풀이는 되살리지 않는다(patchReading이 false). 실패해도 글쓰기는 이어 간다(마지막 저장이 맡음).
+    const onCallComplete = async (partial: BookPartResult) => {
+      const progress: StoredBookPart = {
+        status: "running",
+        chapters: bookChapterViews(partial, reading),
+        error: null,
+        result: partial,
+      };
+      await patchReading(db, readingId, patchPart(part, progress)).catch(() => false);
+    };
+    const options = { nickname: row.name, onCallComplete, ...(resume ? { resume } : {}) };
     const result =
       part === "basic" || !basic
         ? await writeBookBasic(reading, concern, writerDeps, options)

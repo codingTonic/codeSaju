@@ -53,6 +53,28 @@ describe("backoff", () => {
     ).toBe(true);
     expect(progressKey(running("writing"))).not.toBe(progressKey(running("rendering")));
   });
+
+  it("treats a chapter finished mid-part as progress (book chapters appear as each call completes)", () => {
+    const chapter = (id: string, status: "done" | "pending") => ({
+      id,
+      title: id,
+      status,
+      paragraphs: status === "done" ? ["문단"] : [],
+      actions: [],
+    });
+    const part = (first: "done" | "pending") =>
+      readingState({
+        book: {
+          basic: {
+            status: "running",
+            chapters: [chapter("intro", first), chapter("question", "pending")],
+            error: null,
+          },
+          deep: readingState().book.deep,
+        },
+      });
+    expect(progressKey(part("pending"))).not.toBe(progressKey(part("done")));
+  });
 });
 
 describe("pollReading", () => {

@@ -11,6 +11,7 @@ import {
   patchReading,
   READING_BUDGET_LIMIT,
   requireEnv,
+  VIDEO_BUDGET_LIMIT,
 } from "@paseo/db";
 import { migrate } from "@paseo/db/migrate";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -36,6 +37,7 @@ const enqueued: string[] = [];
 const fakeQueue: JobQueue = {
   startVideo: async (id) => enqueued.push(`video:${id}`),
   startBook: async (id, part) => enqueued.push(`book:${part}:${id}`),
+  purge: async (id) => enqueued.push(`purge:${id}`),
 };
 const baseConfig: ServerConfig = {
   dailyLimitPerIp: 100,
@@ -196,15 +198,18 @@ describe("POST /api/readings", () => {
 });
 
 describe("GET /api/readings/:id", () => {
-  it("returns the idle state to the token holder", async () => {
+  it("returns the idle state and the owner's own input (for revisiting on this device) to the token holder", async () => {
     const { id, token, expiresAt } = await create();
     const response = await getState(id, token);
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     const state = (await response.json()) as ReadingStateResponse;
+    const { consent: _consent, adult: _adult, ...input } = body;
     expect(state).toEqual({
       id,
       expiresAt,
+      referenceDate: DAY,
+      input,
       video: { status: "idle", stage: null, props: null, fileReady: false, error: null },
       book: {
         basic: { status: "idle", chapters: [], error: null },
@@ -212,9 +217,11 @@ describe("GET /api/readings/:id", () => {
       },
       budget: { spent: 0, limit: READING_BUDGET_LIMIT },
     });
-    // 개인정보는 응답에 없다
+    // 토큰·동의 기록·작업 원본은 응답에 없다
     const text = JSON.stringify(state);
-    for (const secret of ["하루", "1990", "이직", token]) expect(text).not.toContain(secret);
+    for (const secret of [token, "consent", "adult", "tokenHash", "result", "script"]) {
+      expect(text).not.toContain(secret);
+    }
   });
 
   it("answers 404 for a wrong token, a missing token, an unknown id and an expired reading", async () => {
@@ -276,9 +283,31 @@ describe("POST /api/readings/:id/video", () => {
     });
   });
 
+  it("keeps the book's share when the video has used its own (video 2 · book 8)", async () => {
+    const { id, token } = await create();
+    const { db } = getDatabase();
+    await patchReading(db, id, {
+      video: { status: "failed", stage: null, props: null, script: null, error: "x" },
+    });
+    await getDatabase()
+      .sql`update readings set budget_spent = ${VIDEO_BUDGET_LIMIT}, video_budget_spent = ${VIDEO_BUDGET_LIMIT} where id = ${id}`;
+    const refused = await startVideo(id, token);
+    expect(refused.status).toBe(409);
+    expect((await errorOf(refused)).code).toBe("budget");
+    expect((await startBook(id, token, { part: "basic" })).status).toBe(202);
+    expect(enqueued).toEqual([`book:basic:${id}`]);
+  });
+
   it("puts the state back to failed when the queue is down", async () => {
     const { id, token } = await create();
-    configure({}, { startVideo: async () => Promise.reject(new Error("down")), startBook: async () => null });
+    configure(
+      {},
+      {
+        startVideo: async () => Promise.reject(new Error("down")),
+        startBook: async () => null,
+        purge: async () => null,
+      },
+    );
     const response = await startVideo(id, token);
     expect(response.status).toBe(503);
     const row = await getReading(getDatabase().db, id, NOW);
@@ -378,6 +407,55 @@ describe("video download and delete", () => {
     expect(await getReading(getDatabase().db, id, NOW)).toBeNull();
     await expect(import("node:fs/promises").then((fs) => fs.stat(folder))).rejects.toThrow();
     expect((await getState(id, token)).status).toBe(404);
+  });
+
+  it("removes every queue record of the reading, finished ones included, so no pg-boss row holds its data", async () => {
+    // 실제 pg-boss(테스트 DB의 기본 스키마 pgboss)로: 시작 요청 두 개 + 렌더 작업 하나, 그 가운데 하나는 끝난 기록으로
+    configureServer({ config: baseConfig, now: () => clock });
+    const { id, token } = await create();
+    expect((await startVideo(id, token)).status).toBe(202);
+    expect((await startBook(id, token, { part: "basic" })).status).toBe(202);
+    const queue = await import("@paseo/db/queue");
+    const boss = queue.createProducerBoss(url);
+    await boss.start();
+    const rows = (sqlText: string) =>
+      getDatabase().sql.unsafe<{ name: string; data: unknown; state: string }[]>(sqlText, [`%${id}%`]);
+    const mentions = `select name, data, state from pgboss.job where data::text like $1 or coalesce(output::text, '') like $1`;
+    try {
+      await queue.ensureReadingQueues(boss);
+      await queue.enqueueVideoRender(boss, id);
+      const [renderJob] = await boss.findJobs(queue.VIDEO_RENDER_QUEUE, { data: { readingId: id } });
+      if (!renderJob) throw new Error("render job missing");
+      await boss.complete(
+        queue.VIDEO_RENDER_QUEUE,
+        renderJob.id,
+        { path: `/renders/${id}/0123456789abcdef.mp4` },
+        { includeQueued: true },
+      );
+
+      // 작업 입력에는 풀이 id만 있다(영상 입력·이름·생년월일·고민 없음)
+      const before = await rows(mentions);
+      expect(before.map((r) => r.name).sort()).toEqual([
+        queue.READING_BOOK_QUEUE,
+        queue.READING_VIDEO_QUEUE,
+        queue.VIDEO_RENDER_QUEUE,
+      ]);
+      for (const row of before) {
+        expect(Object.keys(row.data as object).sort()).toEqual(
+          row.name === queue.READING_BOOK_QUEUE ? ["part", "readingId"] : ["readingId"],
+        );
+      }
+      expect(before.some((r) => r.state === "completed")).toBe(true);
+
+      const removed = await readingRoute.DELETE(
+        new Request(at(id), authed(token, { method: "DELETE" })),
+        params(id),
+      );
+      expect(removed.status).toBe(204);
+      expect(await rows(mentions)).toEqual([]);
+    } finally {
+      await boss.stop({ graceful: false });
+    }
   });
 
   it("refuses a stored path outside the reading's own folder", async () => {

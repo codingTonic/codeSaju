@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
+import { formatRevisitUntil } from "@/lib/client/reading-model";
 import {
   clearAll,
+  forgetReading,
   INPUT_KEY,
   loadInput,
+  loadRevisit,
   loadSession,
+  openRevisit,
+  REVISIT_KEY,
+  rememberReading,
   SESSION_KEY,
   sameInput,
   saveInput,
+  saveRevisit,
   saveSession,
 } from "@/lib/client/storage";
 import { BODY, MemoryStorage } from "./fixtures";
@@ -38,12 +45,15 @@ describe("sessionStorage helpers", () => {
     expect(storage.getItem(SESSION_KEY)).toBeNull();
   });
 
-  it("clears input and token together", () => {
+  it("clears input, token and the device's revisit entry together", () => {
     const storage = new MemoryStorage();
+    const device = new MemoryStorage();
+    device.setItem("paseo.theme", "dark");
     saveInput(BODY, storage);
-    saveSession({ id: "r1", token: "t", expiresAt: "2099-01-01T00:00:00Z" }, storage);
-    clearAll(storage);
+    rememberReading({ id: "r1", token: "t", expiresAt: "2099-01-01T00:00:00Z" }, storage, device);
+    clearAll(storage, device);
     expect(storage.data.size).toBe(0);
+    expect([...device.data.keys()]).toEqual(["paseo.theme"]);
   });
 
   it("works without storage (blocked or server side)", () => {
@@ -54,6 +64,75 @@ describe("sessionStorage helpers", () => {
   it("compares inputs field by field, ignoring consent", () => {
     expect(sameInput(BODY, { ...BODY, consent: true })).toBe(true);
     expect(sameInput(BODY, { ...BODY, birthTime: "10:31" })).toBe(false);
+  });
+});
+
+describe("24h revisit on this device (P18)", () => {
+  const session = { id: "r1", token: "t".repeat(43), expiresAt: "2026-11-30T06:00:00.000Z" };
+
+  it("keeps only id, token and expiry on the device — never the birth data", () => {
+    const tab = new MemoryStorage();
+    const device = new MemoryStorage();
+    saveInput(BODY, tab);
+    rememberReading(session, tab, device);
+    expect(loadSession(tab, Date.parse("2026-11-29T12:00:00Z"))).toEqual(session);
+    expect(JSON.parse(device.getItem(REVISIT_KEY) ?? "{}")).toEqual(session);
+    expect([...device.data.keys()]).toEqual([REVISIT_KEY]);
+    const stored = [...device.data.values()].join("");
+    for (const secret of [BODY.name, BODY.birthDate, "10:30", "female"]) expect(stored).not.toContain(secret);
+    // 다른 칸이 섞여 와도 저장하지 않는다
+    saveRevisit({ ...session, birthDate: BODY.birthDate } as typeof session, device);
+    expect(JSON.parse(device.getItem(REVISIT_KEY) ?? "{}")).toEqual(session);
+  });
+
+  it("drops the entry once it expires or is broken", () => {
+    const device = new MemoryStorage();
+    saveRevisit(session, device);
+    expect(loadRevisit(device, Date.parse("2026-11-30T05:59:59Z"))).toEqual(session);
+    expect(loadRevisit(device, Date.parse("2026-11-30T06:00:01Z"))).toBeNull();
+    expect(device.getItem(REVISIT_KEY)).toBeNull();
+    device.setItem(REVISIT_KEY, "{broken");
+    expect(loadRevisit(device)).toBeNull();
+    expect(device.getItem(REVISIT_KEY)).toBeNull();
+  });
+
+  it("forgets a reading that answered 404 only when it is the one on the device", () => {
+    const tab = new MemoryStorage();
+    const device = new MemoryStorage();
+    const now = Date.parse("2026-11-29T12:00:00Z");
+    rememberReading(session, tab, device);
+    forgetReading("other", tab, device);
+    expect(loadSession(tab, now)).toBeNull();
+    expect(loadRevisit(device, now)).toEqual(session);
+    forgetReading("r1", tab, device);
+    expect(loadRevisit(device, now)).toBeNull();
+  });
+
+  it("opens the remembered reading in a tab that holds other input, and keeps a tab that already shows it", () => {
+    const now = Date.parse("2026-11-29T12:00:00Z");
+    const tab = new MemoryStorage();
+    saveInput(BODY, tab);
+    openRevisit(session, tab);
+    expect(loadInput(tab)).toBeNull();
+    expect(loadSession(tab, now)).toEqual(session);
+
+    const same = new MemoryStorage();
+    saveInput(BODY, same);
+    saveSession(session, same);
+    openRevisit(session, same);
+    expect(loadInput(same)).toEqual(BODY);
+  });
+
+  it("works when localStorage is blocked", () => {
+    expect(loadRevisit(null)).toBeNull();
+    expect(() => saveRevisit(session, null)).not.toThrow();
+  });
+
+  it("shows the deadline in Korean time as today or tomorrow", () => {
+    const now = new Date("2026-11-29T03:00:00Z"); // 한국 낮 12시
+    expect(formatRevisitUntil("2026-11-29T13:30:00Z", now)).toBe("오늘 22:30");
+    expect(formatRevisitUntil("2026-11-30T00:05:00Z", now)).toBe("내일 09:05");
+    expect(formatRevisitUntil("nope", now)).toBe("");
   });
 });
 

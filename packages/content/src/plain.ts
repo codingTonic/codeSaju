@@ -1,6 +1,7 @@
 // 계산값을 AI 재료용 쉬운 말로 바꾸는 표. docs/rules/03-writing.md W09·W10(자료부터 쉬운 말로), design.md 4장.
 // 이름표(억부·조후·격국·용신·지장간·원국·신강 같은 말)와 합·충 이름은 넣지 않는다. 한자 0자.
 import {
+  attachParticle,
   type Category,
   type ForceVerdict,
   luckLens,
@@ -30,13 +31,31 @@ export const READING_WORDS: Record<Reading, string> = {
   중립: "큰 영향 없음",
 };
 
+/** 운 기둥 반쪽(겉기운·속기운)의 역할. '기운'을 겹쳐 쓰지 않게 '쪽'으로 말한다(6단계 리뷰 — '기운' 과다). */
 export const ROLE_WORDS: Record<RoleName, string> = {
-  용신: "가장 보탬이 되는 기운",
-  희신: "보탬이 되는 기운",
-  기신: "가장 짐이 되는 기운",
-  구신: "짐이 되는 기운",
-  한신: "크게 상관없는 기운",
+  용신: "가장 보탬이 되는 쪽",
+  희신: "보탬이 되는 쪽",
+  기신: "가장 짐이 되는 쪽",
+  구신: "짐이 되는 쪽",
+  한신: "크게 상관없는 쪽",
 };
+
+/**
+ * 운 기둥의 위 글자(천간)·아래 글자(지지)를 독자 말로(6단계 리뷰 — '위 글자·아래 글자'가 풀이 없이 책에 옮겨졌다).
+ * 재료는 '위 글자·아래 글자'를 쓰지 않는다. 한 호출의 재료에서 처음 한 번은 풀어 쓰고(first), 그 뒤로는 짧게 쓴다.
+ */
+export const PILLAR_HALF_WORDS = {
+  topFirst: "겉기운(그 시기에 겉으로 드러나는 쪽)",
+  bottomFirst: "속기운(그 밑에 깔린 바탕)",
+  top: "겉기운",
+  bottom: "속기운",
+} as const;
+
+/** "겉기운은 보탬이 되는 쪽, 속기운은 짐이 되는 쪽" — first면 두 낱말을 풀어 쓴다. */
+export function rolesLine([top, bottom]: readonly [RoleName, RoleName], first = false): string {
+  const w = PILLAR_HALF_WORDS;
+  return `${first ? w.topFirst : w.top}은 ${ROLE_WORDS[top]}, ${first ? w.bottomFirst : w.bottom}은 ${ROLE_WORDS[bottom]}`;
+}
 
 export const VERDICT_WORDS: Record<ForceVerdict, string> = {
   "매우 강한 신강": "스스로 서는 힘이 아주 큰 편",
@@ -48,11 +67,11 @@ export const VERDICT_WORDS: Record<ForceVerdict, string> = {
 };
 
 export const CATEGORY_WORDS: Record<Category, string> = {
-  비겁: "나와 같은 기운(동료·경쟁)",
-  식상: "표현하고 만들어 내는 기운",
-  재성: "재물과 현실 감각의 기운",
-  관성: "책임과 규칙의 기운",
-  인성: "배움과 돌봄의 기운",
+  비겁: "나와 같은 편의 힘(동료·경쟁)",
+  식상: "표현하고 만들어 내는 힘",
+  재성: "재물과 현실 감각",
+  관성: "책임과 규칙",
+  인성: "배움과 돌봄",
 };
 
 export const TEN_GOD_WORDS: Record<TenGod, string> = {
@@ -129,12 +148,33 @@ export const CROSSING_WORDS: Record<FullReading["story"]["crossing"]["kind"], st
   apart: "보는 법마다 찾는 기운이 달라요(힘의 균형을 중심축으로)",
 };
 
+const ELEMENT_NAMES: Record<string, string> = { 목: "나무", 화: "불", 토: "흙", 금: "쇠", 수: "물" };
+
+/**
+ * 엔진의 얽힘 문장을 한 번 더 쉬운 말로('글자'를 빼고 '기운'을 덜 쓴다 — 6단계 리뷰): "태어난 달의 글자와 부딪히는 관계" →
+ * "태어난 달과 부딪히는 관계", "타고난 사주의 두 글자와 모여 목 기운을 이루는 관계" → "타고난 사주의 두 자리와 모여 나무 기운을
+ * 이루는 관계"(오행은 elementWord 말로).
+ */
+export function plainerTie(tie: string): string {
+  return tie
+    .replace(
+      /^(태어난 (?:해|달|날|시))의 글자와 /u,
+      (_, seat: string) => `${attachParticle(seat, "과", "와")} `,
+    )
+    .replace(
+      /^타고난 사주의 두 글자와 모여 ([목화토금수]) 기운을/u,
+      (_, e: string) => `타고난 사주의 두 자리와 모여 ${ELEMENT_NAMES[e] ?? e} 기운을`,
+    );
+}
+
 export interface PlainLuck {
   tone: string;
   toneKey: ToneKey;
   /** "힘의 균형: 보탬 · 계절의 온도: 짐 · 타고난 틀(사회적 쓰임): 큰 영향 없음" */
   readings: string;
-  /** "위 글자는 보탬이 되는 기운, 아래 글자는 짐이 되는 기운" */
+  /** [겉기운(천간) 역할, 속기운(지지) 역할] — 글은 rolesLine으로 만든다 */
+  roleNames: [RoleName, RoleName];
+  /** "겉기운은 보탬이 되는 쪽, 속기운은 짐이 되는 쪽"(짧은 꼴 — 처음 쓸 때 풀이는 rolesLine(…, true)) */
   roles: string;
   climate: string | null;
   /** 원국과의 합·충을 뜻으로(이름 없음) */
@@ -149,8 +189,41 @@ export function plainLuck({ chart, story }: Pick<FullReading, "chart" | "story">
     tone: TONE_WORDS[lens.toneKey],
     toneKey: lens.toneKey,
     readings: keys.map((key) => `${LENS_WORDS[key]}: ${READING_WORDS[lens.readings[key]]}`).join(" · "),
-    roles: `위 글자는 ${ROLE_WORDS[lens.roles[0]]}, 아래 글자는 ${ROLE_WORDS[lens.roles[1]]}`,
+    roleNames: lens.roles,
+    roles: rolesLine(lens.roles),
     climate: plainClimate(lens.climate),
-    ties: plainTies(lens.relations),
+    ties: plainTies(lens.relations).map(plainerTie),
   };
+}
+
+// ── 좋은 기운이 렌즈마다 갈릴 때의 조건(6단계 리뷰 C1) ─────────────────────────
+
+/** 렌즈 이름(괄호 없는 짧은 꼴) — 조건 줄에서 렌즈를 밝힐 때. */
+export const LENS_SHORT: Record<keyof Readings, string> = {
+  force: "힘의 균형",
+  season: "계절의 온도",
+  structure: "타고난 틀",
+};
+
+/** 계절의 온도가 찾는 오행별, 독자가 스스로 알아챌 수 있는 때(겨울·여름은 needs로, 봄·가을은 찾는 오행으로). */
+const SEASON_WHEN: Record<string, string> = {
+  warm: "몸과 마음이 차갑게 움츠러들 때",
+  cool: "마음이 달아오르고 조급해질 때",
+  목: "일이 굳어 답답하게 막힐 때",
+  화: "마음이 가라앉고 생기가 떨어질 때",
+  토: "마음이 들떠 중심이 흔들릴 때",
+  금: "일이 늘어지고 흐트러질 때",
+  수: "마음이 메마르고 조급해질 때",
+};
+
+/**
+ * 렌즈가 자기 기운을 찾는 '때'(독자가 관찰할 수 있는 생활 조건). 렌즈와 오행의 짝은 계산값(synthesis.wanted)이고,
+ * 이 문장은 그 렌즈가 왜 그 기운을 찾는지를 생활 말로 옮긴 것이다.
+ */
+export function lensWhen(story: FullReading["story"], lens: keyof Readings): string {
+  if (lens === "force")
+    return story.force.side === "신강" ? "내 고집과 속도가 앞서 나갈 때" : "힘이 달려 쉽게 지칠 때";
+  if (lens === "season")
+    return SEASON_WHEN[story.season.needs ?? story.season.primaryElement] ?? "생활의 온도를 고를 때";
+  return "일에서 맡은 역할과 자리를 세울 때";
 }

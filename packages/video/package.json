@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./render": "./src/render/index.ts",
     "./composition": "./src/composition/index.ts",
+    "./character": "./src/character.tsx",
     "./samples": "./src/composition/sample-props.ts"
   },
   "scripts": {

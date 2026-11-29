@@ -2,7 +2,14 @@
 // 한글 폰트는 유니코드 구간마다 파일이 나뉘어(약 120개) 있어, 화면 글자가 든 구간만 받는다.
 import { getInfo, loadFont } from "@remotion/google-fonts/NotoSansKR";
 import type { VideoProps } from "../props.ts";
-import { calmerNextLabel, DECADE_LABELS, decadeTitleLabel, doorDateLabel, STATIC_LABELS } from "./labels.ts";
+import {
+  calmerNextLabel,
+  DECADE_LABELS,
+  decadeTitleLabel,
+  doorDateLabel,
+  SERVICE_LABELS,
+  STATIC_LABELS,
+} from "./labels.ts";
 import { ELEMENT_WORDS } from "./theme.ts";
 
 export type FontWeight = "500" | "700" | "900";
@@ -37,7 +44,7 @@ export function subsetsFor(text: string): string[] {
   return [...needed].sort();
 }
 
-/** 굵기별로 화면에 나오는 글. 900은 첫 장면 제목·맺음 버튼, 500은 머리글·작은 라벨, 700은 자막과 나머지. */
+/** 굵기별로 화면에 나오는 글. 900은 첫 장면 제목·맺음 카드의 서비스 이름, 500은 머리글·작은 라벨, 700은 자막과 나머지. */
 export function textByWeight(props: VideoProps): Record<FontWeight, string> {
   const hook = props.scenes.find((s) => s.id === "hook");
   const captions = props.scenes.filter((s) => s.id !== "hook").flatMap((s) => s.lines);
@@ -50,7 +57,7 @@ export function textByWeight(props: VideoProps): Record<FontWeight, string> {
     calmerNextLabel(decade) ?? "",
     ...props.doors.flatMap((d) => [doorDateLabel(d.startDate), d.action]),
   ];
-  const meaningText = [...meanings.companions, meanings.burden, meanings.meeting];
+  const meaningText = [...meanings.companions, meanings.burden, meanings.meeting, meanings.burdenNote];
   const labels = [
     ...Object.values(ELEMENT_WORDS),
     ...Object.values(STATIC_LABELS),
@@ -58,13 +65,15 @@ export function textByWeight(props: VideoProps): Record<FontWeight, string> {
     identity,
   ];
   return {
-    "900": [...(hook?.lines ?? []), STATIC_LABELS.cta].join(""),
-    "700": [...captions, ...drawn, ...cardText, ...labels].join(""),
+    "900": [...(hook?.lines ?? []), SERVICE_LABELS.name].join(""),
+    "700": [...captions, ...drawn, ...cardText, ...labels, meanings.verdict].join(""),
     "500": [
       ...props.scenes.map((s) => s.name),
       ...props.doors.map((d) => d.name),
       ...meaningText,
       ...labels,
+      SERVICE_LABELS.tagline,
+      SERVICE_LABELS.aiNote,
     ].join(""),
   };
 }

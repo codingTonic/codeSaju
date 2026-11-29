@@ -12,7 +12,7 @@ import {
   type FormState,
   toFormState,
 } from "@/lib/client/form";
-import { clearSession, loadInput, loadSession, sameInput, saveInput } from "@/lib/client/storage";
+import { forgetReading, loadInput, loadSession, sameInput, saveInput } from "@/lib/client/storage";
 
 const FIELD_FOCUS: Record<FieldKey, string> = {
   name: "f-name",
@@ -116,7 +116,7 @@ export function ReadingForm() {
       createApiClient()
         .deleteReading(session.id, session.token)
         .catch(() => undefined);
-      clearSession();
+      forgetReading(session.id);
     }
     saveInput(check.body);
     router.push("/result");

@@ -1,10 +1,22 @@
 // 카드 한 장을 4:5(1080×1350) PNG로 그린다. 외부 라이브러리 없이 Canvas로 그린다.
 // 그림에 들어가는 글은 카드 칸(계산 결과의 쉬운 말)과, 고를 때만 별명뿐이다 — 생년월일·시각·고민 글은 넣지 않는다.
+// 카드 1에는 캐릭터 그림(@paseo/video/character의 정지 그림)을 넣고, 모든 카드 바닥에 서비스 표시를 넣는다(6단계 리뷰 U2·V1).
+// 카드는 AI 없이 계산값과 고정 문장으로 만들어서 AI 생성물 표시는 넣지 않는다.
 import type { CardView } from "@paseo/content";
 import type { Element } from "@paseo/saju-core";
+import { CharacterArt } from "@paseo/video/character";
+import { createElement } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 
 export const CARD_IMAGE_WIDTH = 1080;
 export const CARD_IMAGE_HEIGHT = 1350;
+
+/**
+ * 모든 카드 그림 바닥의 서비스 표시. 공개 주소가 정해지면(배포 뒤) 이 문구 끝에 " · 주소"를 붙인다 — 그림 맨 아래 한 줄이
+ * 받은 사람이 서비스를 찾는 유일한 단서다.
+ */
+export const CARD_SERVICE_FOOTER = "사주 · 내 기기에서 계산한 카드";
 
 export interface CardImageText {
   title: string;
@@ -13,7 +25,11 @@ export interface CardImageText {
   badges: { label: string; text: string }[];
   small: string[];
   evidence: string;
+  /** 별명을 넣기로 했을 때만 "하루 님의 카드" */
+  owner: string | null;
   footer: string;
+  /** 카드 1의 캐릭터 그림 */
+  figure: CardView["figure"];
 }
 
 /** 그림에 쓸 글만 고른다. 별명은 사용자가 '별명 넣기'를 골랐을 때만. */
@@ -25,8 +41,37 @@ export function cardImageText(card: CardView, index: number, nickname: string | 
     badges: card.badges,
     small: [...card.terms.map((t) => `${t.term}: ${t.meaning}`), ...card.notes.map((n) => `※ ${n}`)],
     evidence: `근거 · ${card.evidence}`,
-    footer: nickname ? `${nickname} 님의 사주 카드` : "사주 카드",
+    owner: nickname ? `${nickname} 님의 카드` : null,
+    footer: CARD_SERVICE_FOOTER,
+    figure: card.figure,
   };
+}
+
+/** 캐릭터 정지 그림의 SVG 글(브라우저에서 한 번 그려 직렬화한다 — 화면 카드와 같은 컴포넌트). */
+export function characterSvgMarkup(figure: NonNullable<CardView["figure"]>, size: number): string {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  flushSync(() => root.render(createElement(CharacterArt, { ...figure, size })));
+  const svg = host.querySelector("svg");
+  const markup = svg ? new XMLSerializer().serializeToString(svg) : "";
+  root.unmount();
+  return markup;
+}
+
+function loadSvg(markup: string): Promise<HTMLImageElement> {
+  const url = URL.createObjectURL(new Blob([markup], { type: "image/svg+xml" }));
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(image);
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("character image"));
+    };
+    image.src = url;
+  });
 }
 
 /**
@@ -60,6 +105,10 @@ export function wrapText(text: string, maxWidth: number, measure: (s: string) =>
   if (line !== "") lines.push(line);
   return lines;
 }
+
+/** 카드 1 캐릭터 그림의 한 변(px): 빈자리가 이보다 작으면 넣지 않는다. */
+const FIGURE_MAX = 460;
+const FIGURE_MIN = 180;
 
 const ORDER: Element[] = ["목", "화", "토", "금", "수"];
 const ELEMENT_WORD: Record<Element, string> = { 목: "나무", 화: "불", 토: "흙", 금: "쇠", 수: "물" };
@@ -114,6 +163,7 @@ export async function drawCardImage(
   if (!ctx) throw new Error("canvas");
   const palette = readPalette();
   const family = getComputedStyle(document.body).fontFamily || "sans-serif";
+  const figure = text.figure ? await loadSvg(characterSvgMarkup(text.figure, FIGURE_MAX)) : null;
 
   const margin = 48;
   const pad = 96;
@@ -218,6 +268,12 @@ export async function drawCardImage(
     }
     if (y <= bottomTop - 24 || scale === 0.7) {
       for (const draw of drawn) draw();
+      // 캐릭터: 위 칸과 아래 칸 사이 빈자리 가운데에, 들어가는 만큼 크게
+      const room = bottomTop - 24 - y;
+      if (figure && room >= FIGURE_MIN) {
+        const size = Math.min(FIGURE_MAX, room);
+        ctx.drawImage(figure, (CARD_IMAGE_WIDTH - size) / 2, y + (room - size) / 2, size, size);
+      }
       break;
     }
   }
@@ -229,9 +285,16 @@ export async function drawCardImage(
     ctx.fillText(item.text, left, y);
     y += item.size * 1.5;
   }
-  ctx.font = font(30, 600);
-  ctx.fillStyle = palette.text;
-  ctx.fillText(text.footer, left, footerY);
+  if (text.owner) {
+    ctx.font = font(30, 600);
+    ctx.fillStyle = palette.text;
+    ctx.fillText(text.owner, left, footerY);
+  }
+  ctx.font = font(26, 500);
+  ctx.fillStyle = palette.muted;
+  ctx.textAlign = "right";
+  ctx.fillText(text.footer, left + width, footerY + 4);
+  ctx.textAlign = "left";
 
   return new Promise((resolve, reject) =>
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("toBlob"))), "image/png"),

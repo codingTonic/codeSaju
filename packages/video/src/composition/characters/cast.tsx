@@ -1,9 +1,9 @@
 // 일간 10개 캐릭터(새로 그린 그림). 모두 같은 좌표계: 가로 −100~100, 땅은 y=100, 얼굴은 같은 Face.
 // 둥근 단순 도형 + 오행 색 단계(tones)로 그리고, 숨쉬기·흔들림처럼 작은 움직임만 준다.
 import { useId } from "react";
-import { wave } from "../motion.ts";
-import { Glow } from "../stage.tsx";
+import { Glow } from "../glow.tsx";
 import { COLORS, ELEMENT_COLORS, mix, tones } from "../theme.ts";
+import { wave } from "../wave.ts";
 import { type Expression, Face } from "./face.tsx";
 
 export interface FigureProps {

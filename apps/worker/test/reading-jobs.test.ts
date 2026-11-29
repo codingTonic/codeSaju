@@ -7,10 +7,11 @@ import {
   getReading,
   insertReading,
   READING_BUDGET_LIMIT,
+  type ReadingRow,
   requireEnv,
+  VIDEO_BUDGET_LIMIT,
 } from "@paseo/db";
 import { migrate } from "@paseo/db/migrate";
-import type { VideoProps } from "@paseo/video";
 import { FakeProvider, type FakeReply, type Provider, ProviderError, READING_BUDGET } from "@paseo/writer";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ProviderFactory } from "../src/ai/provider.ts";
@@ -65,14 +66,14 @@ function counting(base: ProviderFactory = scriptedProvider) {
 }
 
 function deps(providerFor: ProviderFactory) {
-  const renders: { id: string; props: VideoProps }[] = [];
+  const renders: string[] = [];
   return {
     renders,
     deps: {
       database,
       providerFor,
-      enqueueRender: async (id: string, props: VideoProps) => {
-        renders.push({ id, props });
+      enqueueRender: async (id: string) => {
+        renders.push(id);
       },
     },
   };
@@ -105,7 +106,8 @@ describe("reading.video", () => {
     expect(after.video.props?.concernKind).toBe("love");
     expect(after.video.props?.scenes.length).toBeGreaterThanOrEqual(7);
     expect(after.budgetSpent).toBe(requests());
-    expect(renders).toEqual([{ id, props: after.video.props }]);
+    // 렌더 작업에는 풀이 id만 넘긴다(영상 입력은 풀이 줄에 저장)
+    expect(renders).toEqual([id]);
     // 영상 입력에는 별명·생년월일·고민 글이 없다(P11)
     const text = JSON.stringify(after.video.props);
     for (const secret of ["하루", "1990", "연락이 뜸해"]) expect(text).not.toContain(secret);
@@ -241,5 +243,55 @@ describe("reading.book", () => {
     const after = await row(id);
     expect(after.budgetSpent).toBe(READING_BUDGET_LIMIT - 3 + requests());
     expect(after.budgetSpent).toBeLessThanOrEqual(READING_BUDGET_LIMIT);
+  });
+
+  it("saves each finished call's chapters while the part is still running", async () => {
+    // 고민 글이 있으면 기본편이 호출 둘 — 두 번째 호출을 보낼 때 첫 호출의 장은 이미 저장돼 있어야 한다
+    const id = await reading({ kind: "love", text: "요즘 연락이 뜸해져서 마음이 쓰여요" });
+    const seen: ReadingRow["bookBasic"][] = [];
+    let calls = 0;
+    const watching: ProviderFactory = (r, c) => {
+      const script = scriptedProvider(r, c);
+      return {
+        name: "watching",
+        generateJson: async (request) => {
+          calls += 1;
+          if (calls > 1) seen.push((await row(id)).bookBasic);
+          return script.generateJson(request);
+        },
+      };
+    };
+    const { deps: d } = deps(watching);
+    expect(await runReadingBook(d, id, "basic")).toBe("done");
+    expect(seen.length).toBeGreaterThan(0);
+    const mid = seen[0];
+    expect(mid?.status).toBe("running");
+    const midDone = mid?.chapters.filter((c) => c.status === "done") ?? [];
+    expect(midDone.length).toBeGreaterThan(0);
+    expect(mid?.chapters.some((c) => c.status === "pending")).toBe(true);
+    for (const chapter of midDone) expect(chapter.paragraphs.length).toBeGreaterThan(0);
+    // 중간 저장도 이어서 쓰기용 원본(result)을 함께 남긴다
+    expect((mid?.result as { chapters: unknown[] } | null)?.chapters.length).toBe(mid?.chapters.length);
+    const done = await row(id);
+    expect(done.bookBasic.chapters.every((c) => c.status === "done")).toBe(true);
+    for (const chapter of midDone) {
+      expect(done.bookBasic.chapters.find((c) => c.id === chapter.id)).toEqual(chapter);
+    }
+  });
+
+  it("keeps the book's share of the budget even after the video used all of its own", async () => {
+    const id = await reading();
+    await database.sql`update readings set budget_spent = ${VIDEO_BUDGET_LIMIT}, video_budget_spent = ${VIDEO_BUDGET_LIMIT} where id = ${id}`;
+    const { factory, requests } = counting();
+    const { deps: d, renders } = deps(factory);
+    // 영상 몫을 다 썼으면 자막은 쓰지 못한다(예산 문구)
+    expect(await runReadingVideo(d, id)).toBe("failed");
+    expect((await row(id)).video.error).toBe(JOB_MESSAGES.budget);
+    expect(renders).toEqual([]);
+    // 책은 자기 몫(8)으로 끝까지 쓴다
+    expect(await runReadingBook(d, id, "basic")).toBe("done");
+    const after = await row(id);
+    expect(after.videoBudgetSpent).toBe(VIDEO_BUDGET_LIMIT);
+    expect(after.budgetSpent).toBe(VIDEO_BUDGET_LIMIT + requests());
   });
 });

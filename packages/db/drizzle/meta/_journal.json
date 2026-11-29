@@ -8,6 +8,13 @@
       "when": 1795920345311,
       "tag": "0000_readings",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795927549655,
+      "tag": "0001_video_budget",
+      "breakpoints": true
     }
   ]
 }

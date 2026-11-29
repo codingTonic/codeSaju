@@ -1,19 +1,27 @@
 // 첫 장면(훅) · 타고난 모습 · 무거운 짐. 기운 이름 아래에는 그 기운이 생활에서 뜻하는 것을 작게 그린다(P15).
+// 6단계 리뷰 뒤: 기운 이름 옆에 이 사주의 겉 글자 수, 타고난 모습에는 힘의 균형 판정, 무거운 짐에는 힘의 균형으로 본 그 기운(C2).
+import type { Element } from "@paseo/saju-core";
 import { interpolate } from "remotion";
 import { Character } from "../characters/index.tsx";
+import { elementCountLabel } from "../labels.ts";
+import { HEADER_TOP } from "../layout.ts";
 import { ease, pop, wave } from "../motion.ts";
 import { ElementSprite } from "../sprites.tsx";
 import { Backdrop, BottomFade, Glow, GROUND_Y } from "../stage.tsx";
-import { Caption, ElementLabel, HookTitle, SceneHeader, Tag } from "../text.tsx";
+import { Caption, ElementLabel, HookTitle, SceneHeader, SmallLabel, Tag } from "../text.tsx";
 import { COLORS, ELEMENT_WORDS, mix, SEASON_PALETTES, tones } from "../theme.ts";
 import { SceneLayout, type SceneProps } from "./common.tsx";
 
+/** 첫 장면이 다 보이기까지의 프레임(약 0.3초). 0프레임부터 제목·캐릭터·이름표가 보이고 크기만 살짝 자리 잡는다(6단계 리뷰 V1·V2 —
+ * MP4 첫 프레임이 썸네일로 쓰이는데 어두웠다). */
+export const HOOK_SETTLE_FRAMES = 9;
+
 export function HookScene({ video, scene, frame, intro }: SceneProps) {
   const t = frame + intro;
-  const enter = pop(t, 8);
+  const enter = ease(t, 0, HOOK_SETTLE_FRAMES);
   const { character } = video;
   const title = scene.lines.join(" ");
-  const glow = ease(t, 10, 30);
+  const glow = 0.6 + 0.4 * ease(t, 0, 30);
   return (
     <SceneLayout
       art={
@@ -26,16 +34,14 @@ export function HookScene({ video, scene, frame, intro }: SceneProps) {
             color={tones(character.element).base}
             opacity={0.32 * glow}
           />
-          <g opacity={Math.min(1, enter * 1.4)}>
-            <Character
-              stemKo={character.stemKo}
-              element={character.element}
-              frame={t}
-              x={540}
-              y={GROUND_Y + 30 + (1 - enter) * 140}
-              scale={2.75 * interpolate(enter, [0, 1], [0.7, 1])}
-            />
-          </g>
+          <Character
+            stemKo={character.stemKo}
+            element={character.element}
+            frame={t}
+            x={540}
+            y={GROUND_Y + 30 + (1 - enter) * 24}
+            scale={2.75 * interpolate(enter, [0, 1], [0.94, 1])}
+          />
           <BottomFade />
         </>
       }
@@ -47,7 +53,6 @@ export function HookScene({ video, scene, frame, intro }: SceneProps) {
         y={GROUND_Y + 120}
         size={40}
         weight={700}
-        opacity={ease(t, 30, 14)}
       />
     </SceneLayout>
   );
@@ -85,7 +90,8 @@ export function NatureScene({ video, scene, frame, sceneFrames, intro, fps }: Sc
                 x={x}
                 y={y + wave(t, 76, i * 30) * 14 + (1 - shown) * 60}
                 scale={1.5 * shown}
-                opacity={Math.min(1, shown)}
+                // 겉에 없는 곁의 기운은 흐리게(이 사주만의 사실 — 6단계 리뷰 C2)
+                opacity={Math.min(1, shown) * ((meanings.counts.companions[i] ?? 1) > 0 ? 1 : 0.45)}
                 seed={i + 3}
               />
             );
@@ -95,12 +101,22 @@ export function NatureScene({ video, scene, frame, sceneFrames, intro, fps }: Sc
       }
     >
       <SceneHeader title={scene.name} detail={video.seasonLabel} frame={t} />
+      {/* 이 사주만의 사실(6단계 리뷰 C2): 힘의 균형 판정, 곁의 두 기운이 겉에 몇 개 있는지 */}
+      <SmallLabel
+        text={meanings.verdict}
+        x={540}
+        y={HEADER_TOP + 76}
+        color={COLORS.text}
+        size={34}
+        weight={700}
+        opacity={ease(t, 10, 12)}
+      />
       {companions.map((element, i) => {
         const [x, y] = spots[i] ?? [540, 800];
         return (
           <ElementLabel
             key={`tag${element}${x}`}
-            name={ELEMENT_WORDS[element]}
+            name={elementCountLabel(ELEMENT_WORDS[element], meanings.counts.companions[i] ?? 0)}
             meaning={meanings.companions[i] ?? ""}
             x={x}
             y={y + 124}
@@ -111,6 +127,37 @@ export function NatureScene({ video, scene, frame, sceneFrames, intro, fps }: Sc
       })}
       <Caption lines={scene.lines} frame={frame} sceneFrames={sceneFrames} fps={fps} />
     </SceneLayout>
+  );
+}
+
+/**
+ * 짐 자루(바닥 가운데가 (0,0), 높이 약 180). 무거운 짐 장면에서는 썰매에 실려 끌려가고, 짐 기운이 곧 나를 돕는 기운이면
+ * 나를 돕는 기운 장면에서 캐릭터의 발판이 된다(6단계 리뷰 C3 — 같은 자루가 받침대로).
+ */
+export function Sack({ element, frame }: { element: Element; frame: number }) {
+  const load = tones(element);
+  return (
+    <g>
+      <path
+        d="M -96 0 C -116 -60 -84 -130 -34 -142 L -20 -170 Q 0 -182 20 -170 L 34 -142 C 84 -130 116 -60 96 0 Z"
+        fill={load.deep}
+      />
+      <path
+        d="M -30 -146 Q 0 -134 30 -146"
+        stroke={load.shade}
+        strokeWidth={8}
+        strokeLinecap="round"
+        fill="none"
+      />
+      <path
+        d="M -70 -40 C -60 -90 -30 -112 -6 -116"
+        stroke={load.shade}
+        strokeWidth={6}
+        fill="none"
+        opacity={0.6}
+      />
+      <ElementSprite element={element} frame={frame} x={4} y={-66} scale={0.82} glow={0} seed={5} />
+    </g>
   );
 }
 
@@ -172,25 +219,7 @@ export function BurdenScene({ video, scene, frame, sceneFrames, intro, fps }: Sc
               strokeLinecap="round"
             />
             <g transform={`translate(0 ${-30 - Math.abs(wave(t, 36, 9)) * 4})`}>
-              <path
-                d="M -96 0 C -116 -60 -84 -130 -34 -142 L -20 -170 Q 0 -182 20 -170 L 34 -142 C 84 -130 116 -60 96 0 Z"
-                fill={load.deep}
-              />
-              <path
-                d="M -30 -146 Q 0 -134 30 -146"
-                stroke={load.shade}
-                strokeWidth={8}
-                strokeLinecap="round"
-                fill="none"
-              />
-              <path
-                d="M -70 -40 C -60 -90 -30 -112 -6 -116"
-                stroke={load.shade}
-                strokeWidth={6}
-                fill="none"
-                opacity={0.6}
-              />
-              <ElementSprite element={burden} frame={t} x={4} y={-66} scale={0.82} glow={0} seed={5} />
+              <Sack element={burden} frame={t} />
             </g>
           </g>
           <Character
@@ -210,8 +239,9 @@ export function BurdenScene({ video, scene, frame, sceneFrames, intro, fps }: Sc
     >
       <SceneHeader title={scene.name} frame={t} />
       <ElementLabel
-        name={ELEMENT_WORDS[burden]}
+        name={elementCountLabel(ELEMENT_WORDS[burden], video.meanings.counts.burden)}
         meaning={video.meanings.burden}
+        note={video.meanings.burdenNote}
         x={sx}
         y={sy - 400}
         color={load.light}

@@ -37,6 +37,30 @@ export function readerChapters(
   );
 }
 
+export interface BookLayout {
+  /** 위에서부터 보여 줄 장 */
+  lead: ReaderChapter[];
+  /** 접어 두는 '들어가며'(고민 글이 있을 때만, 질문 장 바로 아래) */
+  folded: ReaderChapter | null;
+  /** 접은 장 아래 이어지는 장 */
+  rest: ReaderChapter[];
+}
+
+/**
+ * 화면 순서만 바꾼다(리뷰 Grok): 고민 글이 있으면(그때만 '마음에 걸린 질문' 장이 있다) 질문 장을 맨 위에, '들어가며'는 그 아래 접어 둔다.
+ * 장 번호·내려받기 HTML·글 내용은 그대로다.
+ */
+export function bookLayout(chapters: readonly ReaderChapter[]): BookLayout {
+  const question = chapters.find((c) => c.part === "basic" && c.id === "question");
+  const intro = chapters.find((c) => c.part === "basic" && c.id === "intro");
+  if (!question || !intro) return { lead: [...chapters], folded: null, rest: [] };
+  return {
+    lead: [question],
+    folded: intro,
+    rest: chapters.filter((c) => c !== question && c !== intro),
+  };
+}
+
 export function escapeHtml(text: string): string {
   return text
     .replaceAll("&", "&amp;")

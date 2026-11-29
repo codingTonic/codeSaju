@@ -184,7 +184,7 @@ describe("같은 10년을 받는 장: 초점과 이미 다룬 해석", () => {
         violations: [...result.violations, ...checkSimilarSentences(text, context.priorSentences ?? [])],
       };
     };
-    const same = "이 10년은 위 글자가 하루 님을 돕고 아래 글자가 짐이 되는 흐름이에요.";
+    const same = "이 10년은 겉기운이 하루 님을 돕고 속기운이 짐이 되는 흐름이에요.";
     const reply = autoReply((path, value) =>
       path.join(".") === "intro.paragraphs.0" || path.join(".") === "years.paragraphs.0"
         ? `${same} ${String(value)}`

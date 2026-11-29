@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-/** '내 정보 지우기': 서버 풀이(있으면)를 지우고 이 탭의 입력·권한 값도 지운다(04 문서 2.3). */
+/** '내 정보 지우기': 서버 풀이(있으면)를 지우고 이 탭의 입력·권한 값과 이 기기의 다시 보기 정보도 지운다(04 문서 2.3, P18). */
 export function DeletePanel({
   expiryText,
   onDelete,
@@ -30,7 +30,7 @@ export function DeletePanel({
       </h2>
       <p className="mt-1 text-[15px] leading-relaxed text-muted">
         {expiryText
-          ? `영상·책을 만들려고 보낸 정보는 ${expiryText}에 서버에서 저절로 지워져요. 입력한 내용은 이 탭을 닫으면 사라져요.`
+          ? `영상·책을 만들려고 보낸 정보는 ${expiryText}에 서버에서 저절로 지워져요. 그때까지 이 기기에는 다시 보기 정보(생년월일 아님)만 남아요.`
           : "아직 서버로 보낸 정보는 없어요. 입력한 내용은 이 탭에만 있고, 탭을 닫으면 사라져요."}
       </p>
       {!confirming ? (
@@ -45,7 +45,7 @@ export function DeletePanel({
         <div className="mt-4 rounded-2xl border border-line px-4 py-3">
           <p className="text-[15px]">
             {expiryText
-              ? "서버에 있는 풀이·영상·책과 이 탭의 입력을 지금 모두 지워요. 지우면 되돌릴 수 없어요."
+              ? "서버에 있는 풀이·영상·책과 이 탭의 입력, 이 기기의 다시 보기 정보를 지금 모두 지워요. 지우면 되돌릴 수 없어요."
               : "이 탭에 담아 둔 입력과 카드를 지워요."}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">

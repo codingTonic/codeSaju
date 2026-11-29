@@ -1,6 +1,6 @@
 // reading.video · reading.book 작업이 함께 쓰는 것: 의존성 묶음, 풀이 다시 계산, 예산, 실패 문구 고르기.
 import { computeReading, type FullReading } from "@paseo/content";
-import { type Database, READING_BUDGET_LIMIT, type ReadingRow } from "@paseo/db";
+import type { Database, ReadingRow } from "@paseo/db";
 import { type CallRecord, type CheckText, type ConcernInput, checkText } from "@paseo/writer";
 import type { ProviderFactory } from "../ai/provider.ts";
 import { JOB_MESSAGES } from "./messages.ts";
@@ -22,8 +22,6 @@ export function readingOf(row: ReadingRow): { reading: FullReading; concern: Con
   const concern = row.concern ? { kind: row.concern.kind, text: row.concern.text } : null;
   return { reading, concern };
 }
-
-export const remainingBudget = (row: ReadingRow) => READING_BUDGET_LIMIT - row.budgetSpent;
 
 /** 실패한 호출들 → 화면 문구. 공급자 정지가 가장 앞, 그다음 예산, 나머지는 검사 실패. */
 export function failureMessage(calls: readonly CallRecord[], halted: boolean, checkMessage: string): string {

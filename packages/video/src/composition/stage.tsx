@@ -1,6 +1,6 @@
 // 장면 무대: 1080×1920 SVG 한 장 + 계절 하늘·언덕·떠다니는 것. 다크 바탕 위에서 계절마다 색조만 바꾼다.
 import type { Mood } from "@paseo/content";
-import { type ReactNode, useId } from "react";
+import type { ReactNode } from "react";
 import { random } from "remotion";
 import { VIDEO_HEIGHT, VIDEO_WIDTH } from "../props.ts";
 import { wave } from "./motion.ts";
@@ -170,34 +170,7 @@ export function Backdrop({
   );
 }
 
-/** 가운데가 밝고 가장자리로 사라지는 둥근 빛(납작한 원판처럼 보이지 않게). */
-export function Glow({
-  cx,
-  cy,
-  r,
-  color,
-  opacity = 0.3,
-}: {
-  cx: number;
-  cy: number;
-  r: number;
-  color: string;
-  opacity?: number;
-}) {
-  const id = `glow${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  return (
-    <g>
-      <defs>
-        <radialGradient id={id} cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0" stopColor={color} stopOpacity={opacity} />
-          <stop offset="0.55" stopColor={color} stopOpacity={opacity * 0.45} />
-          <stop offset="1" stopColor={color} stopOpacity={0} />
-        </radialGradient>
-      </defs>
-      <circle cx={cx} cy={cy} r={r} fill={`url(#${id})`} />
-    </g>
-  );
-}
+export { Glow } from "./glow.tsx";
 
 /** 바닥 쪽을 어둡게 눌러 자막판·화면 아래가 차분해 보이게 한다. */
 export function BottomFade() {

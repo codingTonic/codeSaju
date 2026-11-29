@@ -104,7 +104,7 @@ describe("writeBookBasic", () => {
     const retry = provider.requests[1]?.prompt ?? "";
     expect(retry).toContain("직전 응답에서 고칠 점:");
     expect(retry).toContain(
-      "- [다가오는 세 달 장] ‘반드시’ 같은 단정어를 빼고 다시 써 주세요. 걸린 문장: “반드시 짧아요.”",
+      "- [지금부터 세 달 장] ‘반드시’ 같은 단정어를 빼고 다시 써 주세요. 걸린 문장: “반드시 짧아요.”",
     );
     expect(retry).toContain("하한");
     expect(retry).toContain("# 같은 묶음에서 이미 통과한 장");

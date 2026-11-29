@@ -47,6 +47,18 @@ export function readingState(patch: Partial<ReadingStateResponse> = {}): Reading
   return {
     id: "r1",
     expiresAt: "2026-11-30T03:00:00.000Z",
+    referenceDate: TODAY,
+    input: {
+      name: BODY.name,
+      birthDate: BODY.birthDate,
+      birthTime: BODY.birthTime,
+      birthTimeUnknown: BODY.birthTimeUnknown,
+      gender: BODY.gender,
+      calendar: BODY.calendar,
+      isLeapMonth: BODY.isLeapMonth,
+      concernKind: BODY.concernKind,
+      concernText: BODY.concernText,
+    },
     video: { status: "idle", stage: null, props: null, fileReady: false, error: null },
     book: { basic: idlePart, deep: idlePart },
     budget: { spent: 0, limit: 10 },

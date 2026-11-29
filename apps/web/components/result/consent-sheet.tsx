@@ -2,22 +2,30 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
-import { type ConsentChoice, canConfirm, NO_CONSENT } from "@/lib/client/consent";
+import {
+  type ConcernShape,
+  type ConsentChoice,
+  type ConsentIntent,
+  canConfirm,
+  consentCopy,
+  NO_CONSENT,
+} from "@/lib/client/consent";
 
-export type ConsentIntent = "video" | "basic" | "deep";
-
-const INTENT_WORD: Record<ConsentIntent, string> = { video: "영상", basic: "책", deep: "책" };
+export type { ConsentIntent };
 
 /**
- * AI 전송 동의 + 만 18세 이상 확인(영상·책을 처음 요청할 때 한 번, 결정 M1).
- * 법률 문구(AI 생성물 고지·국외 이전)는 공개 전 전문가 확인 대상이다(결정 P6).
+ * AI 전송 동의 + 만 18세 이상 확인(영상·책을 처음 요청할 때 한 번, 결정 M1). 문구는 연 버튼(영상·책)과 적은 고민에 따라
+ * 실제로 보내는 것만 적는다(consentCopy). 법률 문구(AI 생성물 고지·국외 이전)는 공개 전 전문가 확인 대상이다(결정 P6).
  */
 export function ConsentSheet({
   intent,
+  concern,
   onCancel,
   onConfirm,
 }: {
   intent: ConsentIntent | null;
+  /** 입력한 고민의 모양(없음·종류만·글까지) */
+  concern: ConcernShape;
   onCancel: () => void;
   /** 실패하면 보여 줄 문구, 성공하면 null */
   onConfirm: (choice: ConsentChoice) => Promise<string | null>;
@@ -52,7 +60,8 @@ export function ConsentSheet({
     if (message) setError(message);
   }
 
-  const word = intent ? INTENT_WORD[intent] : "영상·책";
+  const copy = consentCopy(intent ?? "video", concern);
+  const word = copy.word;
 
   return (
     <dialog
@@ -76,22 +85,32 @@ export function ConsentSheet({
         <dl className="mt-5 space-y-4 text-[15px] leading-relaxed">
           <div>
             <dt className="font-semibold">서버로 보내는 것</dt>
-            <dd className="mt-1 text-muted">
-              별명, 생년월일·태어난 시각·성별, 적어 준 고민. 생년월일과 시각은 서버에서 사주를 다시 계산하는
-              데만 써요.
-            </dd>
+            <dd className="mt-1 text-muted">{copy.server}</dd>
           </div>
           <div>
             <dt className="font-semibold">AI에 보내는 것</dt>
-            <dd className="mt-1 text-muted">
-              계산 결과(쉬운 말로 바꾼 것), 별명, 적어 준 고민. 생년월일과 태어난 시각은 AI에 보내지 않아요.
-            </dd>
+            <dd className="mt-1 text-muted">{copy.ai}</dd>
+            <dd className="mt-1 text-muted">{copy.other}</dd>
           </div>
           <div>
             <dt className="font-semibold">얼마나 두나요</dt>
             <dd className="mt-1 text-muted">
-              24시간 뒤 저절로 지워져요. 그 전에도 결과 화면 아래 &lsquo;내 정보 지우기&rsquo;로 바로 지울 수
-              있어요.
+              서버에 보낸 정보는 24시간 뒤 저절로 지워져요. 그 전에도 결과 화면 아래 &lsquo;내 정보
+              지우기&rsquo;로 바로 지울 수 있어요.
+            </dd>
+          </div>
+          <div>
+            <dt className="font-semibold">이 기기에 남는 것</dt>
+            <dd className="mt-1 text-muted">
+              이 기기에 24시간 동안 다시 보기 정보(생년월일 아님)를 저장해요. 탭을 닫아도 이 기기에서 만든
+              영상·책을 다시 볼 수 있고, &lsquo;내 정보 지우기&rsquo;를 누르면 바로 지워져요.
+            </dd>
+          </div>
+          <div>
+            <dt className="font-semibold">영상 미리보기의 글꼴</dt>
+            <dd className="mt-1 text-muted">
+              영상 미리보기를 띄우면 글꼴 파일을 Google Fonts에서 받아 와요. 이때 접속 주소(IP)가 Google에
+              전해지지만, 입력한 정보는 가지 않아요.
             </dd>
           </div>
         </dl>
@@ -106,8 +125,7 @@ export function ConsentSheet({
               onChange={(e) => setChoice((c) => ({ ...c, aiConsent: e.target.checked }))}
             />
             <span>
-              계산 결과·별명·고민을 AI에 보내 {word}의 글을 쓰는 데 동의해요.{" "}
-              <span className="text-muted">(필수)</span>
+              {copy.checkbox} <span className="text-muted">(필수)</span>
             </span>
           </label>
           <label htmlFor={adultId} className="flex min-h-11 cursor-pointer items-start gap-3">

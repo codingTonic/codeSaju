@@ -11,6 +11,7 @@ import { koreanToday } from "@paseo/content";
 import {
   type CreateReadingResponse,
   type ReadingStateResponse,
+  readingInputView,
   type StartBookRequest,
   validateReading,
 } from "@paseo/contract";
@@ -22,6 +23,7 @@ import {
   READING_BUDGET_LIMIT,
   type ReadingPatch,
   type ReadingRow,
+  remainingBudget,
   type StoredBookPart,
   takeDailyQuota,
   updateReadingIf,
@@ -42,7 +44,10 @@ import {
 
 const RENDER_FILE = /^[0-9a-f]{16}\.mp4$/;
 
-/** 저장한 줄 → 화면 응답(개인정보·운영자 기록 없음). */
+/**
+ * 저장한 줄 → 화면 응답(운영자 기록·토큰 없음). 입력은 주인이 같은 기기에서 다시 볼 때 카드를 다시 계산하려고
+ * 돌려준다(P18 — 토큰을 가진 사람에게만, no-store). 동의 여부·주소·작업 원본(result·script)은 내보내지 않는다.
+ */
 export function readingState(row: ReadingRow): ReadingStateResponse {
   const part = (state: StoredBookPart) => ({
     status: state.status,
@@ -52,6 +57,8 @@ export function readingState(row: ReadingRow): ReadingStateResponse {
   return {
     id: row.id,
     expiresAt: row.expiresAt.toISOString(),
+    referenceDate: row.referenceDate,
+    input: readingInputView(row.name, row.birth, row.concern),
     video: {
       status: row.video.status,
       stage: row.video.stage,
@@ -171,7 +178,8 @@ async function start(
   }
 }
 
-const budgetLeft = (row: ReadingRow) => row.budgetSpent < READING_BUDGET_LIMIT;
+// 층별 몫(영상 2, 책 8 — @paseo/db BUDGET 상수): 영상을 여러 번 다시 만들어도 책 몫은 줄지 않는다.
+const budgetLeft = (row: ReadingRow, layer: "video" | "book") => remainingBudget(row, layer) > 0;
 const budgetRefusal = () => ({ error: apiError(409, "budget", ERROR_MESSAGES.budget) });
 const unavailable = () => ({ error: apiError(503, "unavailable", ERROR_MESSAGES.unavailable) });
 const busyOrDone = (status: string) => status === "queued" || status === "running" || status === "done";
@@ -187,7 +195,7 @@ export function startVideo(request: Request, id: string): Promise<Response> {
       if (busyOrDone(row.video.status)) return null;
       // 자막이 이미 있으면 렌더만 다시 하므로 AI·예산이 없어도 된다.
       if (!row.video.props && !config.writerAvailable) return unavailable();
-      if (!row.video.props && !budgetLeft(row)) return budgetRefusal();
+      if (!row.video.props && !budgetLeft(row, "video")) return budgetRefusal();
       return { patch: { video: { ...row.video, status: "queued", stage: null, error: null } } };
     },
     () => queue.startVideo(id),
@@ -217,7 +225,7 @@ export async function startBook(request: Request, id: string): Promise<Response>
         return { error: apiError(409, "invalid", ERROR_MESSAGES.deepNeedsBasic) };
       }
       if (!config.writerAvailable) return unavailable();
-      if (!budgetLeft(row)) return budgetRefusal();
+      if (!budgetLeft(row, "book")) return budgetRefusal();
       return { patch: { [key]: { ...state, status: "queued", error: null } } };
     },
     () => queue.startBook(id, part),
@@ -264,14 +272,24 @@ export async function downloadVideo(request: Request, id: string): Promise<Respo
   }
 }
 
-/** DELETE /api/readings/:id — 풀이 줄과 렌더 폴더를 지운다. 이후 같은 토큰은 404. */
+/**
+ * DELETE /api/readings/:id — 풀이 줄, 렌더 폴더, 대기열의 작업 기록(세 큐, 끝난 기록 포함)을 지운다. 이후 같은 토큰은 404.
+ * 줄을 먼저 지운다: 그 뒤에 잡힌 작업은 풀이가 없어 아무것도 하지 않고, 진행 중인 렌더는 지움을 보고 멈춘다.
+ */
 export async function removeReading(request: Request, id: string): Promise<Response> {
   try {
     const row = await authorized(request, id);
     if (!row) return notFound();
-    const deleted = await deleteReading(serverContext().database.db, id);
+    const context = serverContext();
+    const deleted = await deleteReading(context.database.db, id);
     const path = ownRenderPath(row) ?? (deleted?.renderPath ? ownRenderPath({ ...row, ...deleted }) : null);
     if (path) await rm(dirname(path), { recursive: true, force: true });
+    try {
+      await context.queue.purge(id);
+    } catch (error) {
+      // 작업 기록에는 풀이 id만 있다(개인정보 없음). 지우지 못해도 pg-boss가 24시간 뒤 지운다.
+      logError("DELETE /api/readings/:id purge", error);
+    }
     return new Response(null, { status: 204, headers: NO_STORE });
   } catch (error) {
     logError("DELETE /api/readings/:id", error);

@@ -6,6 +6,7 @@ import {
   enqueueReadingBook,
   enqueueReadingVideo,
   ensureReadingQueues,
+  purgeReadingJobs,
 } from "@paseo/db/queue";
 import type { PgBoss } from "pg-boss";
 import { getDatabase } from "@/lib/database";
@@ -14,6 +15,8 @@ import { configFromEnv, type ServerConfig } from "./config";
 export interface JobQueue {
   startVideo(readingId: string): Promise<unknown>;
   startBook(readingId: string, part: "basic" | "deep"): Promise<unknown>;
+  /** 이 풀이의 작업 기록을 세 큐(영상 자막·책·렌더)에서 모두 지운다(풀이를 지울 때) */
+  purge(readingId: string): Promise<unknown>;
 }
 
 export interface ServerContext {
@@ -45,6 +48,7 @@ function producerBoss(): Promise<PgBoss> {
 const bossQueue: JobQueue = {
   startVideo: async (readingId) => enqueueReadingVideo(await producerBoss(), readingId),
   startBook: async (readingId, part) => enqueueReadingBook(await producerBoss(), readingId, part),
+  purge: async (readingId) => purgeReadingJobs(await producerBoss(), readingId),
 };
 
 export function serverContext(): ServerContext {

@@ -7,7 +7,15 @@ import {
   toneGroupOfKey,
 } from "@paseo/saju-core";
 import { type Concern, type ConcernKind, type SafetyNote, safetyNotesFor } from "./concern";
-import { type DecadeFacts, decadeFacts, type LifeStage, lifeStage, windowFacts } from "./facts";
+import {
+  type DecadeFacts,
+  decadeFacts,
+  type LifeStage,
+  lifeStage,
+  referenceFacts,
+  windowFacts,
+  YEAR_END_DAYS,
+} from "./facts";
 import type { FullReading } from "./reading";
 import { AXIS_TOPICS, type Axis, axisOf, windowSpan } from "./words";
 
@@ -155,6 +163,29 @@ const LENGTH = {
 function size(key: keyof typeof LENGTH): Pick<ChapterPlan, "length" | "floor"> {
   const [min, max, floor] = LENGTH[key];
   return { length: [min, max], floor };
+}
+
+/** 서두 주의(프롬프트): 독자 자신으로 열고, 해석법·양면 문장으로 시작하지 않는다(6단계 리뷰 C11·Grok). */
+export const INTRO_GUIDE: readonly string[] = [
+  "첫 문장은 독자 자신(태어난 계절과 캐릭터, 타고난 날의 기운)으로 열어요. 보는 법·기준 같은 해석 방법 이야기로 시작하지 않아요.",
+  "한 문장에 반대 성격을 나란히 넣지 않아요(예: '유연하게 적응하면서도 내면에는 주관을 지켜요'). 성향은 근거와 함께 한쪽으로 말해요.",
+  "좋은 기운·보는 법끼리의 차이·시기 이야기는 뒤 장 몫이라 이 장에서는 쓰지 않아요.",
+];
+
+/**
+ * 3장 예정 제목: 올해가 두 달 남짓보다 적게 남았으면 다음 해를 앞에 둔다(6단계 리뷰 C4 — 한 달 남은 해를 '다가오는 해'로 썼다).
+ * 사주의 해가 아직 바뀌지 않은 1월(입춘 전)에는 연도를 밝힌다.
+ */
+export function yearsTitle(reading: Pick<FullReading, "story" | "luck">, hasTheme: boolean): string {
+  const ref = referenceFacts(reading);
+  const year = reading.luck.annualYear;
+  const base =
+    year < ref.year
+      ? `${year}년과 ${year + 1}년`
+      : ref.daysLeftInYear <= YEAR_END_DAYS
+        ? `${year + 1}년, 그리고 남은 올해`
+        : "올해와 내년";
+  return hasTheme ? base : `${base}: 내게 크게 걸리는 일`;
 }
 
 // ── 6장: 고단할 수 있는 시절 ↔ 평안한 시절 ─────────────────────────
@@ -337,7 +368,8 @@ export function focusAxes({ chart, story }: Pick<FullReading, "chart" | "story">
 
 function baseNumbers(reading: FullReading): Set<number> {
   const { chart, luck } = reading;
-  const set = new Set<number>([10, luck.annualYear, luck.annualYear + 1]);
+  // 기준일의 달(재료 맨 앞 "오늘: 2026년 11월 말") — 대개 첫 구간의 달과 같다.
+  const set = new Set<number>([10, luck.annualYear, luck.annualYear + 1, referenceFacts(reading).month]);
   const current = luck.currentDecade;
   if (current) {
     const decade = chart.luck.decades.find((d) => d.startDate === current.transitionDate);
@@ -418,7 +450,8 @@ export function buildBookPlan(reading: FullReading, concern: Concern = null): Bo
     id: "intro",
     number: 0,
     part: "basic",
-    title: "조건에 따라 달라지는 기질",
+    // 6단계 리뷰(Fable C11·Grok): 첫 장 제목이 내부 분류어("조건에 따라 달라지는 기질")였고, 첫 300자가 해석법 이야기·양면 문장이었다.
+    title: "타고난 모습",
     ...size("intro"),
     call: callOf("intro"),
     fields: [],
@@ -428,6 +461,7 @@ export function buildBookPlan(reading: FullReading, concern: Concern = null): Bo
       "힘의 균형(판정 여섯 단계)",
       "카드 1의 기질 한 줄(되풀이 금지 목록)",
     ],
+    guide: [...INTRO_GUIDE],
   });
   if (hasQuestion && kind) {
     add({
@@ -438,11 +472,7 @@ export function buildBookPlan(reading: FullReading, concern: Concern = null): Bo
       ...size("question"),
       call: callOf("question"),
       fields: ["choice", "doOne", "stopCondition", "flipCondition", "doNot"],
-      materials: [
-        "고민 글과 종류(분석할 데이터 표시)",
-        "좋은 기운과 렌즈 합의 정도",
-        "지금 10년 흐름과 올해 흐름",
-      ],
+      materials: ["고민 글과 종류(분석할 데이터 표시)", "좋은 기운과 렌즈 합의 정도", "지금 10년 흐름"],
       safety: safetyNotesFor(kind),
       guide: hasTheme ? THEME[kind as Exclude<ConcernKind, "other">].guide : [],
     });
@@ -451,7 +481,7 @@ export function buildBookPlan(reading: FullReading, concern: Concern = null): Bo
     id: "months",
     number: 2,
     part: "basic",
-    title: "다가오는 세 달",
+    title: "지금부터 세 달",
     ...size("months"),
     call: callOf("months"),
     fields: [`windows[${windows.length}]: term · doOne · stopCondition`],
@@ -461,7 +491,7 @@ export function buildBookPlan(reading: FullReading, concern: Concern = null): Bo
     id: "years",
     number: 3,
     part: "basic",
-    title: hasTheme ? "올해와 내년" : "올해와 내년: 내게 크게 걸리는 일",
+    title: yearsTitle(reading, hasTheme),
     ...size("years"),
     call: callOf("years"),
     fields: ["years[2]: year · doOne · stopCondition"],
@@ -480,7 +510,7 @@ export function buildBookPlan(reading: FullReading, concern: Concern = null): Bo
       ...size("theme"),
       call: callOf("theme"),
       fields: ["doOne", "doNot", "flipCondition"],
-      materials: ["고민 종류", "좋은 기운", "지금 10년 흐름·올해의 흐름"],
+      materials: ["고민 종류", "타고난 힘의 짜임(무리별 크기와 이 고민에서 드러나는 모양)", "좋은 기운"],
       safety: safetyNotesFor(kind),
       guide: theme.guide,
     });

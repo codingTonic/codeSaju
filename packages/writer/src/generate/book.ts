@@ -75,6 +75,11 @@ export interface BookOptions {
   nickname?: string | null;
   /** 앞서 실패·정지한 결과. 끝난 장은 다시 쓰지 않고 남은 장만 쓴다(P11) */
   resume?: BookPartResult;
+  /**
+   * 호출 하나가 끝날 때마다(성공·실패 모두) 그때까지의 결과로 불린다 — 다 쓴 장부터 저장·표시하려고(worker).
+   * 아직 보내지 않은 호출의 장은 pending이다. 생성 순서·내용에는 영향이 없다(기다리기만 한다).
+   */
+  onCallComplete?: (partial: BookPartResult) => void | Promise<void>;
 }
 
 export interface DeepOptions extends BookOptions {
@@ -716,8 +721,33 @@ async function writePart(run: PartRun): Promise<BookPartResult> {
   let blocked = false;
   let halted = false;
 
+  /** 지금까지의 결과(끝: 돌려줄 값, 중간: onCallComplete에 넘길 값) */
+  const snapshot = (): BookPartResult => {
+    const results: ChapterResult[] = chapters.map((c) => {
+      const content = done.get(c.id) ?? null;
+      return {
+        id: c.id,
+        number: c.number,
+        plannedTitle: c.title,
+        status: content ? "done" : failed.has(c.id) ? "failed" : "pending",
+        content,
+        safety: c.safety,
+      };
+    });
+    const doneCount = results.filter((c) => c.status === "done").length;
+    return {
+      part,
+      status: doneCount === results.length ? "complete" : doneCount === 0 ? "failed" : "partial",
+      chapters: results,
+      calls: [...records],
+      carry,
+      halted,
+    };
+  };
+
   for (const [index, call] of calls.entries()) {
     const key = `book-${call.call}`;
+    let ran = false;
     const missing = call.chapters.filter((id) => !done.has(id));
     if (missing.length === 0) {
       const previous = options.resume?.calls.find((c) => c.key === key);
@@ -757,33 +787,16 @@ async function writePart(run: PartRun): Promise<BookPartResult> {
         for (const id of call.chapters) if (!done.has(id)) failed.add(id);
       }
       halted ||= outcome.halted;
+      ran = true;
     }
     carry = advance(
       carry,
       call.chapters.flatMap((id) => done.get(id) ?? []),
     );
+    if (ran && options.onCallComplete) await options.onCallComplete(snapshot());
   }
 
-  const results: ChapterResult[] = chapters.map((c) => {
-    const content = done.get(c.id) ?? null;
-    return {
-      id: c.id,
-      number: c.number,
-      plannedTitle: c.title,
-      status: content ? "done" : failed.has(c.id) ? "failed" : "pending",
-      content,
-      safety: c.safety,
-    };
-  });
-  const doneCount = results.filter((c) => c.status === "done").length;
-  return {
-    part,
-    status: doneCount === results.length ? "complete" : doneCount === 0 ? "failed" : "partial",
-    chapters: results,
-    calls: records,
-    carry,
-    halted,
-  };
+  return snapshot();
 }
 
 /** 기본편. 첫 호출은 카드 문장을 되풀이 금지 목록으로 받는다(design.md 5.2·6). */

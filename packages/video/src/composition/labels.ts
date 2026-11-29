@@ -1,8 +1,8 @@
-// 서버(영상)가 직접 그리는 고정 글. 자막(AI 글)과 따로 둔다. 한자 0자. 숫자는 계산값(도움 카드의 해, 문 위의 날짜, 대운 연도)만.
+// 서버(영상)가 직접 그리는 고정 글. 자막(AI 글)과 따로 둔다. 한자 0자. 숫자는 계산값(도움 카드의 해, 문 위의 날짜, 대운 연도,
+// 기운 이름 옆의 겉 글자 수 — 카드 2 오행 지도와 같은 값)만.
 import type { StoryDecade } from "@paseo/content";
 
 export const STATIC_LABELS = {
-  cta: "카드 보기",
   helpPrefix: "도움이 되는",
   helpSuffix: "기운",
   zodiac: "이런 띠의 사람",
@@ -39,4 +39,21 @@ export function helpCardTitle(word: string): string {
 /** 문 위의 날짜: "2026-11-07" → "11월 7일"(@paseo/content monthDay와 같은 표기, 컴포지션 번들에 계산 엔진을 넣지 않으려고 따로 둔다). */
 export function doorDateLabel(startDate: string): string {
   return `${Number(startDate.slice(5, 7))}월 ${Number(startDate.slice(8, 10))}일`;
+}
+
+/**
+ * 맺음 카드 아래의 서비스 표시(6단계 리뷰 V1 — MP4 안의 '카드 보기' 버튼은 눌리지 않고, 공유된 영상에 서비스로 돌아올 단서가 없었다).
+ * - name: 서비스 이름. 공개 주소가 정해지면(배포 뒤) 이 줄 아래에 짧은 주소 한 줄을 더한다.
+ * - aiNote: AI 생성물 표시 자리. 결정 P6의 자리 표시 문구다 — 공개 전 법률 전문가 확인 대상(문구가 바뀔 수 있음).
+ * 강조색(라임)은 첫 장면 제목과 이 서비스 이름에만 쓴다.
+ */
+export const SERVICE_LABELS = {
+  name: "사주",
+  tagline: "내 기기에서 계산한 사주 캐릭터",
+  aiNote: "AI가 쓴 자막이 들어 있어요",
+} as const;
+
+/** 기운 이름 옆에 겉 글자 수를 붙인다: "나무 3"(카드 2 오행 지도와 같은 표기). 겉에 없으면 "나무 · 겉엔 없음". */
+export function elementCountLabel(word: string, count: number): string {
+  return count > 0 ? `${word} ${count}` : `${word} · 겉엔 없음`;
 }

@@ -1,8 +1,9 @@
 // 모든 캐릭터가 함께 쓰는 얼굴: 두 눈(깜빡임) · 입 · 볼. 표정은 넷:
 // smile(기본) · calm · soft(감은 눈) · strained(무거운 짐 장면 — 처진 눈썹, 가늘어진 눈, 떨리는 작은 입, 땀방울).
 // strained는 intensity(0~1)만큼 든다: 장면이 시작되고 천천히 표정이 들도록 장면이 값을 올린다. 깜빡임은 그대로다.
-import { eyeOpen, wave } from "../motion.ts";
+
 import { COLORS } from "../theme.ts";
+import { eyeOpen, wave } from "../wave.ts";
 
 export type Expression = "smile" | "calm" | "soft" | "strained";
 

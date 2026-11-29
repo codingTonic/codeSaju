@@ -192,7 +192,7 @@ describe("writeVideoScript", () => {
     expect(second).toContain("[첫 장면] 자막은 1줄로 써 주세요(지금 2줄).");
     const meeting = board.scenes.find((s) => s.id === "meeting");
     expect(second).toContain(
-      `[나를 돕는 기운 장면] 자막에 ‘${meeting?.caption.mustInclude[0]}’ 낱말을 넣어 주세요.`,
+      `[${meeting?.name} 장면] 자막에 ‘${meeting?.caption.mustInclude[0]}’ 낱말을 넣어 주세요.`,
     );
     expect(second).toContain("“짧아요”은 3자");
     expect(result.call.attempts[1]?.problems[0]).toContain("응답 형식");

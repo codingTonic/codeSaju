@@ -1,26 +1,20 @@
-// reading.video: 숏폼 자막을 쓰고(검사 통과까지, 호출당 최대 2번) 영상 입력(VideoProps)을 만든 뒤 video.render에 넘긴다.
+// reading.video: 숏폼 자막을 쓰고(검사 통과까지, 호출당 최대 2번) 영상 입력(VideoProps)을 풀이 줄에 저장한 뒤 video.render에 넘긴다
+// (렌더 작업에는 풀이 id만 — 입력은 렌더할 때 DB에서 읽는다).
 // 상태: queued → running/writing → running/rendering → done(렌더 작업이 마침) · 실패하면 failed + 한국어 문구.
 // 자막이 이미 있으면(렌더만 실패한 경우) 다시 쓰지 않고 렌더만 다시 넣는다. 로그에는 풀이 id·숫자만(04 2.5).
 import { getReading, patchReading, type StoredVideo } from "@paseo/db";
 import { READING_VIDEO_QUEUE, type ReadingVideoJob } from "@paseo/db/queue";
-import { buildVideoProps, type VideoProps } from "@paseo/video";
+import { buildVideoProps } from "@paseo/video";
 import { writeVideoScript } from "@paseo/writer";
 import type { PgBoss } from "pg-boss";
 import { ReadingBudget } from "../ai/budget.ts";
 import { errorSummary, JOB_MESSAGES } from "./messages.ts";
-import {
-  checkOf,
-  failureMessage,
-  nowOf,
-  type ReadingJobDeps,
-  readingOf,
-  remainingBudget,
-} from "./reading-common.ts";
+import { checkOf, failureMessage, nowOf, type ReadingJobDeps, readingOf } from "./reading-common.ts";
 import { withReadingLock } from "./reading-lock.ts";
 
 export interface ReadingVideoDeps extends ReadingJobDeps {
-  /** 렌더 작업을 넣는다(video.render) */
-  enqueueRender: (readingId: string, props: VideoProps) => Promise<unknown>;
+  /** 렌더 작업을 넣는다(video.render, 풀이 id만) */
+  enqueueRender: (readingId: string) => Promise<unknown>;
 }
 
 export type VideoJobOutcome = "gone" | "done" | "rendering" | "failed";
@@ -42,7 +36,7 @@ export async function runReadingVideo(deps: ReadingVideoDeps, readingId: string)
   if (first.video.props) {
     const video: StoredVideo = { ...first.video, status: "running", stage: "rendering", error: null };
     if (!(await patchReading(db, readingId, { video }))) return "gone";
-    await deps.enqueueRender(readingId, first.video.props);
+    await deps.enqueueRender(readingId);
     return "rendering";
   }
 
@@ -59,7 +53,7 @@ export async function runReadingVideo(deps: ReadingVideoDeps, readingId: string)
       await patchReading(db, readingId, { video: failed(writing, JOB_MESSAGES.unavailable) });
       return "failed";
     }
-    const budget = new ReadingBudget(db, readingId, remainingBudget(row));
+    const budget = new ReadingBudget(db, row, "video");
     const result = await writeVideoScript(reading, concern, { provider, check: checkOf(deps), budget });
     await budget.flush();
     if (budget.readingDeleted) return "gone";
@@ -85,7 +79,7 @@ export async function runReadingVideo(deps: ReadingVideoDeps, readingId: string)
       error: null,
     };
     if (!(await patchReading(db, readingId, { video: rendering }))) return "gone";
-    await deps.enqueueRender(readingId, props);
+    await deps.enqueueRender(readingId);
     return "rendering";
   });
 }

@@ -1,6 +1,6 @@
 import { createDatabase, requireEnv } from "@paseo/db";
 import { migrate } from "@paseo/db/migrate";
-import { ensureReadingQueues } from "@paseo/db/queue";
+import { ensureReadingQueues, purgeReadingJobs } from "@paseo/db/queue";
 import { providerFactoryFromEnv } from "./ai/provider.ts";
 import { createBoss } from "./boss.ts";
 import { registerReadingBook } from "./jobs/reading-book.ts";
@@ -27,14 +27,18 @@ if (process.env.WRITER_PROVIDER?.trim() === "fake") {
   console.log("[worker] GEMINI_API_KEY가 없어 영상·책 작업은 '준비 안 됨'으로 실패합니다");
 }
 
-const sweeper = startRetentionSweeper({ dir: renderDir, database });
+const sweeper = startRetentionSweeper({
+  dir: renderDir,
+  database,
+  purgeJobs: (readingId) => purgeReadingJobs(boss, readingId),
+});
 await registerVideoRender(boss, { renderDir, database });
 await registerReadingVideo(
   boss,
   {
     database,
     providerFor,
-    enqueueRender: (readingId, props) => enqueueVideoRender(boss, { readingId, props }),
+    enqueueRender: (readingId) => enqueueVideoRender(boss, readingId),
   },
   { concurrency: writerConcurrency },
 );

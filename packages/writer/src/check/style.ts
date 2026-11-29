@@ -3,9 +3,20 @@
 // - W19 추상어(soft): '에너지', '기회가 열린다' — W17-8 목록. 기록만 한다.
 // - W20 표기: 겹친 공백은 auto로 줄이고, 바로 이어 되풀이한 낱말·구절은 hard(문장 안). 장 분량 상한은 생성기(book.ts)가 본다.
 // - W11 확장(soft): 앞 장 문장과 SequenceMatcher 비율 0.8 이상인 문장. 기록만 한다.
+// 6단계 리뷰 뒤 추가(soft, 기록만): W10 plain-jargon('위 글자·아래 글자')·gi-dense(한 문단 '기운' 넷 이상), W18 two-sided(양면 기질 문장).
 import { around, fill, firstQuotes, MESSAGES, quotesOf, violation } from "./messages.ts";
 import { charCount, sentences } from "./normalize.ts";
-import { ABSTRACT_WORD, DOUBLE_SPACE, GENERAL_LAW, REPEAT_ALLOWED, REPEATED_PHRASE } from "./patterns.ts";
+import {
+  ABSTRACT_WORD,
+  DOUBLE_SPACE,
+  GENERAL_LAW,
+  GI_PER_PARAGRAPH,
+  GI_WORD,
+  PLAIN_JARGON,
+  REPEAT_ALLOWED,
+  REPEATED_PHRASE,
+  TWO_SIDED,
+} from "./patterns.ts";
 import { sequenceRatio } from "./sequence-matcher.ts";
 import type { Violation } from "./types.ts";
 
@@ -101,5 +112,37 @@ export function checkSimilarSentences(text: string, priorTexts: readonly string[
       fill(MESSAGES.similarSentence, { quotes: quotes.join(" / ") }),
       quotes[0],
     ),
+  ];
+}
+
+/** W10 plain-jargon(soft, 본문): 풀이 없는 '위 글자·아래 글자·위아래 기운'. */
+export function checkPlainJargon(text: string): Violation[] {
+  const quotes = quotesOf(PLAIN_JARGON, text);
+  if (quotes.length === 0) return [];
+  return [
+    violation(
+      "W10",
+      "soft",
+      "plain-jargon",
+      fill(MESSAGES.plainJargon, { quotes: quotes.join(" / ") }),
+      quotes[0],
+    ),
+  ];
+}
+
+/** W10 gi-dense(soft, 본문): 한 문단(글 조각)에 '기운'이 GI_PER_PARAGRAPH번 이상. */
+export function checkGiDensity(text: string): Violation[] {
+  const count = [...text.matchAll(GI_WORD)].length;
+  if (count < GI_PER_PARAGRAPH) return [];
+  const quote = `‘${[...text].slice(0, 12).join("")}…’`;
+  return [violation("W10", "soft", "gi-dense", fill(MESSAGES.giDense, { count, quotes: quote }), quote)];
+}
+
+/** W18 two-sided(soft, 본문): 한 문장의 양면 기질('~면서도 … 내면에는'). */
+export function checkTwoSided(text: string): Violation[] {
+  const quotes = quotesOf(TWO_SIDED, text);
+  if (quotes.length === 0) return [];
+  return [
+    violation("W18", "soft", "two-sided", fill(MESSAGES.twoSided, { quotes: quotes.join(" / ") }), quotes[0]),
   ];
 }

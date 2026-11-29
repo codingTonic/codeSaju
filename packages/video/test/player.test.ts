@@ -21,6 +21,10 @@ const props: VideoProps = {
     companions: ["닮은 사람·동료", "배움·돌봄·쉼"],
     burden: "책임·남의 기대",
     meeting: "표현·재능",
+    counts: { companions: [3, 1], burden: 1 },
+    verdict: "스스로 서는 힘이 큰 편",
+    burdenNote: "힘의 균형으로는 나를 다잡아 주는 쪽",
+    burdenIsMeeting: false,
   },
 };
 

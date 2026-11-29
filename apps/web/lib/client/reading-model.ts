@@ -76,3 +76,16 @@ export function formatExpiry(iso: string): string {
     minute: "2-digit",
   }).format(date);
 }
+
+/** 다시 보기 기한을 한국 시각으로 짧게: "오늘 15:20" · "내일 09:05"(그 밖의 날은 formatExpiry). */
+export function formatRevisitUntil(iso: string, now: Date = new Date()): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const kst = (d: Date) => new Date(d.getTime() + 9 * 3600_000);
+  const day = (d: Date) => kst(d).toISOString().slice(0, 10);
+  const time = kst(date).toISOString().slice(11, 16);
+  const tomorrow = new Date(now.getTime() + 24 * 3600_000);
+  if (day(date) === day(now)) return `오늘 ${time}`;
+  if (day(date) === day(tomorrow)) return `내일 ${time}`;
+  return formatExpiry(iso);
+}

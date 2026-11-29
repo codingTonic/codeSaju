@@ -1,7 +1,7 @@
 import { SAFETY_NOTES } from "@paseo/content";
 import type { BookChapterView } from "@paseo/contract";
 import { describe, expect, it } from "vitest";
-import { AI_NOTICE, buildBookHtml, escapeHtml, readerChapters } from "@/lib/client/book";
+import { AI_NOTICE, bookLayout, buildBookHtml, escapeHtml, readerChapters } from "@/lib/client/book";
 
 const chapter = (id: string, status: BookChapterView["status"] = "done"): BookChapterView => ({
   id,
@@ -23,6 +23,25 @@ const book = {
     error: null,
   },
 };
+
+describe("book layout (display order only)", () => {
+  it("puts the question first and folds the intro under it when a concern text exists", () => {
+    const layout = bookLayout(readerChapters(book, null));
+    expect(layout.lead.map((c) => `${c.id}:${c.label}`)).toEqual(["question:1장"]);
+    expect(layout.folded?.label).toBe("들어가며");
+    expect(layout.rest.map((c) => `${c.part}:${c.id}`)).toEqual([
+      "basic:theme",
+      "deep:contrast-life",
+      "deep:classics",
+    ]);
+  });
+
+  it("keeps the written order without a question chapter (no concern text)", () => {
+    const noQuestion = { ...book, basic: { ...book.basic, chapters: [chapter("intro"), chapter("theme")] } };
+    const chapters = readerChapters(noQuestion, null);
+    expect(bookLayout(chapters)).toEqual({ lead: chapters, folded: null, rest: [] });
+  });
+});
 
 describe("book reader", () => {
   it("numbers only the chapters that appear, intro first", () => {

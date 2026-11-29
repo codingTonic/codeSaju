@@ -3,19 +3,21 @@
 import { koreanToday } from "@paseo/content";
 import type { ReadingRequestBody, ReadingStateResponse } from "@paseo/contract";
 import Link from "next/link";
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, createApiClient, errorMessage } from "@/lib/client/api";
 import { readerChapters } from "@/lib/client/book";
 import { downloadBlob } from "@/lib/client/card-image";
-import { type ConsentChoice, consentedBody, needsConsent } from "@/lib/client/consent";
+import { type ConsentChoice, concernShape, consentedBody, needsConsent } from "@/lib/client/consent";
 import { buildBrowserReading, formatExpiry } from "@/lib/client/reading-model";
 import {
   clearAll,
-  clearSession,
+  forgetReading,
   loadInput,
+  loadRevisit,
   loadSession,
   type ReadingSession,
-  saveSession,
+  rememberReading,
+  saveInput,
 } from "@/lib/client/storage";
 import { useReadingState } from "@/lib/client/use-reading-state";
 import { BookPanel } from "./book-panel";
@@ -26,6 +28,7 @@ import { NoticeList } from "./notice-list";
 import { VideoPanel } from "./video-panel";
 
 const EXPIRED_MESSAGE = "보관 시간이 지나 서버의 풀이가 지워졌어요. 다시 만들려면 버튼을 눌러 주세요.";
+const REVISIT_GONE_MESSAGE = "지난 풀이는 24시간이 지났거나 이미 지워져서 다시 볼 수 없어요.";
 
 function startJob(
   client: ReturnType<typeof createApiClient>,
@@ -53,24 +56,64 @@ export function ResultView() {
     book: null,
   });
   const [deleted, setDeleted] = useState(false);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
   const { state, setState, pollError, retry } = useReadingState(client, session);
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const setStateRef = useRef(setState);
+  setStateRef.current = setState;
 
+  // 이 탭의 입력이 있으면 그대로 쓴다. 없으면(탭을 닫았다 다시 연 경우) 이 탭 또는 이 기기의 다시 보기 정보(P18)로
+  // 서버에서 입력과 진행 상태를 받아 카드를 다시 계산한다. 생년월일은 기기에 두지 않고 이 탭에만 다시 담는다.
   useEffect(() => {
-    setInput(loadInput());
-    setSession(loadSession());
-  }, []);
+    const tabInput = loadInput();
+    const tabSession = loadSession();
+    if (tabInput) {
+      setInput(tabInput);
+      setSession(tabSession);
+      return;
+    }
+    const candidate = tabSession ?? loadRevisit();
+    if (!candidate) {
+      setInput(null);
+      return;
+    }
+    const controller = new AbortController();
+    client
+      .getState(candidate.id, candidate.token, controller.signal)
+      .then((restored) => {
+        const body: ReadingRequestBody = { ...restored.input, consent: false, adult: false };
+        saveInput(body);
+        rememberReading(candidate);
+        setStateRef.current(restored);
+        setSession(candidate);
+        setInput(body);
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        if (error instanceof ApiError && error.code === "not_found") {
+          forgetReading(candidate.id);
+          setRestoreError(REVISIT_GONE_MESSAGE);
+        } else setRestoreError(errorMessage(error));
+        setInput(null);
+      });
+    return () => controller.abort();
+  }, [client]);
+
+  // 카드는 풀이의 계산 기준일로(영상·책과 같은 날). 서버 풀이가 없으면 오늘.
+  const basisDate = state?.referenceDate ?? today;
 
   const computed = useMemo(() => {
     if (!input) return null;
     try {
-      return buildBrowserReading(input, today);
+      return buildBrowserReading(input, basisDate);
     } catch {
       return { ok: false as const, message: "이 생년월일로는 계산하지 못했어요. 입력을 다시 확인해 주세요." };
     }
-  }, [input, today]);
+  }, [input, basisDate]);
 
   const forget = useCallback((message: string, intent: ConsentIntent | null) => {
-    clearSession();
+    forgetReading(sessionRef.current?.id ?? null);
     setSession(null);
     if (intent) setErrors((e) => ({ ...e, [intent === "video" ? "video" : "book"]: message }));
   }, []);
@@ -111,7 +154,7 @@ export function ResultView() {
     if (!checked.ok) return checked.message;
     try {
       const created = await client.createReading(checked.body);
-      saveSession(created);
+      rememberReading(created);
       setSession(created);
       setConsentFor(null);
       void run(intent, created);
@@ -174,8 +217,14 @@ export function ResultView() {
     return (
       <Centered>
         <h1 className="text-2xl font-bold">입력한 내용이 없어요</h1>
+        {restoreError && (
+          <p className="mt-3 font-semibold" role="alert">
+            {restoreError}
+          </p>
+        )}
         <p className="mt-3 leading-relaxed text-muted">
-          입력은 이 탭에만 잠시 담아 두기 때문에, 탭을 닫았거나 새 탭에서 열면 다시 입력해야 해요.
+          입력은 이 탭에만 잠시 담아 두기 때문에, 탭을 닫았거나 새 탭에서 열면 다시 입력해야 해요. 영상이나
+          책을 만들었다면 24시간 안에는 이 기기에서 다시 볼 수 있어요.
         </p>
         <Link
           href="/start"
@@ -211,7 +260,7 @@ export function ResultView() {
       <div className="print:hidden">
         <h1 className="text-2xl font-bold tracking-tight">{view.name} 님의 사주</h1>
         <p className="mt-1 text-sm text-muted">
-          {today.replaceAll("-", ".")} 기준으로 이 기기에서 계산했어요.{" "}
+          {basisDate.replaceAll("-", ".")} 기준으로 이 기기에서 계산했어요.{" "}
           <Link href="/start" className="underline underline-offset-4">
             입력 고치기
           </Link>
@@ -221,6 +270,27 @@ export function ResultView() {
       <div className="print:hidden">
         <NoticeList notices={view.notices} />
       </div>
+
+      {/* 휴대폰에서는 영상·책이 카드 5장 아래라 찾기 어렵다(리뷰 Grok) → 위에 바로 가기. 동의는 그대로 각 패널 버튼에서 받는다 */}
+      <nav aria-label="이어서 보기" className="-mt-4 sm:hidden print:hidden">
+        <p className="text-sm text-muted">카드 아래에서 영상과 긴 글도 만들 수 있어요.</p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          {view.reading.cast !== null && (
+            <a
+              href="#video"
+              className="flex min-h-12 items-center justify-center rounded-full border border-line bg-surface px-4 font-semibold"
+            >
+              1분 영상
+            </a>
+          )}
+          <a
+            href="#book"
+            className="flex min-h-12 items-center justify-center rounded-full border border-line bg-surface px-4 font-semibold"
+          >
+            책으로 읽기
+          </a>
+        </div>
+      </nav>
 
       <div className="print:hidden">
         <CardList cards={view.cards} name={view.name} elementCounts={view.elementCounts} />
@@ -263,7 +333,12 @@ export function ResultView() {
 
       <DeletePanel expiryText={session ? formatExpiry(session.expiresAt) : null} onDelete={deleteAll} />
 
-      <ConsentSheet intent={consentFor} onCancel={() => setConsentFor(null)} onConfirm={confirmConsent} />
+      <ConsentSheet
+        intent={consentFor}
+        concern={concernShape(input)}
+        onCancel={() => setConsentFor(null)}
+        onConfirm={confirmConsent}
+      />
     </div>
   );
 }

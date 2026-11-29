@@ -1,6 +1,6 @@
 // ① 카드 5장: AI 없이 계산값과 고정 문장만으로 만든다. docs/content/design.md 2장.
 // 문장은 해요체, 한자 0자, 점수·등급·확신하는 말 없음. test/cards.test.ts가 정답 입력 전체로 검사한다.
-import { attachParticle, type ForceVerdict } from "@paseo/saju-core";
+import { attachParticle, type Element, type ForceVerdict } from "@paseo/saju-core";
 import { CONCERN_LABELS, type Concern } from "./concern";
 import { type GoodElement, goodElement, nowDecade, surfaceElements, windowFacts } from "./facts";
 import { TIME_UNKNOWN_NOTE, UNCERTAIN_SEASON_NOTE } from "./notices";
@@ -10,6 +10,7 @@ import {
   andWords,
   DECADE_GLOSS,
   decadeSpan,
+  elementMeaning,
   elementWord,
   isIt,
   joinWords,
@@ -38,6 +39,11 @@ export interface CardView {
   terms: { term: string; meaning: string }[];
   /** 근거 줄(쉬운 말, 명사형) */
   evidence: string;
+  /**
+   * 카드 1의 캐릭터 그림(6단계 리뷰 U2 — 영상에만 있던 캐릭터 열 종을 카드와 저장 그림에도). 그림은 @paseo/video의
+   * 프레임 없는 캐릭터(CharacterArt)가 그린다. 다른 카드와 배역이 없을 때는 null.
+   */
+  figure: { stemKo: string; element: Element; name: string } | null;
 }
 
 export const CARD_COUNT = 5;
@@ -64,9 +70,16 @@ const GOOD_BASIS: Record<GoodElement["basis"], string> = {
   balance: "힘의 균형으로 고른 기운",
 };
 
-/** 카드 3 아래쪽: 좋은 기운 + (렌즈가 엇갈리면) 보조 기운 한 줄. 숏폼 나를 돕는 기운과 같은 값. */
-function goodLines(good: GoodElement): string[] {
-  const lines = [`보태면 좋은 기운은 ${isIt(elementWord(good.primary))}.`];
+/**
+ * 카드 3 아래쪽: 좋은 기운 + 그 기운의 생활 뜻(6단계 리뷰 C10 — 영상에만 있던 elementMeaning) + (렌즈가 엇갈리면) 보조 기운 한 줄.
+ * 숏폼 나를 돕는 기운과 같은 값.
+ */
+function goodLines(good: GoodElement, dayElement: Element): string[] {
+  const word = elementWord(good.primary);
+  const lines = [
+    `보태면 좋은 기운은 ${isIt(word)}.`,
+    `${word} 기운은 생활에서 ${isIt(elementMeaning(dayElement, good.primary).short)}.`,
+  ];
   if (good.secondary) lines.push(`상황에 따라 ${elementWord(good.secondary)} 기운도 도움이 돼요.`);
   return lines;
 }
@@ -75,14 +88,13 @@ function characterCard(reading: FullReading): CardView {
   const { chart, story, luck, cast } = reading;
   const dm = story.dayMaster;
   const temperament = temperamentLine(dm.stemKo, luck.summaryPick.strong);
+  // 첫 문장은 캐릭터 이름을 먼저, 일간 이름은 괄호로(6단계 리뷰 C10 — '을목'이 풀이보다 먼저 나왔다).
+  const who = cast ? `${cast.character}(${dm.stemKo}${dm.element})` : `${dm.stemKo}${dm.element}`;
   return {
     key: "character",
     title: "나의 캐릭터",
     headline: cast?.character ?? dm.label,
-    body: [
-      `${story.season.label}에 태어난 ${isIt(dm.stemKo + dm.element)}.`,
-      ...(temperament ? [temperament] : []),
-    ],
+    body: [`${story.season.label}에 태어난 ${isIt(who)}.`, ...(temperament ? [temperament] : [])],
     badges: [],
     notes: chart.timeKnown ? [] : [TIME_UNKNOWN_NOTE],
     terms: [
@@ -92,6 +104,7 @@ function characterCard(reading: FullReading): CardView {
       },
     ],
     evidence: `타고난 날 ${dm.stemKo}${dm.element} · 태어난 달 ${chart.pillars.month.ganzhiKo}`,
+    figure: cast ? { stemKo: cast.stemKo, element: cast.element, name: cast.character } : null,
   };
 }
 
@@ -122,6 +135,7 @@ function elementsCard(reading: FullReading): CardView {
     notes: surface.estimated ? [UNCERTAIN_SEASON_NOTE] : [],
     terms: [{ term: "오행", meaning: "나무·불·흙·쇠·물, 다섯 가지 기운" }],
     evidence: `${SCOPE_WORDS[reading.story.scope]} · 겉으로 드러난 글자 수`,
+    figure: null,
   };
 }
 
@@ -132,10 +146,11 @@ function balanceCard(reading: FullReading): CardView {
     key: "balance",
     title: "힘의 균형",
     headline: BALANCE_HEADLINES[force.verdict],
-    body: goodLines(good),
+    body: goodLines(good, reading.story.dayMaster.element),
     badges: [],
     notes: [],
     terms: [],
+    figure: null,
     evidence: [
       force.deukryeong ? "계절의 힘 얻음" : "계절의 힘 약함",
       force.deukji ? "내 자리의 뿌리 있음" : "내 자리의 뿌리 약함",
@@ -151,10 +166,11 @@ function directionCard(reading: FullReading, kind: NonNullable<Concern>["kind"])
     key: "direction",
     title: `${CONCERN_LABELS[kind]} 고민의 방향`,
     headline: direction.headline,
-    body: [direction.line, ...goodLines(good)],
+    body: [direction.line, ...goodLines(good, reading.story.dayMaster.element)],
     badges: [],
     notes: [],
     terms: [],
+    figure: null,
     evidence: `지금 10년 흐름 · ${GOOD_BASIS[good.basis]}`,
   };
 }
@@ -162,21 +178,23 @@ function directionCard(reading: FullReading, kind: NonNullable<Concern>["kind"])
 function decadeCard(reading: FullReading): CardView {
   const now = nowDecade(reading);
   // '열 해'는 쓰지 않는다(일반 독자가 몰랐다 — 5단계 피드백). '10년'으로 쓰고 대운은 용어 칸에서 푼다.
+  // 큰 글씨는 흐름 말, 간지 이름(임오 대운)은 근거 줄로(6단계 리뷰 C10 — 가장 큰 글씨가 뜻 없는 낱말이었다).
   const base = {
     key: "decade" as const,
     badges: [],
     notes: [],
     terms: [{ term: "대운", meaning: DECADE_GLOSS }],
+    figure: null,
   };
   if (now.kind === "now") {
     const { decade, next } = now;
     return {
       ...base,
       title: "지금의 10년 흐름",
-      headline: `${decade.ganZhiKo} 대운`,
+      headline: TONE_WORDS[decade.toneKey],
       body: [
         `${decade.startYear}년부터 이어지는 10년 흐름(대운)이에요.`,
-        `이 10년은 ${isIt(TONE_WORDS[decade.toneKey])}.`,
+        `이 10년은 ${isIt(TONE_BADGES[decade.toneKey])}.`,
         next
           ? `${yearMonth(next.transitionDate)}에 다음 10년 흐름으로 바뀌어요.`
           : "이번 10년이 계산된 마지막 큰 흐름이에요.",
@@ -189,10 +207,10 @@ function decadeCard(reading: FullReading): CardView {
     return {
       ...base,
       title: "첫 10년 흐름",
-      headline: `${decade.ganZhiKo} 대운`,
+      headline: TONE_WORDS[decade.toneKey],
       body: [
         `첫 큰 흐름(대운)은 ${yearMonth(decade.transitionDate)}에 시작해요.`,
-        `시작하는 10년은 ${isIt(TONE_WORDS[decade.toneKey])}.`,
+        `시작하는 10년은 ${isIt(TONE_BADGES[decade.toneKey])}.`,
       ],
       evidence: `첫 대운 ${decade.ganZhiKo} · ${decadeSpan(decade.startYear)}`,
     };
@@ -223,6 +241,7 @@ function monthsCard(reading: FullReading): CardView {
     notes: [],
     terms: first ? [{ term: "절기", meaning: `${SOLAR_TERM_GLOSS}(날짜 옆 괄호 속 이름)` }] : [],
     evidence: `달마다 바뀌는 기운 ${windows.map((w) => w.ganZhiKo).join(" · ")}`,
+    figure: null,
   };
 }
 

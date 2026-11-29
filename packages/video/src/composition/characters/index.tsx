@@ -1,8 +1,8 @@
 // 일간(천간 한글) → 캐릭터 그림. 이름은 배역 규칙과 같다(갑 큰 나무 … 계 이슬).
 import type { Element } from "@paseo/saju-core";
 import type { ComponentType } from "react";
-import { wave } from "../motion.ts";
 import { COLORS, mix } from "../theme.ts";
+import { wave } from "../wave.ts";
 import {
   BigTree,
   Dew,

@@ -5,7 +5,7 @@ import { CONCERN_KINDS } from "../src/concern.ts";
 import { goodElement, nowDecade, referenceYear, windowFacts } from "../src/facts.ts";
 import { buildNotices } from "../src/notices.ts";
 import { DIRECTIONS, TEMPERAMENTS } from "../src/temperament.ts";
-import { DECADE_GLOSS, monthDay, TONE_BADGES, TONE_WORDS } from "../src/words.ts";
+import { DECADE_GLOSS, elementMeaning, monthDay, TONE_BADGES, TONE_WORDS } from "../src/words.ts";
 import {
   CONCERNS,
   DECADE_WORD,
@@ -197,6 +197,49 @@ describe("cards over every golden input", () => {
         months?.terms.map((t) => t.term),
         id,
       ).toEqual(["절기"]);
+    }
+  });
+});
+
+describe("cards after the phase 6 review (U2·C10)", () => {
+  it("card 1 names the character first with the day stem in brackets and carries the figure", () => {
+    for (const { id, reading } of readings) {
+      const [character] = buildCards(reading);
+      const { cast, story } = reading;
+      const dm = story.dayMaster;
+      if (cast) {
+        expect(character?.body[0], id).toMatch(
+          new RegExp(
+            `^${story.season.label}에 태어난 ${cast.character}\\(${dm.stemKo}${dm.element}\\)(이에요|예요)\\.$`,
+            "u",
+          ),
+        );
+        expect(character?.figure, id).toEqual({
+          stemKo: cast.stemKo,
+          element: cast.element,
+          name: cast.character,
+        });
+      } else expect(character?.figure, id).toBeNull();
+    }
+  });
+
+  it("card 3 adds the good element's life meaning, and card 4 puts the flow words in the headline", () => {
+    for (const { id, reading } of readings) {
+      const cards = buildCards(reading, { kind: "money", hasText: true });
+      const good = goodElement(reading);
+      const word = elementWord(good.primary);
+      const meaning = elementMeaning(reading.story.dayMaster.element, good.primary).short;
+      expect(cards[2]?.body, id).toContainEqual(
+        expect.stringMatching(new RegExp(`^${word} 기운은 생활에서 ${meaning}`, "u")),
+      );
+      const now = nowDecade(reading);
+      const decade = cards[3];
+      if (now.kind !== "after") {
+        expect(decade?.headline, id).toBe(TONE_WORDS[now.decade.toneKey]);
+        expect(decade?.headline, id).not.toContain("대운");
+        expect(decade?.evidence, id).toContain(now.decade.ganZhiKo);
+      }
+      for (const card of cards.slice(1)) expect(card.figure, id).toBeNull();
     }
   });
 });

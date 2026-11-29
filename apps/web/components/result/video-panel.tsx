@@ -74,7 +74,11 @@ export function VideoPanel({ video, starting, error, onStart, onDownload, availa
   }
 
   return (
-    <section aria-labelledby="video-title" className="rounded-3xl border border-line bg-surface p-5">
+    <section
+      id="video"
+      aria-labelledby="video-title"
+      className="scroll-mt-4 rounded-3xl border border-line bg-surface p-5"
+    >
       <h2 id="video-title" className="text-xl font-semibold">
         짧은 영상
       </h2>
@@ -107,7 +111,8 @@ export function VideoPanel({ video, starting, error, onStart, onDownload, availa
           )}
           {active && (
             <p className="mt-3 text-sm text-muted">
-              몇 분 걸릴 수 있어요. 기다리는 동안 카드를 보셔도 돼요. 이 탭은 닫지 말아 주세요.
+              몇 분 걸릴 수 있어요. 기다리는 동안 카드를 보셔도 돼요. 탭을 닫아도 24시간 안에는 이 기기에서
+              다시 볼 수 있어요.
             </p>
           )}
         </div>

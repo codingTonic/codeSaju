@@ -2,7 +2,7 @@
 
 import type { BookPartState } from "@paseo/contract";
 import { useState } from "react";
-import { AI_NOTICE, buildBookHtml, type ReaderChapter } from "@/lib/client/book";
+import { AI_NOTICE, bookLayout, buildBookHtml, type ReaderChapter } from "@/lib/client/book";
 import { downloadBlob } from "@/lib/client/card-image";
 
 function ChapterView({ chapter }: { chapter: ReaderChapter }) {
@@ -66,11 +66,17 @@ function PartStatus({
   if (state.status === "queued" || state.status === "running") {
     const done = state.chapters.filter((c) => c.status === "done").length;
     return (
-      <p role="status" aria-live="polite" className="mt-4 text-sm text-muted print:hidden">
-        {state.status === "queued"
-          ? `${name}을 쓸 차례를 기다리고 있어요.`
-          : `${name}을 쓰는 중이에요${state.chapters.length > 0 ? ` (${done}/${state.chapters.length}장)` : ""}. 다 쓴 장부터 바로 보여 드려요.`}
-      </p>
+      <div role="status" aria-live="polite" className="mt-4 text-sm text-muted print:hidden">
+        <p>
+          {state.status === "queued"
+            ? `${name}을 쓸 차례를 기다리고 있어요.`
+            : `${name}을 쓰는 중이에요${state.chapters.length > 0 ? ` (${done}/${state.chapters.length}장)` : ""}. 다 쓴 장부터 바로 보여 드려요.`}
+        </p>
+        <p className="mt-1">
+          한 편을 쓰는 데 1분쯤 걸려요. 기다리는 동안 카드나 영상을 보셔도 되고, 탭을 닫아도 24시간 안에는 이
+          기기에서 이어서 볼 수 있어요.
+        </p>
+      </div>
     );
   }
   if (state.status === "failed") {
@@ -115,13 +121,16 @@ export function BookPanel({
   onStart,
 }: BookPanelProps) {
   const [evidenceOpen, setEvidenceOpen] = useState(false);
+  const [introOpen, setIntroOpen] = useState(false);
+  const layout = bookLayout(chapters);
   const basic = book?.basic.status ?? "idle";
   const deep = book?.deep.status ?? "idle";
   const hasDone = chapters.some((c) => c.status === "done");
 
   function print() {
     setEvidenceOpen(true);
-    // 근거 칸을 펼친 뒤 인쇄 창을 연다(다음 그림 뒤)
+    setIntroOpen(true);
+    // 근거 칸·접어 둔 서두를 펼친 뒤 인쇄 창을 연다(다음 그림 뒤)
     requestAnimationFrame(() => window.print());
   }
 
@@ -134,7 +143,7 @@ export function BookPanel({
     <section
       id="book"
       aria-labelledby="book-title"
-      className="-mx-2 rounded-3xl border border-line bg-surface px-4 py-5 sm:mx-0 sm:p-6 print:border-0 print:bg-transparent print:p-0"
+      className="-mx-2 scroll-mt-4 rounded-3xl border border-line bg-surface px-4 py-5 sm:mx-0 sm:p-6 print:border-0 print:bg-transparent print:p-0"
     >
       <h2 id="book-title" className="text-xl font-semibold print:text-2xl">
         <span className="print:hidden">책으로 읽기</span>
@@ -168,7 +177,18 @@ export function BookPanel({
         <>
           <p className="mt-5 text-sm text-muted">{AI_NOTICE}</p>
           <div className="mt-2 divide-y divide-line">
-            {chapters.map((chapter) => (
+            {layout.lead.map((chapter) => (
+              <ChapterView key={`${chapter.part}-${chapter.id}`} chapter={chapter} />
+            ))}
+            {layout.folded && (
+              <details open={introOpen} onToggle={(e) => setIntroOpen(e.currentTarget.open)} className="py-4">
+                <summary className="flex min-h-11 cursor-pointer items-center font-semibold print:hidden">
+                  바탕 먼저 읽기 <span className="ml-2 text-sm font-normal text-muted">들어가며</span>
+                </summary>
+                <ChapterView chapter={layout.folded} />
+              </details>
+            )}
+            {layout.rest.map((chapter) => (
               <ChapterView key={`${chapter.part}-${chapter.id}`} chapter={chapter} />
             ))}
           </div>

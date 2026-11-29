@@ -52,7 +52,7 @@ beforeAll(async () => {
   const deps = { database, providerFor: scriptedProvider };
   await registerReadingVideo(
     boss,
-    { ...deps, enqueueRender: (id, props) => enqueueVideoRender(boss, { readingId: id, props }) },
+    { ...deps, enqueueRender: (id) => enqueueVideoRender(boss, id) },
     { pollingIntervalSeconds: 0.5 },
   );
   await registerReadingBook(boss, deps, { pollingIntervalSeconds: 0.5 });

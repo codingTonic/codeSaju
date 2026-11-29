@@ -113,7 +113,10 @@ export function doorCenters(count: number): number[] {
   return Array.from({ length: count }, (_, i) => left + i * (DOOR.width + DOOR.gap));
 }
 
-/** 앞으로 석 달, 달마다 할 일: 문마다 날짜를 크게, 그 아래 할 일 낱말(카드 5 배지와 같은 뜻)과 절기 이름을 작게 그린다. */
+/**
+ * 앞으로 석 달, 달마다 할 일: 문마다 날짜를 크게, 그 아래 할 일 낱말(카드 5 배지와 같은 뜻)과 절기 이름을 작게 그린다.
+ * 이웃한 문의 할 일이 같으면 둘째 문에는 흐름 말("엇갈리는 달")이 온다(장면 계획 doorActions — 6단계 리뷰 Grok).
+ */
 export function MonthsScene({ video, scene, frame, sceneFrames, intro, fps }: SceneProps) {
   const t = frame + intro;
   const palette = SEASON_PALETTES[video.season];
@@ -201,7 +204,7 @@ export function MonthsScene({ video, scene, frame, sceneFrames, intro, fps }: Sc
               x={cx}
               y={top - 100}
               color={mix(ELEMENT_COLORS.토, COLORS.text, 0.55)}
-              size={34}
+              size={[...door.action].length > 6 ? 30 : 34}
               weight={700}
               opacity={action}
             />

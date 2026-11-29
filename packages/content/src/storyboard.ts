@@ -7,12 +7,26 @@
 //   기운 이름 아래에 작게 그린다(Storyboard.meanings).
 // - '갈림길'(무엇을 고르는지 몰랐다)은 '지금의 대운'으로, '다가오는 문'(왜 나오는지 몰랐다)은 '앞으로 석 달, 달마다 할 일'로
 //   바꾸고 문마다 날짜 + 할 일 낱말을 그린다. 평안한 들판 장면은 뺐다.
-import { attachParticle, type Element, type ToneKey } from "@paseo/saju-core";
+// 6단계 리뷰 뒤(2026-11-29):
+// - 타고난 모습·무거운 짐 장면은 배역(비겁·인성 / 관성)이 같아 모든 사람에게 뜻이 같았다(Fable C2) → 배역 규칙은 그대로 두고,
+//   그 기운이 이 사주에 실제로 몇 개 있는지·힘의 균형 판정·힘의 균형으로 본 짐 기운의 쪽을 재료와 그림 글(StoryMeanings)에 더한다.
+// - 짐 기운 = 나를 돕는 기운인 경우(정답 데이터 약 34%, C3)는 두 장면을 한 이야기로 묶는다: '아직 무거운 짐' → '그 무게가 힘이 될 때'.
+// - 좋은 기운을 힘의 균형은 덜어 낼 쪽으로 보면(C1) 영상 재료도 '알맞게'로만 말한다.
+// - 이웃한 문의 할 일 낱말이 같으면 둘째 문에는 흐름 말을 쓴다(Grok). 자막 재료의 예시 문장은 뺐다(C9 — 그대로 굳었다).
+import {
+  attachParticle,
+  type Element,
+  type ForceVerdict,
+  type RoleName,
+  type ToneKey,
+} from "@paseo/saju-core";
 import { CONCERN_LABELS, type Concern, type ConcernKind } from "./concern";
-import { type DecadeFacts, goodElement, type NowDecade, nowDecade, windowFacts } from "./facts";
+import { type DecadeFacts, goodFacts, type NowDecade, nowDecade, windowFacts } from "./facts";
+import { ROLE_WORDS } from "./plain";
 import type { FullReading } from "./reading";
 import { temperamentLine } from "./temperament";
 import {
+  countWord,
   elementMeaning,
   elementWord,
   isIt,
@@ -20,6 +34,7 @@ import {
   monthDay,
   TONE_ACTIONS,
   TONE_BADGES,
+  TONE_MONTH_WORDS,
   TONE_WORDS,
 } from "./words";
 
@@ -65,7 +80,10 @@ export interface HelpCard {
 export interface StoryDoor {
   name: string;
   startDate: string;
-  /** 그 달에 할 일 낱말(TONE_ACTIONS, 카드 5 배지와 같은 뜻), 예: "넓혀 보기" */
+  /**
+   * 그 달에 할 일 낱말(TONE_ACTIONS, 카드 5 배지와 같은 뜻), 예: "넓혀 보기". 바로 앞 문과 같은 낱말이 되면 흐름 말
+   * (TONE_MONTH_WORDS, 예: "엇갈리는 달")을 쓴다(doorActions).
+   */
   action: string;
 }
 
@@ -79,11 +97,19 @@ export interface StoryDecade {
   calmerNextYear: number | null;
 }
 
-/** 기운 장면이 기운 이름 아래 작게 그리는 생활의 뜻(elementMeaning().short). */
+/** 기운 장면이 기운 이름 아래 작게 그리는 생활의 뜻(elementMeaning().short)과 이 사주만의 사실(화면 고정 글). */
 export interface StoryMeanings {
   companions: [string, string];
   burden: string;
   meeting: string;
+  /** 겉으로 드러난 글자 수(카드 2 오행 지도와 같은 값): 곁의 두 기운과 짐 기운 */
+  counts: { companions: [number, number]; burden: number };
+  /** 타고난 모습 장면 머리글 아래: 힘의 균형 판정의 짧은 말(여섯 단계) */
+  verdict: string;
+  /** 무거운 짐 장면 기운 이름 아래 둘째 줄: 힘의 균형으로 본 그 기운 */
+  burdenNote: string;
+  /** 짐 기운이 곧 나를 돕는 기운인가(두 장면을 한 이야기로 그린다) */
+  burdenIsMeeting: boolean;
 }
 
 export interface Storyboard {
@@ -128,6 +154,58 @@ const SEASON_OF_ELEMENT: Record<Element, string> = {
 };
 
 const SUPPORT_TONES: readonly ToneKey[] = ["support", "lean_support"];
+
+/** 힘의 균형 판정의 짧은 말(타고난 모습 장면의 그림 글 — 카드 3 큰 글씨와 같은 뜻). */
+export const VERDICT_SHORT: Record<ForceVerdict, string> = {
+  "매우 강한 신강": "스스로 서는 힘이 아주 큰 편",
+  신강: "스스로 서는 힘이 큰 편",
+  "중화에 가까운 신강": "안팎의 힘이 고른 편",
+  "중화에 가까운 신약": "안팎의 힘이 고른 편",
+  신약: "곁의 힘을 받아 크는 편",
+  "매우 약한 신약": "곁의 힘을 많이 받아 크는 편",
+};
+
+/** 힘의 균형으로 본 짐 기운(무거운 짐 장면의 그림 글 둘째 줄). */
+export const BURDEN_ROLE_NOTES: Record<RoleName, string> = {
+  용신: "힘의 균형으로는 나를 다잡아 주는 쪽",
+  희신: "힘의 균형으로는 나를 다잡아 주는 쪽",
+  기신: "힘의 균형으로도 무거운 쪽",
+  구신: "힘의 균형으로도 무거운 쪽",
+  한신: "힘의 균형으로는 크게 흔들지 않는 쪽",
+};
+
+/** 짐 기운이 힘의 균형으로도 무겁고, 돕는 기운도 아닐 때만 쓰는 말(그 밖에는 '무겁기만 하다'는 말을 재료에 두지 않는다). */
+export const BURDEN_HEAVY = "이 사주에서는 실제로 무겁게 느껴지기 쉬워요. 혼자 다 지지 않는 쪽으로 말해요";
+
+/** 짐 기운이 곧 나를 돕는 기운일 때의 장면 이름과 그림 글(C3). */
+export const SAME_BURDEN_MEETING = {
+  burdenName: "아직 무거운 짐",
+  meetingName: "그 무게가 힘이 될 때",
+  meetingMeaning: "알맞으면 나를 세우는 힘",
+} as const;
+
+/** 겉 글자 수 → 자막 재료 말(숫자 없음): "이 사주에 셋(많은 편)". */
+function presence(count: number): string {
+  if (count === 0) return "이 사주 겉에는 없어요(적은 편)";
+  return `이 사주에 ${countWord(count)}${count >= 3 ? "(많은 편)" : count === 1 ? "(적은 편)" : ""}`;
+}
+
+/** 힘의 균형(억부)에서 이 오행의 자리. 다섯 자리가 다섯 오행을 하나씩 맡는다. */
+function roleOf(reading: FullReading, element: Element): RoleName {
+  const roles = reading.story.force.roles;
+  return (Object.keys(roles) as RoleName[]).find((name) => roles[name].element === element) ?? "한신";
+}
+
+/** 이웃한 문의 할 일 낱말이 같으면 둘째 문은 흐름 말(TONE_MONTH_WORDS). 셋째도 같으면 다시 할 일 낱말. */
+export function doorActions(toneKeys: readonly ToneKey[]): string[] {
+  const out: string[] = [];
+  toneKeys.forEach((key, i) => {
+    const previous = toneKeys[i - 1];
+    const repeated = previous === key && out[i - 1] === TONE_ACTIONS[key];
+    out.push(repeated ? TONE_MONTH_WORDS[key] : TONE_ACTIONS[key]);
+  });
+  return out;
+}
 
 /** 기운 장면 재료 끝에 붙이는 주의: 기운 이름만 말하지 말고 생활의 뜻으로. */
 export const MEANING_NOTE =
@@ -200,7 +278,7 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
   if (!cast) return null;
   const character = cast.character;
   const me = cast.element;
-  const good = goodElement(reading);
+  const good = goodFacts(reading);
   const now = nowDecade(reading);
   const windows = windowFacts(reading);
   const [same, mother] = cast.companions;
@@ -208,6 +286,14 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
   const burdenMeaning = elementMeaning(me, cast.burden);
   const meetingMeaning = elementMeaning(me, good.primary);
   const temperament = temperamentLine(cast.stemKo, reading.luck.summaryPick.strong);
+  const counts = reading.chart.elementCounts;
+  const companionCounts: [number, number] = [counts[same], counts[mother]];
+  const burdenCount = counts[cast.burden];
+  const burdenRole = roleOf(reading, cast.burden);
+  const burdenIsMeeting = cast.burden === good.primary;
+  const burdenIsSecondary = !burdenIsMeeting && cast.burden === good.secondary;
+  const strong = story.force.side === "신강";
+  const topElement = story.force.elementRank[0];
 
   const hook: ScenePlan = {
     id: "hook",
@@ -227,42 +313,81 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
     material: [
       ...cast.companions.map(
         (element, i) =>
-          `곁에서 힘이 되는 기운: ${elementWord(element)} — 생활에서는 ${companionMeanings[i]?.long ?? ""}`,
+          `곁에서 힘이 되는 기운: ${elementWord(element)} — 생활에서는 ${companionMeanings[i]?.long ?? ""} · ${presence(companionCounts[i] ?? 0)}`,
       ),
+      `힘의 균형: ${VERDICT_SHORT[story.force.verdict]} — ${
+        strong
+          ? "혼자서도 버티는 쪽이라, 곁의 힘은 많을수록 좋기보다 알맞을 때 좋아요"
+          : "곁의 힘을 받을 때 크는 쪽이라, 곁의 사람·배움이 실제로 힘이 돼요"
+      }`,
+      ...(topElement && !cast.companions.includes(topElement)
+        ? [
+            `이 사주에서 가장 많이 드러난 기운: ${elementWord(topElement)} — 생활에서는 ${elementMeaning(me, topElement).long}`,
+          ]
+        : []),
       ...(temperament ? [`타고난 기질(카드에서 이미 보여 줌, 짧게만): ${temperament}`] : []),
-      `${MEANING_NOTE} 두 줄 가운데 한 줄은 곁에서 힘이 되는 것(위의 생활 뜻)을 말해요. 예: '곁에 비슷한 사람이 있을 때 힘이 나요'.`,
+      `${MEANING_NOTE} 두 줄 가운데 한 줄은 이 사주에서 많은 것이나 적은 것('이 사주에' 뒤의 말)을 생활 말로 말해요. 누구에게나 맞는 말은 쓰지 않아요.`,
     ],
     caption: rule(7, [1, 2]),
   };
+  const burdenAvoided = burdenRole === "기신" || burdenRole === "구신";
   const burden: ScenePlan = {
     id: "burden",
-    name: "무거운 짐",
+    name: burdenIsMeeting ? SAME_BURDEN_MEETING.burdenName : "무거운 짐",
     seconds: 7,
     mood: "고비",
-    visual: `짐이 되는 ${elementWord(cast.burden)}(아래 '${burdenMeaning.short}'), 힘들어하는 표정`,
+    visual: `짐이 되는 ${elementWord(cast.burden)}(아래 '${burdenMeaning.short}' · '${BURDEN_ROLE_NOTES[burdenRole]}'), 힘들어하는 표정`,
     material: [
-      `짐처럼 느껴질 수 있는 기운: ${elementWord(cast.burden)}`,
+      `짐처럼 느껴질 수 있는 기운: ${elementWord(cast.burden)} · ${presence(burdenCount)}`,
       `생활에서는: ${burdenMeaning.long}`,
+      `힘의 균형으로 보면: ${ROLE_WORDS[burdenRole]} — ${
+        burdenAvoided
+          ? burdenIsMeeting || burdenIsSecondary
+            ? "한꺼번에 많이 지면 무거워져요"
+            : BURDEN_HEAVY
+          : burdenRole === "한신"
+            ? "무겁게 느껴져도 크게 흔들지는 않아요"
+            : "무겁게 느껴져도 알맞게 받으면 나를 다잡아 주는 힘이에요"
+      }`,
+      ...(burdenIsMeeting
+        ? [
+            "주의: 이 기운은 뒤 '나를 돕는 기운' 장면의 기운과 같아요. '무겁기만 하다'는 말 대신 '아직은 무겁게 느껴지는' 쪽으로 말해요(다음 장면에서 그 무게가 나를 세우는 힘이 돼요).",
+          ]
+        : burdenIsSecondary
+          ? ["주의: 이 기운은 상황에 따라 나를 돕는 기운이기도 해요. '무겁기만 하다'는 말은 쓰지 않아요."]
+          : []),
       `${MEANING_NOTE} ${NO_DECADE_NOTE}`,
     ],
     caption: rule(7, [1, 2]),
   };
+  const meetingShort = burdenIsMeeting ? SAME_BURDEN_MEETING.meetingMeaning : meetingMeaning.short;
   const meeting: ScenePlan = {
     id: "meeting",
-    name: "나를 돕는 기운",
+    name: burdenIsMeeting ? SAME_BURDEN_MEETING.meetingName : "나를 돕는 기운",
     seconds: 7,
     mood: "평안",
-    visual: `${elementWord(good.primary)} 기운이 다가옴(아래 '${meetingMeaning.short}') + 도움 카드 겹침`,
+    visual: `${elementWord(good.primary)} 기운이 다가옴(아래 '${meetingShort}')${burdenIsMeeting ? " + 앞 장면의 짐이 발판이 됨" : ""} + 도움 카드 겹침`,
     material: [
       `나를 돕는 기운: ${elementWord(good.primary)}`,
       `생활에서는: ${meetingMeaning.long}`,
-      ...(good.secondary ? [`상황에 따라 도움이 되는 기운: ${elementWord(good.secondary)}`] : []),
+      ...(good.secondary
+        ? [
+            `상황에 따라 도움이 되는 기운: ${elementWord(good.secondary)}${burdenIsSecondary ? "(앞의 무거운 짐 장면과 같은 기운 — 알맞을 때 돕는다는 쪽으로만)" : ""}`,
+          ]
+        : []),
       ...(cast.helper ? [`도와주는 띠: ${joinWords(cast.helper.zodiac)}`] : []),
       `그 기운이 짙은 계절: ${SEASON_OF_ELEMENT[good.primary]}`,
-      ...(good.primary === cast.burden
-        ? ["주의: 무거운 짐 장면과 같은 기운이에요. 알맞게 받아들이면 힘이 된다는 쪽으로 말해요."]
+      ...(burdenIsMeeting
+        ? [
+            `주의: 앞 장면 '${SAME_BURDEN_MEETING.burdenName}'과 같은 기운이에요. 부담처럼 느껴지던 ${attachParticle(burdenMeaning.short, "이", "가")} 알맞을 때 나를 세우는 힘이 된다는 쪽으로 말해요.`,
+          ]
         : []),
-      `${MEANING_NOTE} 예: '…을 채워 주는 사람과 함께해 보세요'.`,
+      ...(good.primaryAvoided
+        ? [
+            "주의: 힘의 균형으로 보면 덜어 낼 쪽이기도 해요. '많을수록 좋다'는 말 대신 알맞게 채우는 쪽으로 말해요.",
+          ]
+        : []),
+      `${MEANING_NOTE} 사람·습관·환경 가운데 하나로 일상에 닿게 말해요.`,
     ],
     caption: rule(7, [1, 2], [elementWord(good.primary)]),
   };
@@ -308,7 +433,7 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
       visual: `문 위의 날짜와 할 일(아래 작은 글씨로 절기 이름): ${windows.map((w) => `${monthDay(w.startDate)} · ${TONE_ACTIONS[w.toneKey]}(${w.name})`).join(" / ")}`,
       material: [
         ...windows.map((w) => `${w.relative}에 할 일: ${TONE_ACTIONS[w.toneKey]}(${TONE_WORDS[w.toneKey]})`),
-        "예: '석 달 동안 달마다 할 일을 하나씩 골라 봤어요'.",
+        "첫 줄부터 이번 달에 할 일을 생활 말로 말해요. 장면을 소개하는 문장('할 일을 골라 봤어요' 같은 말)은 쓰지 않아요.",
         "주의: 날짜나 계절 마디의 이름은 쓰지 않고, 위의 말('이번 달' 등)로만 가리켜요. 날짜와 할 일은 화면이 문 위에 그려요.",
       ],
       caption: rule(seconds, [1, 2], ["이번 달"]),
@@ -319,20 +444,25 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
     name: "오늘의 작은 의식",
     seconds: 5,
     mood: "평안",
-    visual: "맺음 카드 + '카드 보기' 버튼",
+    visual: "맺음 카드 + 서비스 이름 + 'AI가 쓴 자막' 표시",
     material: [`오늘 해 볼 일 하나(${elementWord(good.primary)} 기운과 닿는 일상 습관)`],
     caption: rule(5, [1, 2]),
   });
 
   const sceneSeconds = scenes.reduce((sum, s) => sum + s.seconds, 0);
+  const actions = doorActions(windows.map((w) => w.toneKey));
   return {
     scenes,
-    doors: windows.map((w) => ({ name: w.name, startDate: w.startDate, action: TONE_ACTIONS[w.toneKey] })),
+    doors: windows.map((w, i) => ({ name: w.name, startDate: w.startDate, action: actions[i] ?? "" })),
     decade: decadeLabel,
     meanings: {
       companions: [companionMeanings[0].short, companionMeanings[1].short],
       burden: burdenMeaning.short,
-      meeting: meetingMeaning.short,
+      meeting: meetingShort,
+      counts: { companions: companionCounts, burden: burdenCount },
+      verdict: VERDICT_SHORT[story.force.verdict],
+      burdenNote: BURDEN_ROLE_NOTES[burdenRole],
+      burdenIsMeeting,
     },
     transitionSeconds: TRANSITION_SECONDS,
     totalSeconds: sceneSeconds + TRANSITION_SECONDS * (scenes.length - 1),

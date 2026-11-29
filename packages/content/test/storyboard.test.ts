@@ -3,19 +3,32 @@ import { describe, expect, it } from "vitest";
 import { buildBookPlan, CHAPTER_FOCUS, type ChapterId, totalLength } from "../src/book-plan.ts";
 import { buildCards } from "../src/cards.ts";
 import type { Concern } from "../src/concern.ts";
-import { goodElement, lifeStage, nowDecade, windowFacts, windowRelative } from "../src/facts.ts";
+import {
+  goodElement,
+  goodFacts,
+  LENS_ORDER,
+  lifeStage,
+  nowDecade,
+  windowFacts,
+  windowRelative,
+} from "../src/facts.ts";
 import { computeReading } from "../src/reading.ts";
 import {
+  BURDEN_HEAVY,
+  BURDEN_ROLE_NOTES,
   buildStoryboard,
   CAPTION_LINE_CHARS,
   CAPTION_SCENE_MAX_CHARS,
   DECADE_TERM,
+  doorActions,
   monthsSceneName,
+  SAME_BURDEN_MEETING,
   storyDecade,
+  VERDICT_SHORT,
   VIDEO_MAX_SECONDS,
   VIDEO_TARGET_SECONDS,
 } from "../src/storyboard.ts";
-import { CATEGORY_LIFE, elementMeaning, TONE_ACTIONS, TONE_BADGES } from "../src/words.ts";
+import { CATEGORY_LIFE, elementMeaning, TONE_ACTIONS, TONE_BADGES, TONE_MONTH_WORDS } from "../src/words.ts";
 import {
   CONCERNS,
   DECADE_WORD,
@@ -66,9 +79,13 @@ describe("storyboard over every golden input", () => {
       else {
         expect(months?.caption.mustInclude, id).toEqual(["이번 달"]);
         expect(months?.name, id).toBe(monthsSceneName(windows.length));
+        const actions = doorActions(windows.map((w) => w.toneKey));
         expect(board.doors, id).toEqual(
-          windows.map((w) => ({ name: w.name, startDate: w.startDate, action: TONE_ACTIONS[w.toneKey] })),
+          windows.map((w, i) => ({ name: w.name, startDate: w.startDate, action: actions[i] })),
         );
+        // 이웃한 문이 같은 낱말을 그리지 않는다(Grok — 같은 배지가 이어지면 '달마다 다르다'를 못 보여 준다)
+        for (let i = 1; i < board.doors.length; i += 1)
+          expect(board.doors[i]?.action, id).not.toBe(board.doors[i - 1]?.action);
       }
 
       for (const scene of board.scenes) {
@@ -112,7 +129,10 @@ describe("storyboard over every golden input", () => {
       const good = goodElement(reading);
       expect(board.helpCard?.element, id).toBe(good.primary);
       const meeting = board.scenes.find((s) => s.id === "meeting");
-      expect(meeting?.name, id).toBe("나를 돕는 기운");
+      const burdenScene = board.scenes.find((s) => s.id === "burden");
+      const same = reading.cast?.burden === good.primary;
+      expect(meeting?.name, id).toBe(same ? SAME_BURDEN_MEETING.meetingName : "나를 돕는 기운");
+      expect(burdenScene?.name, id).toBe(same ? SAME_BURDEN_MEETING.burdenName : "무거운 짐");
       expect(meeting?.caption.mustInclude, id).toEqual([elementWord(good.primary)]);
       expect(buildCards(reading, concern)[2]?.body.join(" "), id).toContain(
         `보태면 좋은 기운은 ${elementWord(good.primary)}`,
@@ -126,10 +146,21 @@ describe("storyboard over every golden input", () => {
       for (const element of cast.companions) expect(text("nature"), id).toContain(meaning(element).long);
       expect(text("burden"), id).toContain(meaning(cast.burden).long);
       expect(text("meeting"), id).toContain(meaning(good.primary).long);
+      const counts = reading.chart.elementCounts;
+      const role = (Object.entries(reading.story.force.roles).find(
+        ([, r]) => r.element === cast.burden,
+      )?.[0] ?? "한신") as keyof typeof BURDEN_ROLE_NOTES;
       expect(board.meanings, id).toEqual({
         companions: [meaning(cast.companions[0]).short, meaning(cast.companions[1]).short],
         burden: meaning(cast.burden).short,
-        meeting: meaning(good.primary).short,
+        meeting: same ? SAME_BURDEN_MEETING.meetingMeaning : meaning(good.primary).short,
+        counts: {
+          companions: [counts[cast.companions[0]], counts[cast.companions[1]]],
+          burden: counts[cast.burden],
+        },
+        verdict: VERDICT_SHORT[reading.story.force.verdict],
+        burdenNote: BURDEN_ROLE_NOTES[role],
+        burdenIsMeeting: same,
       });
       expect(board.decade, id).toEqual(storyDecade(reading));
     }
@@ -432,5 +463,114 @@ describe("book plan over every golden input", () => {
       }
     }
     expect(shared).toBeGreaterThan(0);
+  });
+});
+
+// 6단계 리뷰 C1·C2·C3: '좋은 기운'·'무거운 짐'·'나를 돕는 기운'이 서로 어긋나지 않고, 기운 장면이 사람마다 갈린다.
+describe("good element, burden and companions are coherent and person-specific (6단계 리뷰)", () => {
+  const WANTED = { force: "적천수 억부", season: "궁통보감 조후", structure: "자평진전 격국" } as const;
+
+  it("keeps the selection rule and states each element's lens facts exactly as computed", () => {
+    let avoided = 0;
+    for (const { id, reading } of readings) {
+      const facts = goodFacts(reading);
+      const { synthesis, force } = reading.story;
+      // 선정 규칙은 그대로(02b 정답 대조): 좋은 기운 = cast.meeting
+      expect(facts.primary, id).toBe(reading.cast?.meeting);
+      expect(facts.stances[0]?.element, id).toBe(facts.primary);
+      for (const stance of facts.stances) {
+        for (const lens of LENS_ORDER)
+          expect(stance.wantedBy.includes(lens), `${id}/${stance.element}/${lens}`).toBe(
+            synthesis.wanted[WANTED[lens]].includes(stance.element),
+          );
+        const isAvoided = [force.roles.기신.element, force.roles.구신.element].includes(stance.element);
+        expect(stance.avoidedByForce, id).toBe(isAvoided);
+        // 힘의 균형이 찾는 기운과 덜어 낼 기운은 겹치지 않는다
+        if (stance.avoidedByForce) expect(stance.wantedBy, id).not.toContain("force");
+      }
+      if (facts.primaryAvoided) {
+        avoided += 1;
+        // 좋은 기운을 힘의 균형이 덜어 낼 때는 늘 부딪힘(conflict)이고, 상황에 따라 돕는 기운이 함께 있다
+        expect(reading.story.crossing.kind, id).toBe("conflict");
+        expect(facts.secondary, id).not.toBeNull();
+      }
+    }
+    // 정답 데이터에 실제로 있는 경우(리뷰 집계 약 13%)
+    expect(avoided).toBeGreaterThan(100);
+  });
+
+  it("never lets a scene call the same element only heavy and only helpful", () => {
+    const seen = { same: 0, secondary: 0, heavy: 0 };
+    for (const { id, reading } of readings) {
+      const board = buildStoryboard(reading, { kind: "money", hasText: false });
+      const cast = reading.cast;
+      if (!board || !cast) continue;
+      const facts = goodFacts(reading);
+      const text = (sceneId: string) => board.scenes.find((s) => s.id === sceneId)?.material.join("\n") ?? "";
+      const burden = text("burden");
+      const meeting = text("meeting");
+      const same = cast.burden === facts.primary;
+      const secondary = !same && cast.burden === facts.secondary;
+      // '무겁기만 하다'는 말은 그 기운이 어느 쪽으로도 돕지 않을 때만
+      const { roles } = reading.story.force;
+      const heavyRole = roles.기신.element === cast.burden || roles.구신.element === cast.burden;
+      expect(burden.includes(BURDEN_HEAVY), id).toBe(!same && !secondary && heavyRole);
+      if (same) {
+        seen.same += 1;
+        expect(burden, id).toContain("아직은 무겁게 느껴지는");
+        expect(meeting, id).toContain("나를 세우는 힘이 된다");
+        expect(board.meanings.burdenIsMeeting, id).toBe(true);
+      } else {
+        expect(burden, id).not.toContain("아직은 무겁게 느껴지는");
+        expect(meeting, id).not.toContain("나를 세우는 힘이 된다");
+      }
+      if (secondary) {
+        seen.secondary += 1;
+        expect(burden, id).toContain("나를 돕는 기운이기도 해요");
+        expect(meeting, id).toContain("앞의 무거운 짐 장면과 같은 기운");
+      }
+      if (burden.includes(BURDEN_HEAVY)) seen.heavy += 1;
+      // 좋은 기운을 힘의 균형이 덜어 낼 때 영상도 '많을수록 좋다'고 하지 않는다
+      expect(meeting.includes("알맞게 채우는 쪽"), id).toBe(facts.primaryAvoided);
+    }
+    expect(seen.same).toBeGreaterThan(500);
+    expect(seen.secondary).toBeGreaterThan(0);
+    expect(seen.heavy).toBeGreaterThan(0);
+  });
+
+  it("gives the nature and burden scenes facts that differ between people", () => {
+    const natures = new Set<string>();
+    const burdens = new Set<string>();
+    for (const { id, reading } of readings) {
+      const board = buildStoryboard(reading, null);
+      if (!board) continue;
+      const nature = board.scenes.find((s) => s.id === "nature")?.material.join("\n") ?? "";
+      const burden = board.scenes.find((s) => s.id === "burden")?.material.join("\n") ?? "";
+      // 이 사주에 실제로 몇 개 있는지, 힘의 균형 판정 — 숫자 없이(자막 재료)
+      expect(nature, id).toContain(`힘의 균형: ${VERDICT_SHORT[reading.story.force.verdict]}`);
+      expect(nature, id).toMatch(/이 사주(?: 겉에는 없어요|에 (?:하나|둘|셋|넷|다섯|여섯|일곱|여덟))/u);
+      expect(burden, id).toMatch(/힘의 균형으로 보면: /u);
+      expect(nature, id).not.toContain("예:");
+      natures.add(
+        nature
+          .split("\n")
+          .filter((l) => !l.startsWith("타고난 기질"))
+          .join("\n"),
+      );
+      burdens.add(burden);
+    }
+    // 배역(비겁·인성 / 관성)은 같아도 재료는 사람마다 갈린다
+    expect(natures.size).toBeGreaterThan(200);
+    expect(burdens.size).toBeGreaterThan(100);
+  });
+
+  it("swaps a repeated door word for the flow word on the second door only", () => {
+    expect(doorActions(["mixed", "mixed", "mixed"])).toEqual([
+      TONE_ACTIONS.mixed,
+      TONE_MONTH_WORDS.mixed,
+      TONE_ACTIONS.mixed,
+    ]);
+    expect(doorActions(["support", "even"])).toEqual([TONE_ACTIONS.support, TONE_ACTIONS.even]);
+    for (const word of Object.values(TONE_MONTH_WORDS)) expect([...word].length).toBeLessThanOrEqual(8);
   });
 });

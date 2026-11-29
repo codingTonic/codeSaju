@@ -31,6 +31,97 @@ export function goodElement({ story }: Pick<FullReading, "story">): GoodElement 
   return { primary, basis, secondary };
 }
 
+/** 세 렌즈(보는 법). 독자 말은 plain.ts LENS_WORDS. */
+export type LensKey = "force" | "season" | "structure";
+
+export const LENS_ORDER: readonly LensKey[] = ["force", "season", "structure"];
+
+const WANTED_KEY: Record<LensKey, keyof FullReading["story"]["synthesis"]["wanted"]> = {
+  force: "적천수 억부",
+  season: "궁통보감 조후",
+  structure: "자평진전 격국",
+};
+
+/** 오행 하나를 세 렌즈가 어떻게 보는가(계산값 그대로 — 글은 이 사실만 옮긴다). */
+export interface ElementStance {
+  element: Element;
+  /** 이 오행을 찾는 렌즈(synthesis.wanted) */
+  wantedBy: LensKey[];
+  /** 힘의 균형(억부)이 덜어 낼 오행인가(기신·구신) */
+  avoidedByForce: boolean;
+}
+
+export interface GoodFacts extends GoodElement {
+  /** 좋은 기운 · 상황에 따라 돕는 기운 · 부딪히는 오행의 렌즈별 사실(겹치면 한 번, 이 순서) */
+  stances: ElementStance[];
+  /** 좋은 기운을 힘의 균형은 덜어 낼 쪽으로 보는가(정답 데이터 약 13%) — 이때 글은 조건으로만 말한다 */
+  primaryAvoided: boolean;
+}
+
+/** 오행 하나의 렌즈별 사실. */
+export function elementStance({ story }: Pick<FullReading, "story">, element: Element): ElementStance {
+  const { synthesis, force } = story;
+  return {
+    element,
+    wantedBy: LENS_ORDER.filter((lens) => synthesis.wanted[WANTED_KEY[lens]].includes(element)),
+    avoidedByForce: force.roles.기신.element === element || force.roles.구신.element === element,
+  };
+}
+
+/**
+ * 좋은 기운(선정 규칙은 goodElement 그대로 — 02b 정답 대조)과, 그 기운을 두고 렌즈들이 실제로 무엇을 말하는지.
+ * 글 재료는 이 사실만으로 "어느 보는 법이 어느 기운을 언제 찾는지"를 말한다(6단계 리뷰 C1 — 재료가 같은 기운을 두고
+ * 서로 다른 말을 해서 AI가 귀속을 지어냈다).
+ */
+export function goodFacts(reading: Pick<FullReading, "story">): GoodFacts {
+  const good = goodElement(reading);
+  const conflict = reading.story.crossing.conflict?.element;
+  const elements = [good.primary, good.secondary, conflict].filter(
+    (e, i, all): e is Element => e !== null && e !== undefined && all.indexOf(e) === i,
+  );
+  const stances = elements.map((element) => elementStance(reading, element));
+  return { ...good, stances, primaryAvoided: stances[0]?.avoidedByForce ?? false };
+}
+
+// ── 기준일(오늘) ────────────────────────────────────────────────
+
+export interface ReferenceFacts {
+  /** "YYYY-MM-DD" */
+  date: string;
+  /** 달력 연도(사주의 해는 입춘에 바뀌지만 독자는 달력 해로 읽는다) */
+  year: number;
+  month: number;
+  day: number;
+  /** 12월 31일까지 남은 날(오늘 포함) */
+  daysLeftInYear: number;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function utcDay(iso: string): number {
+  return Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
+}
+
+/** 두 날짜 사이 날 수(to - from). */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((utcDay(to) - utcDay(from)) / DAY_MS);
+}
+
+export function referenceFacts({ story }: Pick<FullReading, "story">): ReferenceFacts {
+  const date = story.referenceDate.slice(0, 10);
+  const year = Number(date.slice(0, 4));
+  return {
+    date,
+    year,
+    month: Number(date.slice(5, 7)),
+    day: Number(date.slice(8, 10)),
+    daysLeftInYear: daysBetween(date, `${year + 1}-01-01`),
+  };
+}
+
+/** 올해가 두 달 남짓보다 적게 남았나(11월 초부터). 이때 '올해와 다음 해'는 다음 해에 무게를 둔다. */
+export const YEAR_END_DAYS = 62;
+
 // ── 10년(대운)의 생애 단계 ──────────────────────────────────────────
 
 /**

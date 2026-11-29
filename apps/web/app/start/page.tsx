@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { RevisitLink } from "@/components/site/revisit-link";
 import { SiteFooter, SiteHeader } from "@/components/site/site-header";
 import { ReadingForm } from "@/components/start/reading-form";
 
@@ -17,6 +18,7 @@ export default function StartPage() {
           태어난 날과 시각으로 여덟 글자를 계산해요. 입력한 내용은 주소창에 남지 않고, 이 탭을 닫으면
           사라져요.
         </p>
+        <RevisitLink className="mt-6" />
         <div className="mt-8">
           <ReadingForm />
         </div>

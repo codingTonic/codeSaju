@@ -359,14 +359,12 @@ describe("4단계 실측 뒤 추가한 규칙 (W18~W20, W11 확장)", () => {
 
   it("W11 확장: 앞 장 문장과 비율 0.8 이상이면 soft, 짧은 문장·다른 문장은 보지 않는다", () => {
     const prior = comparableSentences(
-      "2026년부터 이어지는 10년 흐름은 위 글자가 돕고 아래 글자가 짐이 되는 흐름이에요. 짧은 말이에요.",
+      "2026년부터 이어지는 10년 흐름은 겉기운이 돕고 속기운이 짐이 되는 흐름이에요. 짧은 말이에요.",
     );
-    expect(prior).toEqual([
-      "2026년부터 이어지는 10년 흐름은 위 글자가 돕고 아래 글자가 짐이 되는 흐름이에요",
-    ]);
+    expect(prior).toEqual(["2026년부터 이어지는 10년 흐름은 겉기운이 돕고 속기운이 짐이 되는 흐름이에요"]);
     const context = { ...body, priorSentences: prior };
     const near = checkText(
-      "2026년부터 이어지는 10년 흐름은 위 글자가 돕고 아래 글자는 짐이 되는 흐름이에요.",
+      "2026년부터 이어지는 10년 흐름은 겉기운이 돕고 속기운은 짐이 되는 흐름이에요.",
       context,
     );
     expect(near.violations.map((v) => [v.rule, v.severity, v.code])).toEqual([

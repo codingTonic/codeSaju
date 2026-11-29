@@ -9,12 +9,14 @@ import {
   DECADE_LABELS,
   decadeTitleLabel,
   doorDateLabel,
-  STATIC_LABELS,
+  elementCountLabel,
+  SERVICE_LABELS,
 } from "../../src/composition/labels.ts";
 import { eyeOpen } from "../../src/composition/motion.ts";
 import { allSampleProps } from "../../src/composition/sample-props.ts";
 import { SCENE_COMPONENTS } from "../../src/composition/scenes/index.tsx";
 import { DOOR } from "../../src/composition/scenes/journey.tsx";
+import { ELEMENT_WORDS } from "../../src/composition/theme.ts";
 import { middleFrame, sceneTimeline, visibleFrom } from "../../src/composition/timeline.ts";
 import { VideoFrame } from "../../src/composition/VideoFrame.tsx";
 import { buildVideoProps, VIDEO_FPS, type VideoProps } from "../../src/props.ts";
@@ -77,9 +79,24 @@ describe("scene components", () => {
             }
           }
           // 기운 장면에는 기운 이름 아래 생활의 뜻을 그린다(P15)
-          if (scene.id === "nature")
+          // 이 사주만의 사실(6단계 리뷰 C2): 기운 이름 옆 겉 글자 수, 힘의 균형 판정, 힘의 균형으로 본 짐 기운
+          if (scene.id === "nature") {
             for (const m of props.meanings.companions) expect(html).toContain(`>${m}<`);
-          if (scene.id === "burden") expect(html).toContain(`>${props.meanings.burden}<`);
+            expect(html).toContain(`>${props.meanings.verdict}<`);
+            props.companions.forEach((element, i) => {
+              const word = ELEMENT_WORDS[element];
+              expect(html).toContain(
+                `>${elementCountLabel(word, props.meanings.counts.companions[i] ?? -1)}<`,
+              );
+            });
+          }
+          if (scene.id === "burden") {
+            expect(html).toContain(`>${props.meanings.burden}<`);
+            expect(html).toContain(`>${props.meanings.burdenNote}<`);
+            expect(html).toContain(
+              `>${elementCountLabel(ELEMENT_WORDS[props.burden], props.meanings.counts.burden)}<`,
+            );
+          }
           if (scene.id === "meeting") {
             expect(html).toContain(`>${props.meanings.meeting}<`);
             // 도움 카드는 있으면 늘 그린다
@@ -91,7 +108,12 @@ describe("scene components", () => {
           }
           // 대운 연도와 풀이는 지금의 대운 장면에만
           expect(html.includes(DECADE_LABELS.gloss), scene.id).toBe(scene.id === "decade");
-          if (scene.id === "ritual") expect(html).toContain(STATIC_LABELS.cta);
+          // 맺음 카드: 눌리지 않는 버튼 대신 서비스 이름과 AI 자막 표시(6단계 리뷰 V1)
+          if (scene.id === "ritual") {
+            expect(html).toContain(`>${SERVICE_LABELS.name}<`);
+            expect(html).toContain(`>${SERVICE_LABELS.aiNote}<`);
+            expect(html).not.toContain("카드 보기");
+          }
         }
       });
     }
@@ -112,6 +134,37 @@ describe("scene components", () => {
       expect(html.match(/<svg width="1080"/g)).toHaveLength(1);
       expectClean(html);
     }
+  });
+
+  it("shows the hook title, the character and its name fully at frame 0 (the shared thumbnail)", () => {
+    for (const props of Object.values(samples)) {
+      const html = renderToStaticMarkup(<VideoFrame video={props} frame={0} />);
+      const hook = props.scenes[0];
+      if (!hook) throw new Error("hook");
+      for (const word of hook.lines.join(" ").split(" ")) expect(html).toContain(word);
+      expect(html).toContain(`${props.seasonLabel}의 ${props.character.name}`);
+      // 제목 줄·이름표·캐릭터에 투명도 0이 없다(전에는 0프레임에 모두 투명했다)
+      for (const m of html.matchAll(/<div style="([^"]*)">([^<]+)<\/div>/g)) {
+        if (hook.lines.join(" ").includes(m[2] ?? "\u0000")) expect(m[1]).not.toMatch(/opacity:0(?:[;.]|$)/u);
+      }
+      expect(html).not.toMatch(/<g opacity="0(?:\.0+)?"[^>]*><g transform="translate\(540/u);
+    }
+  });
+
+  it("turns the burden sack into a pedestal only when the burden is the helping element", () => {
+    const SACK = "M -96 0 C -116 -60 -84 -130 -34 -142";
+    for (const props of Object.values(samples)) {
+      const windows = sceneTimeline(props);
+      const meeting = windows.find((w) => w.scene.id === "meeting");
+      const burden = windows.find((w) => w.scene.id === "burden");
+      if (!meeting || !burden) throw new Error("scenes");
+      const meetingHtml = renderToStaticMarkup(<VideoFrame video={props} frame={middleFrame(meeting)} />);
+      const burdenHtml = renderToStaticMarkup(<VideoFrame video={props} frame={middleFrame(burden)} />);
+      expect(burdenHtml).toContain(SACK);
+      expect(meetingHtml.includes(SACK)).toBe(props.meanings.burdenIsMeeting);
+      expect(props.meanings.burdenIsMeeting).toBe(props.burden === props.meeting);
+    }
+    expect(Object.values(samples).some((p) => p.meanings.burdenIsMeeting)).toBe(true);
   });
 
   it("handles no help card, fewer doors and zero doors", () => {

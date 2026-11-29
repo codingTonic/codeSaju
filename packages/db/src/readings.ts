@@ -1,7 +1,7 @@
 // 풀이 저장소 함수(순수 데이터 접근). 상태 전이 규칙은 부르는 쪽(web API·worker)이 정하고, 여기서는 줄 잠금과 조건만 보장한다.
 // 규칙: docs/rules/04-privacy-input.md 2.3(24시간 보관·바로 지우기·지운 풀이를 되살리지 않음)·2.4(토큰 해시·상수 시간 비교).
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
+import { and, type Column, eq, gt, inArray, lte, or, sql } from "drizzle-orm";
 import type { Database } from "./index.ts";
 import { type ReadingRow, readings, type StoredBookPart, type StoredVideo } from "./schema.ts";
 
@@ -9,8 +9,15 @@ export type Db = Database["db"];
 
 /** 풀이 보관 기간(04 2.3) */
 export const READING_TTL_MS = 24 * 60 * 60_000;
-/** 풀이 하나의 AI 요청 상한(T14, 영상·책 공유). @paseo/writer READING_BUDGET과 같은 값(worker 테스트가 맞춰 본다) */
+/** 풀이 하나의 AI 요청 상한(T14). @paseo/writer READING_BUDGET과 같은 값(worker 테스트가 맞춰 본다) */
 export const READING_BUDGET_LIMIT = 10;
+/**
+ * 층별 몫(03 C14가 남긴 선택지, 리뷰 Fable A3): 영상 자막은 호출 하나에 최대 2번 시도라 2, 나머지 8은 책(기본편·심화편)이 쓴다.
+ * 영상을 여러 번 다시 만들어도 책 몫이 줄지 않아, 심화편 도중 실패해도 이어서 쓸 여유가 남는다.
+ */
+export const VIDEO_BUDGET_LIMIT = 2;
+export const BOOK_BUDGET_LIMIT = READING_BUDGET_LIMIT - VIDEO_BUDGET_LIMIT;
+export type BudgetLayer = "video" | "book";
 /** 풀이 id 모양: 16바이트 URL-safe base64 */
 export const READING_ID_PATTERN = /^[A-Za-z0-9_-]{22}$/;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -84,11 +91,34 @@ export async function findReadingByToken(
   return row && matches ? row : null;
 }
 
+/** 이 층이 더 쓸 수 있는 AI 요청 수: 층 몫과 전체 상한 가운데 작은 쪽(0 아래로 내려가지 않음). */
+export function remainingBudget(
+  row: Pick<ReadingRow, "budgetSpent" | "videoBudgetSpent">,
+  layer: BudgetLayer,
+): number {
+  const total = READING_BUDGET_LIMIT - row.budgetSpent;
+  const own =
+    layer === "video"
+      ? VIDEO_BUDGET_LIMIT - row.videoBudgetSpent
+      : BOOK_BUDGET_LIMIT - (row.budgetSpent - row.videoBudgetSpent);
+  return Math.max(0, Math.min(total, own));
+}
+
 export interface ReadingPatch {
   video?: StoredVideo;
   bookBasic?: StoredBookPart;
   bookDeep?: StoredBookPart;
   renderPath?: string | null;
+}
+
+/** 바꾸는 상태마다 updatedAt을 붙인다(멈춘 작업 찾기용). */
+function stamped(patch: ReadingPatch, now: Date): ReadingPatch {
+  const updatedAt = now.toISOString();
+  const out: ReadingPatch = { ...patch };
+  if (patch.video) out.video = { ...patch.video, updatedAt };
+  if (patch.bookBasic) out.bookBasic = { ...patch.bookBasic, updatedAt };
+  if (patch.bookDeep) out.bookDeep = { ...patch.bookDeep, updatedAt };
+  return out;
 }
 
 /**
@@ -111,7 +141,11 @@ export async function updateReadingIf(
     if (!row) return null;
     const patch = decide(row);
     if (!patch || Object.keys(patch).length === 0) return { row, changed: false };
-    const [updated] = await tx.update(readings).set(patch).where(eq(readings.id, id)).returning();
+    const [updated] = await tx
+      .update(readings)
+      .set(stamped(patch, new Date()))
+      .where(eq(readings.id, id))
+      .returning();
     return { row: updated ?? row, changed: true };
   });
 }
@@ -119,15 +153,27 @@ export async function updateReadingIf(
 /** 상태를 덮어쓴다. 풀이가 지워졌으면 false(지운 풀이를 되살리지 않는다). */
 export async function patchReading(db: Db, id: string, patch: ReadingPatch): Promise<boolean> {
   if (Object.keys(patch).length === 0) return true;
-  const rows = await db.update(readings).set(patch).where(eq(readings.id, id)).returning({ id: readings.id });
+  const rows = await db
+    .update(readings)
+    .set(stamped(patch, new Date()))
+    .where(eq(readings.id, id))
+    .returning({ id: readings.id });
   return rows.length > 0;
 }
 
-/** 쓴 AI 요청 수를 더하고 새 합계를 돌려준다. 풀이가 지워졌으면 null. */
-export async function addBudgetSpent(db: Db, id: string, calls = 1): Promise<number | null> {
+/** 쓴 AI 요청 수를 더하고(영상이면 영상 몫에도) 새 합계를 돌려준다. 풀이가 지워졌으면 null. */
+export async function addBudgetSpent(
+  db: Db,
+  id: string,
+  calls = 1,
+  layer: BudgetLayer = "book",
+): Promise<number | null> {
   const [row] = await db
     .update(readings)
-    .set({ budgetSpent: sql`${readings.budgetSpent} + ${calls}` })
+    .set({
+      budgetSpent: sql`${readings.budgetSpent} + ${calls}`,
+      ...(layer === "video" ? { videoBudgetSpent: sql`${readings.videoBudgetSpent} + ${calls}` } : {}),
+    })
     .where(eq(readings.id, id))
     .returning({ spent: readings.budgetSpent });
   return row?.spent ?? null;
@@ -163,4 +209,51 @@ export async function liveReadingIds(db: Db, ids: readonly string[], now: Date):
     .from(readings)
     .where(and(inArray(readings.id, shaped), gt(readings.expiresAt, now)));
   return new Set(rows.map((r) => r.id));
+}
+
+/** 멈춘 작업으로 보는 기준: 진행 중 15분(책 한 편·영상 자막·렌더 10분보다 길게), 대기 65분(큐가 1시간 안에 시작하지 못한 작업을 버린 뒤). */
+export const STALE_RUNNING_MS = 15 * 60_000;
+export const STALE_QUEUED_MS = 65 * 60_000;
+
+type PartKey = "video" | "bookBasic" | "bookDeep";
+const PART_KEYS: PartKey[] = ["video", "bookBasic", "bookDeep"];
+
+function isStale(state: { status: string; updatedAt?: string }, createdAt: Date, now: Date): boolean {
+  const limit =
+    state.status === "running" ? STALE_RUNNING_MS : state.status === "queued" ? STALE_QUEUED_MS : null;
+  if (limit === null) return false;
+  const since = state.updatedAt ? Date.parse(state.updatedAt) : createdAt.getTime();
+  return Number.isFinite(since) && now.getTime() - since > limit;
+}
+
+/**
+ * 프로세스가 죽거나 큐가 작업을 버려 queued/running에 멈춘 상태를 failed로 바꾼다(화면의 '이어서 쓰기'·다시 시도가 동작하게).
+ * 끝난 장·자막은 그대로 둔다. 바꾼 상태 수를 돌려준다.
+ */
+export async function failStaleJobs(db: Db, now: Date, message: string): Promise<number> {
+  const active = (column: Column) => sql`${column}->>'status' in ('queued', 'running')`;
+  const candidates = await db
+    .select({ id: readings.id })
+    .from(readings)
+    .where(
+      and(
+        gt(readings.expiresAt, now),
+        or(active(readings.video), active(readings.bookBasic), active(readings.bookDeep)),
+      ),
+    );
+  let changed = 0;
+  for (const { id } of candidates) {
+    await updateReadingIf(db, id, now, (row) => {
+      const patch: ReadingPatch = {};
+      for (const key of PART_KEYS) {
+        const state = row[key];
+        if (!isStale(state, row.createdAt, now)) continue;
+        if (key === "video") patch.video = { ...row.video, status: "failed", stage: null, error: message };
+        else patch[key] = { ...row[key], status: "failed", error: message };
+        changed += 1;
+      }
+      return Object.keys(patch).length > 0 ? patch : null;
+    });
+  }
+  return changed;
 }

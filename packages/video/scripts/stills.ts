@@ -1,4 +1,4 @@
-// 시각 확인: 견본 입력마다 장면 가운데 프레임을 PNG로 뽑고, 장면을 한 장에 모은 밀착 인화와 캐릭터 모음도 뽑는다.
+// 시각 확인: 견본 입력마다 0프레임(썸네일)과 장면 가운데 프레임을 PNG로 뽑고, 장면을 한 장에 모은 밀착 인화와 캐릭터 모음도 뽑는다.
 // 실행: pnpm --filter @paseo/video stills [-- --scale 0.5 --sample lantern-love --no-scenes]
 // 결과: packages/video/out/stills/ (루트 .gitignore의 out/로 커밋되지 않음)
 import { mkdir, rm } from "node:fs/promises";
@@ -42,6 +42,16 @@ for (const [key, video] of samples) {
       serveUrl,
       id: COMPOSITION_ID,
       inputProps: props,
+      browserExecutable,
+    });
+    // MP4의 0프레임(공유 썸네일로 쓰인다 — 6단계 리뷰 V1): 첫 장면 제목·캐릭터가 이미 보여야 한다.
+    await renderStill({
+      composition,
+      serveUrl,
+      output: join(dir, "00-first-frame.png"),
+      frame: 0,
+      inputProps: props,
+      scale,
       browserExecutable,
     });
     for (const window of sceneTimeline(props)) {

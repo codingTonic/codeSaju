@@ -574,3 +574,18 @@ describe("good element, burden and companions are coherent and person-specific (
     for (const word of Object.values(TONE_MONTH_WORDS)) expect([...word].length).toBeLessThanOrEqual(8);
   });
 });
+
+describe("help card person line", () => {
+  it("always describes what kind of person carries the helping element", async () => {
+    const { buildStoryboard, ELEMENT_PERSON } = await import("../src/index.ts");
+    const { goldenReadings } = await import("./content-helpers.ts");
+    for (const { id, reading } of goldenReadings().slice(0, 400)) {
+      const board = buildStoryboard(reading, null);
+      if (!board) continue;
+      expect(board.helpCard, id).not.toBeNull();
+      expect(board.helpCard?.person, id).toBe(ELEMENT_PERSON[board.helpCard?.element ?? "목"]);
+      const meeting = board.scenes.find((s) => s.id === "meeting");
+      expect(meeting?.material.join("\n"), id).toContain("도와주는 사람:");
+    }
+  });
+});

@@ -72,7 +72,6 @@ export const SAMPLE_DEFINITIONS: readonly SampleDefinition[] = [
     birth: birth(1988, 10, 5, 20),
     concern: "money",
     doors: 2,
-    noHelpCard: true,
     captions: {
       hook: ["돈 고민을 안고 온 오늘"],
       nature: ["물도 쇠도 둘씩 고르게 있어요", "혼자서도 꿋꿋이 버티는 편이에요"],

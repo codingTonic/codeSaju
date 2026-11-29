@@ -22,8 +22,8 @@ describe("sample props", () => {
       new Set([null, "love", "work", "money", "people", "other"]),
     );
     expect(new Set(props.map((p) => p.doors.length))).toEqual(new Set([1, 2, 3]));
-    expect(props.some((p) => p.helpCard === null)).toBe(true);
-    expect(props.some((p) => p.helpCard !== null)).toBe(true);
+    // 도움 카드는 늘 그리고, 그 기운을 가진 사람이 어떤 사람인지 한 줄이 들어간다
+    for (const p of props) expect(p.helpCard?.person.length ?? 0).toBeGreaterThan(0);
     expect(sampleProps).toEqual(all[SAMPLE_DEFINITIONS[0]?.key ?? ""]);
     // 다음 대운이 더 편안한 견본과 아닌 견본이 모두 있다(지금의 대운 장면 두 번째 줄)
     expect(props.some((p) => p.decade.calmerNextYear !== null)).toBe(true);

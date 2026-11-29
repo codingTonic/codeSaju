@@ -5,6 +5,7 @@ import type { StoryDecade } from "@paseo/content";
 export const STATIC_LABELS = {
   helpPrefix: "도움이 되는",
   helpSuffix: "기운",
+  person: "이 기운을 가진 사람",
   zodiac: "이런 띠의 사람",
   months: "힘이 나는 달",
   years: "이런 해에 태어난 사람",

@@ -27,6 +27,7 @@ import type { FullReading } from "./reading";
 import { temperamentLine } from "./temperament";
 import {
   countWord,
+  ELEMENT_PERSON,
   elementMeaning,
   elementWord,
   isIt,
@@ -71,6 +72,9 @@ export interface ScenePlan {
 export interface HelpCard {
   element: Element;
   word: string;
+  /** 그 기운을 가진 사람이 어떤 사람인지(ELEMENT_PERSON). 늘 있다. */
+  person: string;
+  /** 띠·달·태어난 해는 배역 계산에 도우미가 있을 때만(없으면 빈 값) */
   zodiac: string[];
   months: string;
   years: number[];
@@ -375,6 +379,7 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
             `상황에 따라 도움이 되는 기운: ${elementWord(good.secondary)}${burdenIsSecondary ? "(앞의 무거운 짐 장면과 같은 기운 — 알맞을 때 돕는다는 쪽으로만)" : ""}`,
           ]
         : []),
+      `도와주는 사람: ${ELEMENT_PERSON[good.primary]}`,
       ...(cast.helper ? [`도와주는 띠: ${joinWords(cast.helper.zodiac)}`] : []),
       `그 기운이 짙은 계절: ${SEASON_OF_ELEMENT[good.primary]}`,
       ...(burdenIsMeeting
@@ -466,15 +471,24 @@ export function buildStoryboard(reading: FullReading, concern: Concern = null): 
     },
     transitionSeconds: TRANSITION_SECONDS,
     totalSeconds: sceneSeconds + TRANSITION_SECONDS * (scenes.length - 1),
+    // 도움 카드는 늘 그린다: '이런 사람' 줄은 좋은 기운만으로 정해지고, 띠·달·해는 도우미 계산이 있을 때만 채운다.
     helpCard: cast.helper
       ? {
           element: cast.helper.element,
           word: elementWord(cast.helper.element),
+          person: ELEMENT_PERSON[cast.helper.element],
           zodiac: cast.helper.zodiac,
           months: cast.helper.months,
           years: cast.helper.years,
         }
-      : null,
+      : {
+          element: good.primary,
+          word: elementWord(good.primary),
+          person: ELEMENT_PERSON[good.primary],
+          zodiac: [],
+          months: "",
+          years: [],
+        },
     concernRule: concern
       ? "고민 글 속 사람 이름·회사 이름·숫자는 자막에 옮기지 않아요. 고민 종류별 금지 표현(W14)을 자막에도 적용해요."
       : null,

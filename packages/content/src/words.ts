@@ -67,6 +67,18 @@ export interface ElementMeaning {
   long: string;
 }
 
+/**
+ * 그 기운을 많이 가진 사람이 겉으로 어떤 사람인지(도움 카드 '이런 사람' 줄, 숏폼 자막 재료).
+ * 오행의 일반적인 성향을 쉬운 말로 옮긴 것이다. 단정하지 않도록 '~한 사람'으로만 쓴다.
+ */
+export const ELEMENT_PERSON: Record<Element, string> = {
+  목: "새 일을 시작하고 남을 키워 주는 사람",
+  화: "밝고 표현이 많아 분위기를 띄우는 사람",
+  토: "믿음직하고 사람 사이를 잘 잇는 사람",
+  금: "원칙이 분명하고 결정이 빠른 사람",
+  수: "생각이 깊고 이야기를 잘 들어 주는 사람",
+};
+
 /** 일간 오행(dayElement)에게 element가 생활에서 뜻하는 것. 같은 오행 → 비겁, 나를 낳는 오행 → 인성, 나를 누르는 오행 → 관성. */
 export function elementMeaning(dayElement: Element, element: Element): ElementMeaning {
   const category = categoryOfElement(dayElement, element);

@@ -553,7 +553,11 @@ export function buildBookPlan(reading: FullReading, concern: Concern = null): Bo
       ...(contrast.mode !== "both" && contrast.current ? ["지금 대운 전체(대비용)"] : []),
       ...(contrast.missingLine ? [`비는 쪽 문장: ${contrast.missingLine}`] : []),
     ],
-    guide: lifeStageGuide(contrast),
+    guide: [
+      ...lifeStageGuide(contrast),
+      // P22 재견본: 비교한 두 시절만 보고 "인생 후반으로 갈수록 점차 평안해져요"라고 넘겨짚었다(사이의 무거운 10년을 건너뜀)
+      "자료에 있는 시절만 말해요. 그 사이 시절을 묶어 '점점 ~해져요'·'후반으로 갈수록 ~해요'처럼 흐름을 이어 말하지 않아요.",
+    ],
   });
   add({
     id: "new-decade",

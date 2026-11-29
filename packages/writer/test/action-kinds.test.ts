@@ -167,7 +167,8 @@ describe("writeBookBasic action kind check", () => {
     const second = provider.requests[1]?.prompt ?? "";
     expect(second).toContain("# 이미 쓴 행동의 종류");
     expect(second).toContain("몸 돌보기 ×1");
-    expect(second).toContain("- 이 장의 행동은 자료가 말하는 이 쪽에서 골라요: ");
+    // P22 재견본: 장마다 '행동을 고를 영역'을 주자 근거 있는 한 종류(배우기)로 몰렸다 → 프롬프트에서는 뺐다(고칠 때만 쓴다)
+    expect(second).not.toContain("이 장의 행동은 자료가 말하는");
   });
 
   it("only notes the repeat when the budget has no room beyond the remaining calls", async () => {

@@ -595,7 +595,6 @@ async function runCall(run: CallRun): Promise<CallOutcome> {
       covered: coveredLines(run.earlier, call.sendsConcernText),
       kept: keptChapters.map((c): KeptChapter => ({ title: c.title, gist: c.gist, actions: c.actions })),
       priorKinds: kindSummary([...run.earlier, ...keptChapters].flatMap(chapterTags)),
-      groundAreas: Object.fromEntries(pending.map((id) => [id, chapterGrounds(reading, plan, id).areas])),
       feedback,
     });
     const outcome = await sendRequest(deps, {

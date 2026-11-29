@@ -136,13 +136,16 @@ function lensList(lenses: readonly LensKey[]): string {
   return lenses.map((lens) => LENS_SHORT[lens]).join("·");
 }
 
-/** "불: 계절의 온도·타고난 틀이 반겨요. 힘의 균형으로 보면 덜어 낼 쪽이에요." — 계산값(synthesis·roles) 그대로. */
+/**
+ * "불: 계절의 온도·타고난 틀이 반겨요. 힘의 균형으로 보면 짐이 되니 덜어 낼 쪽이에요." — 계산값(synthesis·roles) 그대로.
+ * P22 재견본: '덜어 낼 쪽'을 "짐을 더는 성질"(짐을 덜어 준다)로 거꾸로 옮겼다 → '짐이 되니'를 붙인다.
+ */
 export function stanceLine(stance: ElementStance): string {
   const word = elementWord(stance.element);
   const parts: string[] = [];
   if (stance.wantedBy.length > 0)
     parts.push(`${attachParticle(lensList(stance.wantedBy), "이", "가")} 반겨요.`);
-  if (stance.avoidedByForce) parts.push(`${LENS_SHORT.force}으로 보면 덜어 낼 쪽이에요.`);
+  if (stance.avoidedByForce) parts.push(`${LENS_SHORT.force}으로 보면 짐이 되니 덜어 낼 쪽이에요.`);
   if (parts.length === 0) parts.push("어느 보는 법도 따로 찾지 않아요.");
   return `${word}: ${parts.join(" ")}`;
 }
@@ -584,7 +587,11 @@ function newDecadeSection(reading: FullReading, plan: BookPlan, luck: LuckWriter
   fresh.segments.forEach((segment, index) => {
     lines.push(`- ${names[index]}(${segment.from}~${segment.to}년): ${TONE_GROUP_WORDS[segment.toneGroup]}`);
   });
-  lines.push("- 해마다 한 줄씩 늘어놓지 않아요.");
+  // P22 재견본: 구간 요약('초반: 짐 쪽')만 보고 그 구간의 보탬인 해(2028년)까지 무거운 해로 묶었다
+  lines.push(
+    "- 구간의 흐름은 그 구간 해들의 대체적인 쪽이에요. 위 '흐름이 크게 바뀌는 해'의 흐름이 구간과 다르면 그 해는 따로 말해요.",
+    "- 해마다 한 줄씩 늘어놓지 않아요.",
+  );
   return lines;
 }
 
@@ -611,7 +618,7 @@ function classicsSection(reading: FullReading): string[] {
     ...(when.length > 0 ? ["- 언제 어느 쪽인지(갈리는 곳):", ...when.map((l) => `  - ${l}`)] : []),
     ...(crossing.conflict
       ? [
-          `- 부딪히는 렌즈: ${attachParticle(LENS_SHORT[crossing.conflict.lens === "조후" ? "season" : "structure"], "은", "는")} ${attachParticle(elementWord(crossing.conflict.element), "을", "를")} 찾지만, ${attachParticle(LENS_SHORT.force, "은", "는")} 덜어 낼 쪽으로 봐요`,
+          `- 부딪히는 렌즈: ${attachParticle(LENS_SHORT[crossing.conflict.lens === "조후" ? "season" : "structure"], "은", "는")} ${attachParticle(elementWord(crossing.conflict.element), "을", "를")} 찾지만, ${attachParticle(LENS_SHORT.force, "은", "는")} 짐이 되니 덜어 낼 쪽으로 봐요`,
         ]
       : []),
     ...(stars.length > 0

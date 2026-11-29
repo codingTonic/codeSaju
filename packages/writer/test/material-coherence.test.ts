@@ -85,14 +85,14 @@ describe("good element material states lens facts exactly as computed (C1)", () 
       expect(facts.primary, id).toBe(reading.cast?.meeting);
 
       for (const line of lines) {
-        // "  - 불: 계절의 온도·타고난 틀이 반겨요. 힘의 균형으로 보면 덜어 낼 쪽이에요."
+        // "  - 불: 계절의 온도·타고난 틀이 반겨요. 힘의 균형으로 보면 짐이 되니 덜어 낼 쪽이에요."
         const stance = /^ {2}- (나무|불|흙|쇠|물): (.+)$/u.exec(line);
         if (stance) {
           const [, word = "", rest = ""] = stance;
           const welcomed = /^([가-힣 ·]+?)(?:이|가) 반겨요\./u.exec(rest);
           for (const lensWord of welcomed?.[1]?.split("·") ?? [])
             expect(wants(reading, lensWord, word), `${id} ${line}`).toBe(true);
-          expect(rest.includes("힘의 균형으로 보면 덜어 낼 쪽"), `${id} ${line}`).toBe(
+          expect(rest.includes("힘의 균형으로 보면 짐이 되니 덜어 낼 쪽"), `${id} ${line}`).toBe(
             avoidedByForce(reading, word),
           );
           // 반기는 렌즈를 빠짐없이 적었다
@@ -121,7 +121,7 @@ describe("good element material states lens facts exactly as computed (C1)", () 
         conflicts += 1;
         expect(text, id).toContain(`  - ${elementWord(facts.primary)}: `);
         expect(text, id).toMatch(
-          new RegExp(`- ${elementWord(facts.primary)}: [^\\n]*힘의 균형으로 보면 덜어 낼 쪽`, "u"),
+          new RegExp(`- ${elementWord(facts.primary)}: [^\\n]*힘의 균형으로 보면 짐이 되니 덜어 낼 쪽`, "u"),
         );
         expect(text, id).toContain("- 언제 어느 쪽인지");
         expect(text, id).toMatch(/\(힘의 균형\) → /u);

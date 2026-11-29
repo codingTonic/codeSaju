@@ -650,7 +650,11 @@ describe("book plan over every golden input", () => {
         }
       }
       const staged = [plan.contrast.hardship, plan.contrast.peace].filter((d) => d && d.when !== "now");
-      if (staged.every((d) => d?.lifeStage === "adult")) expect(guide, id).toBe("");
+      // 생애 단계 주의는 어른 시절뿐이면 없고, 흐름을 이어 말하지 말라는 줄(P22)은 늘 있다
+      expect(guide, id).toContain("그 사이 시절을 묶어 '점점 ~해져요'");
+      if (staged.every((d) => d?.lifeStage === "adult")) {
+        expect(guide, id).not.toMatch(/어린 시절|노년의 시절/u);
+      }
       // 권유 문장에는 어른 시절 대운만 내세운다
       for (const decade of [plan.contrast.hardship, plan.contrast.peace]) {
         if (decade && decade.lifeStage !== "adult") {

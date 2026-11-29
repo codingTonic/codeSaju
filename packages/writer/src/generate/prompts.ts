@@ -3,7 +3,6 @@
 import {
   type BookPlan,
   type CallPlan,
-  type ChapterId,
   type ChapterPlan,
   CONCERN_LABELS,
   type Concern,
@@ -375,8 +374,7 @@ export interface BookPromptInput {
   priorActions: readonly string[];
   /** 앞에서 쓴 권하는 행동의 종류와 횟수(P22, "믿을 만한 사람에게 묻기 ×2") */
   priorKinds?: readonly string[];
-  /** 장마다 재료의 생활 영역(P22 — 행동을 고르는 범위) */
-  groundAreas?: Partial<Record<ChapterId, readonly string[]>>;
+
   /** 첫 호출: 카드 문장(되풀이 금지) */
   shown: readonly string[];
   /** 앞 호출(기본편·앞 심화편 호출)에서 쓴 장의 요지 — 이미 다룬 해석(되풀이 금지) */
@@ -386,33 +384,14 @@ export interface BookPromptInput {
   feedback: readonly string[];
 }
 
-/** 행동을 받는 칸(P22 — 이 칸이 있는 장에만 '행동은 이 쪽에서' 줄을 준다). */
-const ACTION_FIELDS = new Set([
-  "doOne",
-  "doNot",
-  "stopCondition",
-  "windows",
-  "years",
-  "hardship",
-  "peace",
-  "now",
-  "steady",
-  "keyYears",
-  "segments",
-  "rituals",
-]);
-
-function chapterBlock(chapter: ChapterPlan, areas: readonly string[] = []): string {
+function chapterBlock(chapter: ChapterPlan): string {
   const [from, to] = requestedLength(chapter.length);
-  const keys = fieldKeys(chapter);
-  const fields = keys.map((key) => FIELD_GUIDES[key] ?? key);
-  const acts = areas.length > 0 && keys.some((key) => ACTION_FIELDS.has(key));
+  const fields = fieldKeys(chapter).map((key) => FIELD_GUIDES[key] ?? key);
   return [
     `## ${chapter.id} — 예정 제목: ${chapter.title}`,
     `- 분량: 문단 합계 공백 포함 ${count(from)}~${count(to)}자(공백 포함 ${count(chapter.floor)}자보다 짧거나 ${count(lengthCeiling(chapter.length))}자보다 길면 다시 써야 해요). 문단 ${paragraphTarget(chapter.length)}개 이상, 문단마다 네다섯 문장(공백 포함 ${PARAGRAPH_CHARS[0]}~${PARAGRAPH_CHARS[1]}자)으로 쓰면 맞아요. 따로 채울 칸의 글은 이 분량에 들지 않아요.`,
     ...(fields.length > 0 ? [`- 따로 채울 칸: ${fields.join(" / ")}`] : []),
     ...(chapter.focus ? [`- 이 장의 초점: ${chapter.focus}`] : []),
-    ...(acts ? [`- 이 장의 행동은 자료가 말하는 이 쪽에서 골라요: ${areas.join(" · ")}`] : []),
     ...chapter.guide.map((g) => `- 주의: ${g}`),
   ].join("\n");
 }
@@ -425,9 +404,7 @@ export function bookPrompt(input: BookPromptInput): string {
   const shape = `{${ids.map((id) => `"${id}": {"title": "장 제목", "paragraphs": ["문단"], "evidenceIds": ["근거 id"], …장 칸}`).join(", ")}}`;
   return join([
     `사주 풀이 책 ${partWord}의 장을 써 주세요.${nickname ? ` 독자는 '${nickname}' 님이에요(본문에서 가끔 '${nickname} 님'으로 불러도 돼요).` : ""}`,
-    ["# 이번에 쓸 장(이 순서대로)", ...chapters.map((c) => chapterBlock(c, input.groundAreas?.[c.id]))].join(
-      "\n\n",
-    ),
+    ["# 이번에 쓸 장(이 순서대로)", ...chapters.map(chapterBlock)].join("\n\n"),
     ["# 자료(쉬운 말로 정리한 계산 결과 — 이름표는 글에 옮기지 않아요)", material].join("\n"),
     list("# 허용 숫자(계산값 — 이 밖에는 작은 일상 수량만, 그 밖의 수는 한글로)", [
       call.allowedNumbers.join(", "),

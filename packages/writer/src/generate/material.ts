@@ -297,7 +297,9 @@ function selfSection(reading: FullReading): string[] {
   const counts = ELEMENT_ORDER.map((e) => `${elementWord(e)} ${countWord(surface.counts[e])}`).join(" · ");
   return [
     "타고난 모습",
-    `- 타고난 날: ${dayMasterLine(reading)}. 사주에서는 태어난 날의 글자를 '나'로 봐요${cast ? `, 그림 속 캐릭터: ${cast.character}` : ""}`,
+    `- 타고난 날: ${dayMasterLine(reading)}${cast ? ` / 그림 속 캐릭터: ${cast.character}` : ""}`,
+    // 견본(2026-11-29): 같은 줄에 두었더니 이 문장까지 괄호 풀이 안에 넣었다 → 따로 준다
+    "- 사주에서는 태어난 날의 글자를 '나'로 봐요(괄호 풀이에 넣지 말고 다음 문장으로 말해요)",
     "- 다섯 기운: 나무·불·흙·쇠·물은 진짜 나무나 쇠붙이가 아니라 성질에 붙인 이름이에요(쇠의 전통 이름은 금). 처음 쓸 때 이 뜻을 한 번 풀어요",
     `- 태어난 계절: ${story.season.label}(${story.season.weather} 때)`,
     `- 힘의 균형: ${VERDICT_WORDS[story.force.verdict]}`,

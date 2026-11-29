@@ -25,6 +25,23 @@ createdb paseo_saju && createdb paseo_saju_test
 pnpm dev                        # web: http://localhost:3000, worker 함께 실행
 ```
 
+## 서비스 실행
+
+필요한 것: Postgres 17이 떠 있고 `.env`의 `DATABASE_URL`이 가리키는 DB가 있을 것.
+
+```bash
+brew services start postgresql@17      # 또는 이미 떠 있는 Postgres
+createdb paseo_saju                     # 처음 한 번
+echo "WRITER_PROVIDER=fake" >> .env    # 키 없이 개발: 연습용 대본으로 영상 자막·책을 쓴다(AI 호출 없음)
+pnpm dev                                # web(http://localhost:3000) + worker를 함께 띄운다
+```
+
+- worker는 시작할 때 마이그레이션(`packages/db/drizzle/`)을 적용한다. 따로 하려면 `pnpm db:migrate`, 스키마를 바꾼 뒤 SQL은 `pnpm db:generate`.
+- 흐름: 카드는 브라우저에서 계산(결정 P8) → 영상·책을 누를 때만 `POST /api/readings`로 생년월일을 보내고 → `POST /api/readings/:id/video`·`/book`이 작업을 넣으면 worker가 `reading.video`(자막 → `video.render`) · `reading.book`(기본편 → 심화편)을 처리한다. 화면은 `GET /api/readings/:id`로 상태를 본다.
+- 권한은 `Authorization: Bearer <토큰>` 헤더뿐(URL에 넣지 않음). 풀이는 24시간 뒤 worker가 렌더 파일과 함께 지운다.
+- 실제 Gemini로 쓰려면 `WRITER_PROVIDER`를 비우고 `GEMINI_API_KEY`를 넣는다. 풀이 하나에 AI 요청은 영상·책 합쳐 10번까지(T14).
+- 환경변수 전체는 `.env.example`.
+
 ## 검사
 
 ```bash
@@ -41,8 +58,8 @@ pnpm --filter @paseo/video browser:ensure   # Chrome Headless Shell(약 140MB)�
 ```
 
 - 받지 않아도 첫 렌더(또는 렌더 테스트) 때 같은 자리로 자동으로 받는다. 인터넷이 없는 서버는 미리 받아 둘 것.
-- 결과 폴더: `RENDER_DIR`(기본 저장소 루트의 `renders/`, git 제외). 파일 이름은 입력의 해시뿐이라 이름·생년월일이 경로에 들어가지 않는다. 폴더 0700, 파일 0600.
-- 보관: worker가 시작할 때와 5분마다 24시간 지난 영상과 쓰다 만 파일을 지운다(`docs/rules/04-privacy-input.md` 2.3).
+- 결과 폴더: `RENDER_DIR/<풀이 id>/<입력 해시>.mp4`(기본 저장소 루트의 `renders/`, git 제외). 경로에 이름·생년월일이 들어가지 않는다. 폴더 0700, 파일 0600. 풀이를 지우면 폴더째 지운다(그리는 중이면 렌더를 멈춘다).
+- 보관: worker가 시작할 때와 5분마다 24시간 지난 풀이(DB 줄)와 그 렌더 폴더, 주인 없는 폴더, 쓰다 만 파일, 지난 요청 상한 카운터를 지운다(`docs/rules/04-privacy-input.md` 2.3).
 - 한 번에 한 편, 한 편 최대 10분. 실패하면 한 번만 다시 시도한다.
 - 번들은 `packages/video/node_modules/.cache/paseo-video-bundle`에 소스 해시별로 남겨 다시 쓴다.
 - 라이선스: Remotion은 개인과 직원 3명 이하 회사는 무료, 그보다 크면 회사 라이선스가 필요하다 — https://remotion.dev/license

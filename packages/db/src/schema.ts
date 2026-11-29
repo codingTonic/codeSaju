@@ -1,0 +1,91 @@
+// 풀이 저장소 스키마(Drizzle). 마이그레이션은 `pnpm db:generate`로 drizzle/ 아래에 SQL로 만든다.
+// 개인정보(별명·생년월일·고민)는 readings 한 줄에만 있고 24시간 뒤 줄째 지운다(04 2.3). 토큰은 SHA-256 해시만(04 2.4).
+import type { BookChapterView, JobStatus, ValidReading, VideoState } from "@paseo/contract";
+import { sql } from "drizzle-orm";
+import {
+  check,
+  date,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
+
+/** 영상 상태(저장 모양). fileReady는 render_path로 정한다. script는 worker가 심화편에 넘기는 자막 원본. */
+export interface StoredVideo {
+  status: JobStatus;
+  stage: VideoState["stage"];
+  props: VideoState["props"];
+  /** @paseo/writer VideoScript(제목·장면 자막·맺음). 응답에는 내보내지 않는다 */
+  script: unknown;
+  /** 화면에 보이는 한국어 문구(실패 때) */
+  error: string | null;
+}
+
+/** 책 한 편 상태(저장 모양). chapters는 화면용, result는 이어서 쓰기용 원본(@paseo/writer BookPartResult — 운영자 기록 포함, 응답에 내보내지 않음). */
+export interface StoredBookPart {
+  status: JobStatus;
+  chapters: BookChapterView[];
+  error: string | null;
+  result: unknown;
+}
+
+export const IDLE_VIDEO: StoredVideo = {
+  status: "idle",
+  stage: null,
+  props: null,
+  script: null,
+  error: null,
+};
+export const IDLE_BOOK_PART: StoredBookPart = { status: "idle", chapters: [], error: null, result: null };
+
+export const readings = pgTable(
+  "readings",
+  {
+    /** 16바이트 난수의 URL-safe base64(22자). 개인정보 아님 */
+    id: text("id").primaryKey(),
+    /** 조회 토큰의 SHA-256(hex 64자). 토큰 원문은 저장하지 않는다 */
+    tokenHash: text("token_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** 별명(1~20자) — 책 본문에서만 부른다 */
+    name: text("name").notNull(),
+    birth: jsonb("birth").$type<ValidReading["birth"]>().notNull(),
+    /** 고민 종류 + 글(없으면 null). 글은 책 호출에만 보낸다 */
+    concern: jsonb("concern").$type<ValidReading["concern"]>(),
+    /** 계산 기준일(한국 날짜). 만든 날로 고정해 영상·책이 같은 계산을 쓴다 */
+    referenceDate: date("reference_date", { mode: "string" }).notNull(),
+    video: jsonb("video").$type<StoredVideo>().notNull().default(IDLE_VIDEO),
+    bookBasic: jsonb("book_basic").$type<StoredBookPart>().notNull().default(IDLE_BOOK_PART),
+    bookDeep: jsonb("book_deep").$type<StoredBookPart>().notNull().default(IDLE_BOOK_PART),
+    /** 영상·책이 함께 쓰는 AI 요청 수(T14 상한 10, 공유) */
+    budgetSpent: integer("budget_spent").notNull().default(0),
+    /** 완성 MP4 절대 경로(RENDER_DIR/<id>/<hash>.mp4). 없으면 null */
+    renderPath: text("render_path"),
+  },
+  (table) => [
+    index("readings_expires_at_idx").on(table.expiresAt),
+    check("readings_budget_spent_check", sql`${table.budgetSpent} >= 0`),
+  ],
+);
+
+export type ReadingRow = typeof readings.$inferSelect;
+
+/** 하루 요청 상한 카운터(04 3장). scope=ip면 key는 주소의 HMAC(원문 주소는 저장하지 않음), global이면 "all". */
+export const rateCounters = pgTable(
+  "rate_counters",
+  {
+    scope: text("scope").$type<"ip" | "global">().notNull(),
+    key: text("key").notNull(),
+    /** 한국 날짜 */
+    day: date("day", { mode: "string" }).notNull(),
+    count: integer("count").notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ columns: [table.scope, table.key, table.day] }),
+    check("rate_counters_scope_check", sql`${table.scope} in ('ip', 'global')`),
+  ],
+);

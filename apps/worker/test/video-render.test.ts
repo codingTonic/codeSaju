@@ -1,27 +1,65 @@
 // video.render 작업을 실제 큐(TEST_DATABASE_URL)와 테스트 전용 작은 컴포지션으로 돌려 본다.
 // Chrome Headless Shell이 필요하다(없으면 beforeAll에서 packages/video 아래로 내려받는다).
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { requireEnv } from "@paseo/db";
+import {
+  createDatabase,
+  deleteReading,
+  getReading,
+  insertReading,
+  newReadingId,
+  patchReading,
+  READING_TTL_MS,
+  requireEnv,
+} from "@paseo/db";
+import { migrate } from "@paseo/db/migrate";
 import type { VideoProps } from "@paseo/video";
 import { ensureRenderBrowser, probeVideo } from "@paseo/video/render";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createBoss } from "../src/boss.ts";
-import { startRenderSweeper } from "../src/jobs/render-sweep.ts";
+import { startRetentionSweeper, sweepRetention } from "../src/jobs/render-sweep.ts";
 import {
   enqueueVideoRender,
+  readingRenderDir,
   registerVideoRender,
   VIDEO_RENDER_QUEUE,
   type VideoRenderResult,
 } from "../src/jobs/video-render.ts";
 
+const url = requireEnv("TEST_DATABASE_URL");
 const tinyEntry = resolve(import.meta.dirname, "../../../packages/video/test/fixtures/tiny/index.ts");
-const boss = createBoss(requireEnv("TEST_DATABASE_URL"));
+const boss = createBoss(url, { schema: "pgboss_test_render" });
+const database = createDatabase(url, { max: 4 });
 let renderDir = "";
+const created: string[] = [];
+
+const birth = {
+  calendar: "solar" as const,
+  year: 1990,
+  month: 7,
+  day: 21,
+  isLeapMonth: false,
+  hour: 14,
+  minute: 30,
+  gender: "female" as const,
+};
+
+async function reading(now = new Date()) {
+  const { id } = await insertReading(database.db, {
+    name: "하루",
+    birth,
+    concern: null,
+    referenceDate: "2026-11-29",
+    now,
+  });
+  created.push(id);
+  return id;
+}
 
 beforeAll(async () => {
+  await migrate(url);
   renderDir = await mkdtemp(join(tmpdir(), "paseo-worker-render-"));
   await ensureRenderBrowser();
   await boss.start();
@@ -31,6 +69,7 @@ beforeAll(async () => {
     compositionId: "Tiny",
     concurrency: 1,
     pollingIntervalSeconds: 0.5,
+    database,
   });
   // 이전 실행이 남긴 작업이 이번 테스트 작업보다 먼저 잡히지 않게 비운다(테스트 DB 전용).
   await boss.deleteQueuedJobs(VIDEO_RENDER_QUEUE);
@@ -38,6 +77,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await boss.stop({ graceful: false });
+  for (const id of created) await deleteReading(database.db, id);
+  await database.close();
   if (renderDir) await rm(renderDir, { recursive: true, force: true });
 });
 
@@ -52,27 +93,45 @@ async function waitForJob(id: string, timeoutMs = 120_000) {
 }
 
 describe("video.render job", () => {
-  it("renders the enqueued props to an MP4 in RENDER_DIR", async () => {
+  it("renders into the reading's own folder and marks the video done", async () => {
+    const id = await reading();
+    await patchReading(database.db, id, {
+      video: { status: "running", stage: "rendering", props: null, script: { closing: "x" }, error: null },
+    });
     const props = { label: "worker" } as unknown as VideoProps;
-    const id = await enqueueVideoRender(boss, { readingId: "reading_test_0001", props });
-    expect(id).toBeTruthy();
-    const job = await waitForJob(id as string);
+    const jobId = await enqueueVideoRender(boss, { readingId: id, props });
+    const job = await waitForJob(jobId as string);
     expect(job.state).toBe("completed");
     const output = job.output as VideoRenderResult;
-    expect(output.path.startsWith(renderDir)).toBe(true);
+    expect(output.path.startsWith(join(renderDir, id))).toBe(true);
     expect(existsSync(output.path)).toBe(true);
-    expect(output.bytes).toBeGreaterThan(0);
     expect(output.durationSeconds).toBe(1);
     expect((await probeVideo(output.path)).durationSeconds).toBeCloseTo(1, 1);
+    const row = await getReading(database.db, id, new Date());
+    expect(row?.renderPath).toBe(output.path);
+    expect(row?.video).toMatchObject({ status: "done", stage: null, error: null, script: { closing: "x" } });
+  }, 180_000);
+
+  it("skips a reading that no longer exists and leaves no file", async () => {
+    const id = newReadingId();
+    const jobId = await enqueueVideoRender(boss, {
+      readingId: id,
+      props: { label: "gone" } as unknown as VideoProps,
+    });
+    const job = await waitForJob(jobId as string);
+    expect(job.state).toBe("completed");
+    expect(job.output).toBeNull();
+    expect(existsSync(join(renderDir, id))).toBe(false);
   }, 180_000);
 
   it("rejects a reading id that is not an opaque id", () => {
     const props = { label: "x" } as unknown as VideoProps;
     expect(() => enqueueVideoRender(boss, { readingId: "홍길동 1990-01-01", props })).toThrow();
+    expect(() => readingRenderDir(renderDir, "../../etc")).toThrow();
   });
 });
 
-describe("render retention sweeper", () => {
+describe("retention sweeper", () => {
   it("deletes renders older than 24h and stale partials, keeps fresh and foreign files", async () => {
     const dir = await mkdtemp(join(tmpdir(), "paseo-sweep-"));
     try {
@@ -88,10 +147,10 @@ describe("render retention sweeper", () => {
         await writeFile(join(dir, name), "x");
         await utimes(join(dir, name), mtime / 1000, mtime / 1000);
       }
-      const sweeper = startRenderSweeper({ dir });
+      const sweeper = startRetentionSweeper({ dir });
       const result = await sweeper.first;
       sweeper.stop();
-      expect(result).toEqual({ deleted: 2, kept: 2 });
+      expect(result).toEqual({ readings: 0, folders: 0, deleted: 2, kept: 2, counters: 0 });
       expect((await readdir(dir)).sort()).toEqual([
         "fedcba9876543210.0a1b2c3d.partial.mp4",
         "fedcba9876543210.mp4",
@@ -102,9 +161,30 @@ describe("render retention sweeper", () => {
     }
   });
 
+  it("deletes expired readings with their folders and folders nobody owns, keeps live ones", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "paseo-sweep-db-"));
+    try {
+      const expired = await reading(new Date(Date.now() - READING_TTL_MS - 60_000));
+      const live = await reading();
+      const orphan = newReadingId();
+      for (const id of [expired, live, orphan]) {
+        await mkdir(join(dir, id));
+        await writeFile(join(dir, id, "0123456789abcdef.mp4"), "x");
+      }
+      await mkdir(join(dir, "not-a-reading"));
+      const result = await sweepRetention({ dir, database });
+      expect(result.readings).toBeGreaterThanOrEqual(1);
+      expect(result.folders).toBe(2);
+      expect(await getReading(database.db, expired, new Date(0))).toBeNull();
+      expect((await readdir(dir)).sort()).toEqual([live, "not-a-reading"].sort());
+      expect(await readdir(join(dir, live))).toEqual(["0123456789abcdef.mp4"]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("does nothing when the render directory does not exist yet", async () => {
-    const sweeper = startRenderSweeper({ dir: join(tmpdir(), `paseo-missing-${process.pid}`) });
-    await expect(sweeper.first).resolves.toEqual({ deleted: 0, kept: 0 });
-    sweeper.stop();
+    const result = await sweepRetention({ dir: join(tmpdir(), `paseo-missing-${process.pid}`) });
+    expect(result).toEqual({ readings: 0, folders: 0, deleted: 0, kept: 0, counters: 0 });
   });
 });

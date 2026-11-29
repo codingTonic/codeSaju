@@ -7,6 +7,10 @@ import "./globals.css";
 const sans = Noto_Sans_KR({ subsets: ["latin"], weight: ["400", "600", "700"], variable: "--font-sans-kr" });
 const serif = Noto_Serif_KR({ subsets: ["latin"], weight: ["400", "600"], variable: "--font-serif-kr" });
 
+// 보안 헤더(CSP)가 요청마다 nonce를 넣으므로(proxy.ts) 모든 화면을 요청 때 그린다.
+// 미리 그린(정적) 화면에는 nonce가 없어 스크립트가 막힌다.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "사주",
   description: "생년월일로 계산한 사주를 카드, 짧은 영상, 긴 리포트로 보여 드려요.",

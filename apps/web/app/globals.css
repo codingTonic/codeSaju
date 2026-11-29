@@ -82,4 +82,30 @@
 html {
   background: var(--bg);
   color: var(--text);
+  /* 한국어는 낱말(어절) 단위로 줄을 바꾼다 — 조사 한 글자만 다음 줄로 넘어가지 않게 */
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+/* 'PDF로 저장'(인쇄): 테마와 관계없이 종이에 맞는 밝은 색으로, 바탕색은 찍지 않는다. */
+@media print {
+  /* :not(...)으로 시스템 다크 규칙(:root:not([data-theme="light"]))보다 뒤에서 같은 세기로 이긴다 */
+  :root:not([data-print]),
+  [data-theme]:not([data-print]) {
+    color-scheme: light;
+    --bg: transparent;
+    --surface: transparent;
+    --line: #b7a89a;
+    --text: #131717;
+    --text-muted: #4a4540;
+  }
+
+  html,
+  body {
+    background: none;
+  }
+
+  @page {
+    margin: 18mm 16mm;
+  }
 }

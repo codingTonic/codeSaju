@@ -1,6 +1,10 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
+export * from "./rate.ts";
+export * from "./readings.ts";
+export * from "./schema.ts";
+
 export interface Database {
   db: ReturnType<typeof drizzle>;
   sql: postgres.Sql;

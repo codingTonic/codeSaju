@@ -32,6 +32,8 @@ export interface BookChapterView {
   paragraphs: string[];
   /** Q3·Q4 칸(할 일·멈출 조건 등) — 있을 때만 */
   actions: { label: string; text: string }[];
+  /** 장 아래 서버가 고정으로 붙이는 안전 문장(돈·건강·법률·통제 — AI 글 밖, W17-5). 없으면 생략 */
+  notes?: string[];
 }
 
 export interface BookPartState {

@@ -10,11 +10,16 @@
     "test": "vitest run"
   },
   "devDependencies": {
+    "@paseo/golden": "workspace:*",
     "tsx": "4.23.15"
   },
   "dependencies": {
+    "@paseo/content": "workspace:*",
+    "@paseo/contract": "workspace:*",
     "@paseo/db": "workspace:*",
+    "@paseo/saju-core": "workspace:*",
     "@paseo/video": "workspace:*",
+    "@paseo/writer": "workspace:*",
     "pg-boss": "12.40.0"
   }
 }

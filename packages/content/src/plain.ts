@@ -203,7 +203,7 @@ export const TEN_GOD_WORDS: Record<TenGod, string> = {
 export const CLASSIC_WORDS: Record<WantedKey, string> = {
   "적천수 억부": "적천수(힘의 균형)",
   "궁통보감 조후": "궁통보감(계절의 온도)",
-  "자평진전 격국": "자평진전(사회적 그릇)",
+  "자평진전 격국": "자평진전(타고난 틀)",
 };
 
 const CLIMATE_WORDS: Record<string, string> = {

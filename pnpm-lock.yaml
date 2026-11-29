@@ -270,6 +270,18 @@ importers:
         specifier: workspace:*
         version: link:../golden
 
+  packages/contract:
+    dependencies:
+      '@paseo/content':
+        specifier: workspace:*
+        version: link:../content
+      '@paseo/saju-core':
+        specifier: workspace:*
+        version: link:../saju-core
+      '@paseo/video':
+        specifier: workspace:*
+        version: link:../video
+
   packages/db:
     dependencies:
       drizzle-orm:

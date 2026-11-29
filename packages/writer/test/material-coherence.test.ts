@@ -488,7 +488,7 @@ describe("childhood decades and lived-experience wording (P22)", () => {
       const block = text.split("- 고단할 수 있는 시절: ")[1]?.split(/\n- /u)[0] ?? "";
       expect(block, reading.story.id).toContain("흐름: ");
       expect(block, reading.story.id).not.toMatch(/받쳐 주는 쪽: |짐이 되는 쪽: |눈여겨볼 점: /u);
-      expect(block, reading.story.id).toContain("어린 시절이라 돈·일·책임 같은 생활 영역으로 풀지 않아요");
+      expect(block, reading.story.id).toContain("어린 시절이라 돈·일·책임 같은 생활 영역으로 풀지 않고");
       seen += 1;
       if (seen >= 15) break;
     }

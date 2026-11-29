@@ -32,6 +32,15 @@ describe("classifyAction", () => {
     // '일상의'의 '상의'는 상의하기가 아니다(P22 견본에서 잘못 잡았다)
     ["책임과 기대가 무거워질 때 성급히 결론을 내리지 않고 일상의 기본 속도를 유지하기", null],
     ["가까운 동료와 먼저 상의해 보세요.", "ask-advice"],
+    // 조건절의 낱말보다 끝 절(본 행동)을 먼저 본다
+    ["계획이 어긋나 일정이 비게 되었을 때 당황하지 말고 평소 읽고 싶던 실무 안내서를 펼쳐 보세요.", "learn"],
+    [
+      "일정 변동이 생길 때 혼자 수습하려 하지 말고 동료에게 상황을 공유해 대안을 상의해 보세요.",
+      "ask-advice",
+    ],
+    // 끝 절이 멈춤뿐이면 앞 절이 내용
+    ["체면을 차리려고 무리하게 큰돈을 써야 하는 상황이라면 물러서세요.", "money-hold"],
+    ["업무의 측면에서 지출 내역을 살펴보세요.", "money-record"],
   ] as const)("%s → %s", (text, kind) => {
     expect(classifyAction(text)).toBe(kind);
   });
@@ -57,7 +66,10 @@ describe("classifyAction", () => {
       ["do", "learn"],
       ["stop", "schedule"],
     ]);
-    expect(kindSummary([...tags, ...tags])).toEqual(["믿을 만한 사람에게 묻기 ×2", "배우고 익히기 ×2"]);
+    expect(kindSummary(tags)).toEqual(["믿을 만한 사람에게 묻기 ×1", "배우고 익히기 ×1"]);
+    expect(kindSummary([...tags, ...tags])[0]).toBe(
+      "믿을 만한 사람에게 묻기 ×2(많이 썼어요 — 이 장 자료에 다른 쪽이 있으면 그쪽에서 먼저 골라요)",
+    );
   });
 });
 

@@ -56,7 +56,7 @@ export const ACTION_KINDS: readonly ActionKind[] = [
   {
     id: "learn",
     label: "배우고 익히기",
-    pattern: /배우|배움|강의|자격증|서적|책을|책 한|공부|목차|학습|익히|교육/u,
+    pattern: /배우|배움|강의|자격증|서적|책을|책 한|안내서|읽어\s*(?:보|두)|공부|목차|학습|익히|교육/u,
     grounds: ["인성"],
   },
   {
@@ -119,17 +119,36 @@ export function actionKind(id: ActionKindId): ActionKind {
   return kind;
 }
 
-/**
- * 행동 문장의 대표 종류(맞는 것이 없으면 null). 문장에서 가장 먼저 나온 행동을 대표로 본다(뒤에 붙은 '잠시 눈을 감아요' 같은
- * 덧붙임보다 앞의 본 행동이 먼저 온다). 같은 자리면 표 순서.
- */
-export function classifyAction(text: string): ActionKindId | null {
+/** 글에서 가장 먼저 맞는 종류(같은 자리면 표 순서). */
+function firstKind(text: string): ActionKindId | null {
   let best: { id: ActionKindId; at: number } | null = null;
   for (const kind of ACTION_KINDS) {
     const at = text.search(kind.pattern);
     if (at !== -1 && (best === null || at < best.at)) best = { id: kind.id, at };
   }
   return best?.id ?? null;
+}
+
+/**
+ * 조건·대조를 앞에 둔 문장의 끝 절('~할 때 ', '~하면 ', '~하지 말고 ', '~하기보다 ' 뒤). P22 견본: "일정이 비게 되었을 때 … 안내서를
+ * 펼쳐 보세요"를 조건절의 '일정'으로 잘못 골랐다. '측면·표면·방면' 같은 낱말의 '면'은 넘긴다.
+ */
+const CLAUSE_BREAK =
+  /(?:때(?:는|에는|엔)?|(?<!측|표|전|방|반|이|단|화|장|국)면|면서|지\s*말고|기보다(?:는)?|보다는)\s/gu;
+
+function mainClause(text: string): string {
+  let cut = -1;
+  for (const m of text.matchAll(CLAUSE_BREAK)) cut = m.index + m[0].length;
+  return cut === -1 ? text : text.slice(cut);
+}
+
+/**
+ * 행동 문장의 대표 종류(맞는 것이 없으면 null). 끝 절(본 행동)에서 먼저 찾고, 없으면 문장 전체에서 가장 먼저 나온 행동을 본다
+ * ('~한다면 멈추세요'처럼 끝 절이 멈춤뿐이면 앞 절이 내용이다). 뒤에 붙은 '잠시 눈을 감아요' 같은 덧붙임보다 앞의 본 행동이 먼저.
+ */
+export function classifyAction(text: string): ActionKindId | null {
+  const main = mainClause(text);
+  return (main !== text ? firstKind(main) : null) ?? firstKind(text);
 }
 
 /** 칸 이름 → 권하는 행동(do)인지 멈춤·삼감(stop)인지. 행동 칸이 아니면 null. */
@@ -158,12 +177,23 @@ export function priorCount(tags: readonly ActionTag[], group: ActionGroup, kind:
   return tags.filter((t) => t.group === group && t.kind === kind).length;
 }
 
-/** "선배·믿을 만한 사람에게 묻기 ×2 · 돈 쓰는 내역 적고 점검하기 ×1"(권하는 행동만, 많은 순). */
+/** 이만큼 쓴 종류는 프롬프트에 '많이 썼어요'를 붙인다(근거 있는 같은 종류가 장마다 몰리는 것을 덜려고, P22 견본). */
+export const FREQUENT_KIND = 2;
+
+/**
+ * "믿을 만한 사람에게 묻기 ×2(많이 썼어요 …) · 돈 쓰는 내역 적고 점검하기 ×1"(권하는 행동만, 많은 순).
+ * P22 견본: 장마다 재료의 생활 영역을 주자 근거 있는 같은 종류(배우기)가 네 장에 몰렸다 → 많이 쓴 종류는 다른 쪽을 먼저 고르게 한다.
+ */
 export function kindSummary(tags: readonly ActionTag[]): string[] {
   const counts = new Map<ActionKindId, number>();
   for (const tag of tags) {
     if (tag.group !== "do" || tag.kind === null) continue;
     counts.set(tag.kind, (counts.get(tag.kind) ?? 0) + 1);
   }
-  return [...counts].sort((a, b) => b[1] - a[1]).map(([id, n]) => `${actionKind(id).label} ×${n}`);
+  return [...counts]
+    .sort((a, b) => b[1] - a[1])
+    .map(
+      ([id, n]) =>
+        `${actionKind(id).label} ×${n}${n >= FREQUENT_KIND ? "(많이 썼어요 — 이 장 자료에 다른 쪽이 있으면 그쪽에서 먼저 골라요)" : ""}`,
+    );
 }

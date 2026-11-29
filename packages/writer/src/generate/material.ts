@@ -536,7 +536,8 @@ function decadeBlock(luck: LuckWriter, label: string, d: StagedDecade): string[]
     ...(childhood
       ? [
           ...lines.filter((line) => !ADULT_AREA_LINE.test(line)),
-          "  어린 시절이라 돈·일·책임 같은 생활 영역으로 풀지 않아요. 계산에서 흐름이 무거웠는지 가벼웠는지만 말해요",
+          // P22 재견본: 이 줄을 "어른의 생활 영역으로 읽지 않는 구간이에요"처럼 본문에 옮겼다 → 쓰는 법임을 밝힌다
+          "  (쓰는 법 — 이 괄호 안의 말은 글에 옮기지 않아요: 어린 시절이라 돈·일·책임 같은 생활 영역으로 풀지 않고, 계산에서 흐름이 무거웠는지 가벼웠는지만 말해요)",
         ]
       : lines),
   ];

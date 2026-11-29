@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@paseo/db": "workspace:*",
+    "@paseo/video": "workspace:*",
     "pg-boss": "12.40.0"
   }
 }

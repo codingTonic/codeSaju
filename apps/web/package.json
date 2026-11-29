@@ -14,9 +14,12 @@
     "@paseo/content": "workspace:*",
     "@paseo/db": "workspace:*",
     "@paseo/saju-core": "workspace:*",
+    "@paseo/video": "workspace:*",
+    "@remotion/player": "4.0.547",
     "next": "16.4.6",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "remotion": "4.0.547"
   },
   "devDependencies": {
     "@paseo/golden": "workspace:*",

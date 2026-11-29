@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import { COMPOSITION_ID, totalFrames, type VideoProps, videoPlayerProps } from "../src/index.ts";
+
+const props: VideoProps = {
+  character: { stem: "乙", stemKo: "을", element: "목", name: "풀꽃" },
+  season: "봄",
+  seasonLabel: "이른 봄",
+  companions: ["목", "수"],
+  burden: "금",
+  meeting: "화",
+  concernKind: null,
+  doors: [],
+  scenes: [
+    { id: "hook", name: "시작", seconds: 4, mood: "시작", lines: ["첫 줄"] },
+    { id: "ritual", name: "맺음", seconds: 5, mood: "평안", lines: ["끝 줄"] },
+  ],
+  transitionSeconds: 0.5,
+  helpCard: null,
+};
+
+describe("videoPlayerProps", () => {
+  it("matches the render composition size, fps and length", () => {
+    const player = videoPlayerProps(props);
+    expect(player).toEqual({
+      compositionId: COMPOSITION_ID,
+      durationInFrames: totalFrames(props),
+      fps: 30,
+      compositionWidth: 1080,
+      compositionHeight: 1920,
+      inputProps: props,
+    });
+    expect(player.durationInFrames).toBe(Math.round(9.5 * 30));
+  });
+});

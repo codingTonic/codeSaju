@@ -1,0 +1,69 @@
+// 견본 자막이 자막 규칙(W01~W20, 자막 모드)을 지키는지 4단계 검사기로 확인한다.
+import { buildStoryboard, computeReading } from "@paseo/content";
+import { checkCaptionLines, checkText, videoCheckContext } from "@paseo/writer";
+import { describe, expect, it } from "vitest";
+import {
+  allSampleProps,
+  doorsScenePlan,
+  SAMPLE_DEFINITIONS,
+  SAMPLE_REFERENCE_DATE,
+  sampleProps,
+} from "../../src/composition/sample-props.ts";
+import { totalFrames, VIDEO_FPS } from "../../src/props.ts";
+
+describe("sample props", () => {
+  const all = allSampleProps();
+
+  it("covers varied characters, seasons, concerns, door counts and help cards", () => {
+    const props = Object.values(all);
+    expect(new Set(props.map((p) => p.character.stemKo)).size).toBeGreaterThanOrEqual(6);
+    expect(new Set(props.map((p) => p.season))).toEqual(new Set(["봄", "여름", "가을", "겨울"]));
+    expect(new Set(props.map((p) => p.concernKind))).toEqual(
+      new Set([null, "love", "work", "money", "people", "other"]),
+    );
+    expect(new Set(props.map((p) => p.doors.length))).toEqual(new Set([1, 2, 3]));
+    expect(props.some((p) => p.helpCard === null)).toBe(true);
+    expect(props.some((p) => p.helpCard !== null)).toBe(true);
+    expect(sampleProps).toEqual(all[SAMPLE_DEFINITIONS[0]?.key ?? ""]);
+  });
+
+  it("keeps every video at most 60 seconds and serialisable", () => {
+    for (const props of Object.values(all)) {
+      expect(JSON.parse(JSON.stringify(props))).toEqual(props);
+      expect(totalFrames(props) / VIDEO_FPS).toBeLessThanOrEqual(60);
+    }
+  });
+
+  for (const definition of SAMPLE_DEFINITIONS) {
+    it(`${definition.key}: captions pass the caption checker`, () => {
+      const reading = computeReading(definition.birth, SAMPLE_REFERENCE_DATE, definition.key);
+      const concern = definition.concern ? { kind: definition.concern, hasText: false } : null;
+      const board = buildStoryboard(reading, concern);
+      if (!board) throw new Error("storyboard");
+      const props = all[definition.key];
+      if (!props) throw new Error("props");
+      const context = videoCheckContext(reading, concern, board);
+      for (const scene of props.scenes) {
+        const plan = board.scenes.find((s) => s.id === scene.id);
+        if (!plan) throw new Error(scene.id);
+        const caption =
+          scene.id === "doors"
+            ? {
+                ...plan.caption,
+                maxChars: Math.min(44, Math.floor(doorsScenePlan(props.doors.length).seconds * 6.3)),
+                mustInclude: props.doors,
+              }
+            : plan.caption;
+        expect(checkCaptionLines(scene.lines, { id: scene.id, caption }), scene.id).toEqual([]);
+        for (const line of scene.lines) {
+          const hard = checkText(line, {
+            ...context,
+            place: scene.id,
+            isTitle: scene.id === "hook",
+          }).violations.filter((v) => v.severity === "hard");
+          expect(hard, `${scene.id}: ${line}`).toEqual([]);
+        }
+      }
+    });
+  }
+});

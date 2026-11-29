@@ -9,7 +9,7 @@ if (existsSync(rootEnv)) {
 }
 
 const nextConfig: NextConfig = {
-  transpilePackages: ["@paseo/db", "@paseo/saju-core", "@paseo/content"],
+  transpilePackages: ["@paseo/db", "@paseo/saju-core", "@paseo/content", "@paseo/video"],
   serverExternalPackages: ["postgres"],
   poweredByHeader: false,
 };

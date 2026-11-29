@@ -1,0 +1,150 @@
+// 만나는 기운: 좋은 기운이 날아와 캐릭터 곁에 머문다. 도움 카드(띠·달·해)는 자막과 따로 화면이 그린다.
+import type { HelpCard as HelpCardData } from "@paseo/content";
+import type { ReactNode } from "react";
+import { interpolate } from "remotion";
+import { Character } from "../characters/index.tsx";
+import { helpCardTitle, STATIC_LABELS } from "../labels.ts";
+import { HEADER_TOP, TEXT_COLUMN } from "../layout.ts";
+import { ease, settle, wave } from "../motion.ts";
+import { ElementSprite } from "../sprites.tsx";
+import { Backdrop, BottomFade, Glow, GROUND_Y } from "../stage.tsx";
+import { Caption, SceneHeader } from "../text.tsx";
+import { COLORS, FONT_FAMILY, tones } from "../theme.ts";
+import { SceneLayout, type SceneProps } from "./common.tsx";
+
+export const HELP_CARD_TOP = HEADER_TOP + 72;
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div style={{ display: "flex", alignItems: "baseline", gap: 26 }}>
+      <span style={{ width: 44, flexShrink: 0, fontSize: 32, fontWeight: 500, color: COLORS.muted }}>
+        {label}
+      </span>
+      <div
+        style={{ display: "flex", flexWrap: "wrap", columnGap: 18, rowGap: 4, fontSize: 38, fontWeight: 700 }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function HelpCard({ card, frame }: { card: HelpCardData; frame: number }) {
+  const shown = settle(frame, 18);
+  const t = tones(card.element);
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: TEXT_COLUMN.left,
+        width: TEXT_COLUMN.width,
+        top: HELP_CARD_TOP,
+        boxSizing: "border-box",
+        padding: "34px 44px 38px",
+        borderRadius: 34,
+        backgroundColor: COLORS.surface,
+        border: `2px solid ${COLORS.line}`,
+        borderTop: `6px solid ${t.base}`,
+        fontFamily: FONT_FAMILY,
+        color: COLORS.text,
+        wordBreak: "keep-all",
+        opacity: Math.min(1, shown * 1.2),
+        transform: `translateY(${(1 - shown) * -30}px)`,
+        display: "flex",
+        flexDirection: "column",
+        gap: 18,
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 20, marginBottom: 4 }}>
+        <svg width={64} height={64} viewBox="-60 -60 120 120" role="img" aria-label={card.word}>
+          <ElementSprite element={card.element} frame={frame} x={0} y={0} scale={1} glow={0.2} seed={9} />
+        </svg>
+        <span style={{ fontSize: 42, fontWeight: 700, color: t.light }}>{helpCardTitle(card.word)}</span>
+      </div>
+      <Row label={STATIC_LABELS.zodiac}>
+        <span>{card.zodiac.join(" · ")}</span>
+      </Row>
+      <Row label={STATIC_LABELS.months}>
+        <span>{card.months}</span>
+      </Row>
+      <Row label={STATIC_LABELS.years}>
+        {card.years.map((year, index) => (
+          <span key={year} style={{ fontVariantNumeric: "tabular-nums" }}>
+            {year}
+            {index < card.years.length - 1 ? (
+              <span style={{ color: COLORS.muted, marginLeft: 18 }}>·</span>
+            ) : null}
+          </span>
+        ))}
+      </Row>
+    </div>
+  );
+}
+
+export function MeetingScene({ video, scene, frame, sceneFrames, intro, fps }: SceneProps) {
+  const t = frame + intro;
+  const { character, meeting, helpCard } = video;
+  const hasCard = helpCard !== null;
+  const scale = hasCard ? 1.7 : 2.2;
+  const arrive = settle(t, 6, fps);
+  const glowing = ease(t, 30, 40);
+  const startX = 1180;
+  const startY = hasCard ? 760 : 520;
+  const restX = hasCard ? 820 : 820;
+  const restY = hasCard ? 880 : 720;
+  const sx = interpolate(arrive, [0, 1], [startX, restX]) + wave(t, 70) * 10 * arrive;
+  const sy = interpolate(arrive, [0, 1], [startY, restY]) + wave(t, 56, 10) * 14 * arrive;
+  const glow = tones(meeting);
+  return (
+    <SceneLayout
+      art={
+        <>
+          <Backdrop season={video.season} frame={t} mood={scene.mood} particles={12} orb={!hasCard} />
+          <Glow
+            cx={hasCard ? 500 : 480}
+            cy={GROUND_Y - 100 * scale}
+            r={170 * scale}
+            color={glow.base}
+            opacity={0.4 * glowing}
+          />
+          <circle
+            cx={hasCard ? 500 : 480}
+            cy={GROUND_Y - 100 * scale}
+            r={125 * scale + wave(t, 50) * 6}
+            fill="none"
+            stroke={glow.light}
+            strokeWidth={3}
+            strokeDasharray="2 16"
+            strokeLinecap="round"
+            opacity={0.55 * glowing}
+          />
+          {[0.25, 0.5, 0.75].map((lag) => (
+            <circle
+              key={lag}
+              cx={interpolate(Math.max(0, arrive - lag * 0.3), [0, 1], [startX, restX])}
+              cy={interpolate(Math.max(0, arrive - lag * 0.3), [0, 1], [startY, restY])}
+              r={10 * (1 - lag)}
+              fill={glow.light}
+              opacity={(1 - arrive) * 0.8}
+            />
+          ))}
+          <Character
+            stemKo={character.stemKo}
+            element={character.element}
+            frame={t}
+            x={hasCard ? 500 : 480}
+            y={GROUND_Y + 10}
+            scale={scale}
+            look={0.7 * arrive}
+          />
+          <ElementSprite element={meeting} frame={t} x={sx} y={sy} scale={1.6} glow={0.22} seed={7} />
+          <BottomFade />
+        </>
+      }
+    >
+      <SceneHeader title={scene.name} frame={t} />
+      {helpCard ? <HelpCard card={helpCard} frame={t} /> : null}
+      <Caption lines={scene.lines} frame={frame} sceneFrames={sceneFrames} fps={fps} />
+    </SceneLayout>
+  );
+}

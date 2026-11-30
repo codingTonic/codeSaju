@@ -99,6 +99,9 @@ export const MESSAGES = {
   /** added 2026-11-30(P24): W19 본문의 면책 문장(soft) */
   disclaimer:
     "면책 문장은 책 첫머리에 한 번만 있어요. 본문에서는 빼고 흐름을 자신 있게 쓰세요. 고칠 곳: {quotes}.",
+  /** added 2026-11-30(P24): W20 긴 문장이 몰린 문단(soft) */
+  longSentences:
+    "한 문단에 {count}문장이 너무 길어요(공백 포함 90자 넘음). 두 문장으로 나눠 쓰세요. 문단: {quotes}.",
   /** added 2026-11-30(P24): W19 흐리는 말 과다(soft) */
   hedgeDense:
     "한 문단에 ‘~할 수 있어요’·‘가능성’이 {count}번 나와요. 시기의 흐름은 이야기 문장으로 자신 있게 쓰세요. 문단: {quotes}.",

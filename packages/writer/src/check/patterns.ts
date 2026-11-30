@@ -198,5 +198,8 @@ export const DISCLAIMER =
 export const HEDGE_WORD = /수\s?(?:있어요|있을\s?거예요|있답니다)|가능성|(?:일|할)\s?수도\s?있/gu;
 export const HEDGE_PER_PARAGRAPH = 4;
 
+/** W20 long-sentences(soft, 본문, P24): 한 문단(글 조각)에 공백 포함 이만큼 넘는 문장이 둘 이상 */
+export const LONG_SENTENCE_CHARS = 90;
+
 export const CHILDHOOD_GUESS =
   /(?:어린\s?시절|어릴\s?(?:적|때)|유년)[^.!?…\n]{0,40}?(?:눈치|외로|위축|무력|가정\s?환경|결핍|상처)/gu;

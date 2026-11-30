@@ -21,6 +21,7 @@ import {
   HEDGE_PER_PARAGRAPH,
   HEDGE_WORD,
   IRREVERSIBLE,
+  LONG_SENTENCE_CHARS,
   PAST_EXPERIENCE,
   PLAIN_JARGON,
   REPEAT_ALLOWED,
@@ -159,7 +160,7 @@ export function checkTwoSided(text: string): Violation[] {
 }
 
 type SoftRule = {
-  rule: "W06" | "W10" | "W15" | "W19";
+  rule: "W06" | "W10" | "W15" | "W19" | "W20";
   severity: "hard" | "soft";
   code: string;
   pattern: RegExp;
@@ -260,12 +261,27 @@ export function checkEventClaim(text: string): Violation[] {
   ];
 }
 
-/** W19 disclaimer·hedge-dense(soft, 본문, P24): 본문 면책 문장, 흐리는 말이 몰린 문단. */
+/** W19 disclaimer·hedge-dense, W20 long-sentences(soft, 본문, P24): 본문 면책 문장, 흐리는 말·긴 문장이 몰린 문단. */
 export function checkHedging(text: string): Violation[] {
   const out = patternRule(
     { rule: "W19", severity: "soft", code: "disclaimer", pattern: DISCLAIMER, message: MESSAGES.disclaimer },
     text,
   );
+  const long = text
+    .split(SENTENCE_SPLIT)
+    .filter((sentence) => [...sentence].length > LONG_SENTENCE_CHARS).length;
+  if (long >= 2) {
+    const quote = `‘${[...text].slice(0, 12).join("")}…’`;
+    out.push(
+      violation(
+        "W20",
+        "soft",
+        "long-sentences",
+        fill(MESSAGES.longSentences, { count: long, quotes: quote }),
+        quote,
+      ),
+    );
+  }
   const count = [...text.matchAll(HEDGE_WORD)].length;
   if (count >= HEDGE_PER_PARAGRAPH) {
     const quote = `‘${[...text].slice(0, 12).join("")}…’`;

@@ -546,6 +546,12 @@ describe("narrative confident style (P24)", () => {
     expect(codes("결혼을 준비하는 해라면 서두르지 않아요.")).toEqual([]);
   });
 
+  it("notes paragraphs with several very long sentences", () => {
+    const long = `${"가".repeat(95)}요. ${"나".repeat(95)}요.`;
+    expect(codes(long)).toContainEqual(["W20", "soft", "long-sentences"]);
+    expect(codes(`${"가".repeat(95)}요. 짧아요.`)).not.toContainEqual(["W20", "soft", "long-sentences"]);
+  });
+
   it("notes repeated disclaimers and paragraphs full of hedges", () => {
     expect(codes("실제로 일어날지는 알 수 없어요.")).toContainEqual(["W19", "soft", "disclaimer"]);
     expect(codes("이것은 예측이 아니라 참고용이에요.")).toContainEqual(["W19", "soft", "disclaimer"]);
@@ -563,6 +569,7 @@ describe("narrative confident style (P24)", () => {
     expect(BODY_SYSTEM).toContain("재미를 위해 흐름을 바꾸지 않아요");
     expect(BODY_SYSTEM).toContain("그 시기를 여는 첫 문장은 연도·시기로 시작하는 이야기 문장으로 써요");
     expect(BODY_SYSTEM).toContain("비유만 늘어놓고 뜻을 비워 두지 않아요");
+    expect(BODY_SYSTEM).toContain("결말을 정해 주지 않아요");
     expect(BODY_SYSTEM).not.toContain("'~하게 될 거예요' 대신 '~한다면', '~할 수 있어요'로 써요");
   });
 });

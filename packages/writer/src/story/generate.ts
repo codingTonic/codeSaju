@@ -19,7 +19,7 @@ import type {
   StoryScenePlan,
   StoryValidation,
 } from "./types.ts";
-import { type CaptionDraft, checkScene, duplicateOf } from "./validate.ts";
+import { type CaptionDraft, checkScene, duplicateOf, stem } from "./validate.ts";
 
 /** 남아야 하는 장면 수(이보다 적으면 이야기가 되지 않는다) */
 export const MIN_STORY_SCENES = 5;
@@ -53,7 +53,10 @@ function readDrafts(json: unknown, ids: readonly string[]): { drafts: Drafts; pr
   if (!parsed.success) return { drafts: new Map(), problems: issueFeedback(parsed.error) };
   const drafts: Drafts = new Map();
   for (const scene of parsed.data.scenes) {
-    const emphasis = scene.emphasis.trim();
+    // 강조 낱말은 조사를 뗀 줄기로(색을 입힐 범위) — 뗀 줄기가 자막에 없으면 받은 그대로
+    const raw = scene.emphasis.trim();
+    const bare = stem(raw);
+    const emphasis = bare.length >= 2 && scene.lines.some((l) => l.includes(bare)) ? bare : raw;
     drafts.set(scene.id, {
       id: scene.id,
       lines: scene.lines.map((l) => l.trim()),

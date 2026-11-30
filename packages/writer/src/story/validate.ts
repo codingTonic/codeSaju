@@ -3,7 +3,8 @@
 // 2) 글쓰기 검사(checkText 자막 모드): 해요체·한자·숫자·단정어·사건 확정·관계 이름 등 영상 A와 같은 규칙
 // 3) 원문 뒷받침: 자막의 내용어(조사·어미를 떼어 낸 낱말)가 원문에 있는 비율, 그리고 '판단 낱말'(시기·좋고 나쁨·명리 용어·
 //    사건)은 원문에 없으면 하나라도 걸린다
-// 4) 겹침: 앞 장면 자막과 거의 같은 뜻(글자 비율 0.75 이상)이면 뒤 장면을 뺀다
+// 4) 명리 용어(대운·일간 등)는 원문에 있어도 자막에서는 쉬운 말로 풀어야 한다(영상은 풀이 괄호를 보여 줄 자리가 없다)
+// 5) 겹침: 앞 장면 자막과 거의 같은 글(글자 비율 0.75 이상)이거나 같은 내용어를 절반 넘게 되풀이하면 뒤 장면을 뺀다
 
 import { sequenceRatio } from "../check/sequence-matcher.ts";
 import type { CheckContext, CheckText } from "../check/types.ts";
@@ -13,6 +14,12 @@ export const LINE_CHARS: readonly [number, number] = [6, 20];
 export const SCENE_MAX_CHARS = 40;
 export const SUPPORT_MIN = 0.7;
 export const DUPLICATE_RATIO = 0.75;
+/** 두 글의 내용어 겹침(작은 쪽 기준)이 이 이상이면 같은 말을 되풀이한 것으로 본다 */
+export const OVERLAP_RATIO = 0.5;
+
+/** 자막에 그대로 두지 않는 명리 용어(쉬운 말로 풀어야 함) */
+const JARGON =
+  /대운|세운|일간|일주|용신|희신|기신|십성|식신|상관|편재|정재|편관|정관|편인|정인|비견|겁재|신강|신약|격국|천간|지지|오행|합충/gu;
 
 /** 낱말 끝에서 떼어 내는 조사·어미(긴 것부터). */
 const ENDINGS = [
@@ -183,6 +190,9 @@ export function checkScene(
     problems.push(
       `자막의 낱말 가운데 원문에 없는 말이 많아요(원문 낱말 비율 ${Math.round(support * 100)}%). 원문 문장의 말을 줄여서 써 주세요.`,
     );
+  const jargon = [...new Set([...caption.matchAll(JARGON)].map((m) => m[0]))];
+  if (jargon.length > 0)
+    problems.push(`명리 용어(${jargon.join(", ")})는 자막에서 쉬운 말로 풀어 써 주세요.`);
   if (unsupported.length > 0)
     problems.push(`원문에 없는 판단을 더했어요(${unsupported.join(", ")}). 원문에 있는 말로만 써 주세요.`);
   if (draft.emphasis !== null && !caption.includes(draft.emphasis))
@@ -196,7 +206,20 @@ export function checkScene(
   };
 }
 
-/** 앞 장면과 거의 같은 자막이면 true */
+/** 두 글의 내용어 줄기 겹침 비율(내용어가 적은 쪽 기준, 0~1) */
+export function stemOverlap(a: string, b: string): number {
+  const left = new Set(contentStems(a));
+  const right = new Set(contentStems(b));
+  const small = Math.min(left.size, right.size);
+  if (small === 0) return 0;
+  let shared = 0;
+  for (const s of left) if (right.has(s)) shared += 1;
+  return shared / small;
+}
+
+/** 앞 장면과 거의 같은 자막(글자 비율)이거나 같은 내용어를 절반 넘게 되풀이하면 true */
 export function duplicateOf(caption: string, earlier: readonly string[]): boolean {
-  return earlier.some((e) => sequenceRatio(caption, e) >= DUPLICATE_RATIO);
+  return earlier.some(
+    (e) => sequenceRatio(caption, e) >= DUPLICATE_RATIO || stemOverlap(caption, e) >= OVERLAP_RATIO,
+  );
 }

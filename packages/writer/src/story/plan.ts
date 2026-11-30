@@ -16,6 +16,7 @@ import type {
   StoryValidation,
   StoryVisual,
 } from "./types.ts";
+import { stemOverlap } from "./validate.ts";
 
 // ── 주제 세기 ─────────────────────────────────────────────────
 
@@ -124,7 +125,7 @@ const VISUAL_ACTION: Record<StoryVisual, StoryAction> = {
   closing: "cheer",
 };
 
-const HEAVY = /무거|짐|버티|파도|거센|도전|부담|흔들|조급|쫓기|지치|벅차/u;
+const HEAVY = /무거|무겁|짐|버티|파도|거센|도전|부담|흔들|조급|쫓기|지치|벅차/u;
 const BRIGHT = /보탬|날개|결실|빛|든든|기대|반가|성취|따스|평안|피어|열매|웃/u;
 
 function emotionFor(text: string, visual: StoryVisual): StoryEmotion {
@@ -162,15 +163,18 @@ interface Slot {
 
 /** 앞 문장에 기대는 문장(문맥 없이 자막으로 떼어 내기 어려움) */
 const DEPENDENT =
-  /^(?:이처럼|반면|반대로|다만|그래서|그러나|하지만|이때|이런|그런|또한|특히|따라서|게다가|그렇다면)/u;
+  /^(?:이처럼|반면|반대로|다만|그래서|그러나|하지만|이때|이럴|그럴|이렇게|그렇게|이런|그런|또한|특히|따라서|게다가|그렇다면|그러니)/u;
 /** 영상에 옮기지 않는 문장: 가정 장면·면책·계산 설명·어린 시절 단서 */
 const UNSUITABLE =
   /예를 들어|실제 기억|계산상|계산의 결|계산에서|만약|라면,|다면,|보는 법|뜻해요|가리켜요|풀이해요/u;
 
 function usable(s: SourceSentence): boolean {
   const n = [...s.text].length;
-  return n >= 14 && n <= 120 && !UNSUITABLE.test(s.text);
+  return n >= 14 && n <= 120 && !UNSUITABLE.test(s.text) && !DEPENDENT.test(s.text);
 }
+
+/** 이미 고른 문장과 같은 말을 이만큼 이상 되풀이하면 고르지 않는다(같은 뜻의 장면이 둘 생기지 않게) */
+const SOURCE_OVERLAP_MAX = 0.45;
 
 function lengthScore(text: string): number {
   const n = [...text].length;
@@ -188,19 +192,31 @@ function scoreFor(slot: Slot, s: SourceSentence): number {
   let score = (slot.chapters.length - pref) * 1.5;
   if (slot.want) score += Math.min(3, [...s.text.matchAll(new RegExp(slot.want.source, "gu"))].length) * 2;
   if (s.lead) score += 2;
-  if (DEPENDENT.test(s.text)) score -= 3;
   score += lengthScore(s.text);
   if (s.field === "choice") score += 1;
   return score;
 }
 
-/** 같은 점수면 원문 순서(편·장·문단·문장)가 앞선 것 — 같은 책은 늘 같은 문장을 고른다. */
-function pick(slot: Slot, pool: readonly SourceSentence[], used: Set<string>): SourceSentence | null {
+/**
+ * 같은 점수면 원문 순서(편·장·문단·문장)가 앞선 것 — 같은 책은 늘 같은 문장을 고른다.
+ * 이미 고른 문장과 내용어가 많이 겹치면 빼고, 조금 겹치면 점수를 깎는다. 이미 글판에 쓴 해는 시기 장면에서 덜 고른다.
+ */
+function pick(
+  slot: Slot,
+  pool: readonly SourceSentence[],
+  used: Set<string>,
+  platedYears: Set<number> = new Set(),
+): SourceSentence | null {
   let best: { s: SourceSentence; score: number; order: number } | null = null;
   pool.forEach((s, order) => {
     if (used.has(s.text)) return;
-    const score = scoreFor(slot, s);
+    let score = scoreFor(slot, s);
     if (!Number.isFinite(score)) return;
+    const overlap = Math.max(0, ...[...used].map((u) => stemOverlap(s.text, u)));
+    if (overlap >= SOURCE_OVERLAP_MAX) return;
+    score -= overlap * 4;
+    if (s.year !== null && platedYears.has(s.year) && (slot.role === "change" || slot.role === "now"))
+      score -= 3;
     if (!best || score > best.score || (score === best.score && order < best.order))
       best = { s, score, order };
   });
@@ -362,11 +378,18 @@ export function planScenes(
   });
   const used = new Set<string>();
   const visuals = new Set<StoryVisual>();
+  const platedYears = new Set<number>();
   const scenes: PlannedScene[] = [];
   for (const slot of slotsFor(focus)) {
-    const s = pick(slot, pool, used);
+    const s = pick(slot, pool, used, platedYears);
     if (!s) continue;
     used.add(s.text);
+    // 연도 글판: 시기 장면에서, 앞 장면이 아직 쓰지 않은 해만(같은 해 글판이 두 번 나오지 않게)
+    const plateYear =
+      s.year !== null && (slot.role === "change" || slot.role === "now") && !platedYears.has(s.year)
+        ? s.year
+        : null;
+    if (plateYear !== null) platedYears.add(plateYear);
     const visual = visualFor(slot.role, s, visuals);
     visuals.add(visual);
     const emotion = slot.role === "hook" || slot.role === "closing" ? "smile" : emotionFor(s.text, visual);
@@ -378,7 +401,7 @@ export function planScenes(
       action: VISUAL_ACTION[visual],
       emotion,
       mood: moodFor(slot.role, emotion),
-      plate: s.year !== null && (slot.role === "change" || slot.role === "now") ? `${s.year}년` : null,
+      plate: plateYear !== null ? `${plateYear}년` : null,
       optional: slot.optional,
       topic: slot.topic,
     });

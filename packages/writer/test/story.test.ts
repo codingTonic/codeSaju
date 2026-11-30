@@ -194,3 +194,22 @@ describe("storyPrompt", () => {
     );
   });
 });
+
+describe("caption rules added after the first Gemini run (P23)", () => {
+  it("asks for plain words instead of saju terms even when the source has them", () => {
+    const origin = [source("새로 시작하는 대운(큰 흐름)은 배우며 도움을 받는 일에 보탬이 되는 시절이에요.")];
+    const result = checkScene(
+      { id: "s1", lines: ["새로 시작하는 대운은", "배우며 도움을 받아요"], emphasis: null },
+      origin,
+      checkText,
+      context,
+    );
+    expect(result.problems.join(" ")).toContain("명리 용어(대운)");
+  });
+
+  it("treats captions repeating most of the same content words as duplicates", () => {
+    // 글자 순서는 달라도 내용어(차분·배움·쌓아)가 같다
+    expect(duplicateOf("배움을 차분하게 쌓아 가요", ["차분하게 배움을 쌓아 보세요"])).toBe(true);
+    expect(duplicateOf("배움을 차분하게 쌓아 가요", ["쉬는 시간도 길의 일부예요"])).toBe(false);
+  });
+});

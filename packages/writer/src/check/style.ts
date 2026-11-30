@@ -11,10 +11,15 @@ import {
   ABSTRACT_WORD,
   CHILDHOOD_GUESS,
   CLASSIC_NAMES,
+  DISCLAIMER,
   DOUBLE_SPACE,
+  EVENT_CLAIM,
+  EVENT_EXEMPT,
   GENERAL_LAW,
   GI_PER_PARAGRAPH,
   GI_WORD,
+  HEDGE_PER_PARAGRAPH,
+  HEDGE_WORD,
   IRREVERSIBLE,
   PAST_EXPERIENCE,
   PLAIN_JARGON,
@@ -154,7 +159,7 @@ export function checkTwoSided(text: string): Violation[] {
 }
 
 type SoftRule = {
-  rule: "W06" | "W10" | "W15";
+  rule: "W06" | "W10" | "W15" | "W19";
   severity: "hard" | "soft";
   code: string;
   pattern: RegExp;
@@ -201,13 +206,16 @@ export function checkIrreversible(text: string): Violation[] {
   );
 }
 
-/** W15 childhood-guess·past-experience(soft, 본문): 어린 시절 가정·마음 짐작(P21), 계산 흐름을 겪은 일처럼(P22). */
+/**
+ * W15 past-experience(hard, P24 — P22에서 soft로 넣은 것을 올림)·childhood-guess(soft): 독자가 알려 주지 않은 과거를
+ * 사실처럼('예전처럼'·'겪었던') · 어린 시절 가정·마음 짐작(P21).
+ */
 export function checkChildhoodGuess(text: string): Violation[] {
   return [
     ...patternRule(
       {
         rule: "W15",
-        severity: "soft",
+        severity: "hard",
         code: "past-experience",
         pattern: PAST_EXPERIENCE,
         message: MESSAGES.pastExperience,
@@ -229,4 +237,41 @@ function childhoodRule(text: string): Violation[] {
     },
     text,
   );
+}
+
+/** 문장 경계(마침표·물음표·느낌표 뒤 공백, 줄바꿈). */
+const SENTENCE_SPLIT = /(?<=[.!?…])\s+|\n/u;
+
+/** W05 event-claim(hard, 두 모드, P24): 구체적 사건 확정. 가정·부정·고민 문장은 넘긴다. */
+export function checkEventClaim(text: string): Violation[] {
+  const quotes = text
+    .split(SENTENCE_SPLIT)
+    .filter((sentence) => !EVENT_EXEMPT.test(sentence))
+    .flatMap((sentence) => quotesOf(EVENT_CLAIM, sentence));
+  if (quotes.length === 0) return [];
+  return [
+    violation(
+      "W05",
+      "hard",
+      "event-claim",
+      fill(MESSAGES.eventClaim, { quotes: quotes.join(" / ") }),
+      quotes[0],
+    ),
+  ];
+}
+
+/** W19 disclaimer·hedge-dense(soft, 본문, P24): 본문 면책 문장, 흐리는 말이 몰린 문단. */
+export function checkHedging(text: string): Violation[] {
+  const out = patternRule(
+    { rule: "W19", severity: "soft", code: "disclaimer", pattern: DISCLAIMER, message: MESSAGES.disclaimer },
+    text,
+  );
+  const count = [...text.matchAll(HEDGE_WORD)].length;
+  if (count >= HEDGE_PER_PARAGRAPH) {
+    const quote = `‘${[...text].slice(0, 12).join("")}…’`;
+    out.push(
+      violation("W19", "soft", "hedge-dense", fill(MESSAGES.hedgeDense, { count, quotes: quote }), quote),
+    );
+  }
+  return out;
 }

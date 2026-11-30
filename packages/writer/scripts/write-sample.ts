@@ -44,6 +44,8 @@ const { values } = parseArgs({
     deep: { type: "boolean", default: false },
     // 영상 자막만 만든다(책을 쓰지 않아 요청 수를 아낀다)
     "video-only": { type: "boolean", default: false },
+    // 책만 쓴다(영상 자막 요청을 아낀다 — 책 문체 비교용, P24)
+    "book-only": { type: "boolean", default: false },
     concern: { type: "string" },
     text: { type: "string" },
     nickname: { type: "string", default: "하루" },
@@ -162,18 +164,23 @@ function summarize(label: string, calls: readonly CallRecord[]): void {
 console.log(
   `기준일 ${referenceDate}, 모델 ${provider.model}, 요청 상한 ${limit}, 출생 ${birth.year}-${birth.month}-${birth.day} ${birth.hour ?? "?"}:${birth.minute ?? "?"} ${birth.gender}`,
 );
-const video = await writeVideoScript(reading, concern, deps);
-console.log(`숏폼: ${video.status}`);
-summarize("영상", [video.call]);
+const video = values["book-only"] ? null : await writeVideoScript(reading, concern, deps);
+if (video) {
+  console.log(`숏폼: ${video.status}`);
+  summarize("영상", [video.call]);
+}
 
 let basic: BookPartResult | null = null;
 let deep: BookPartResult | null = null;
-if (!video.halted && !values["video-only"]) {
+if (!video?.halted && !values["video-only"]) {
   basic = await writeBookBasic(reading, concern, deps, { nickname: values.nickname });
   console.log(`기본편: ${basic.status}`);
   summarize("기본편", basic.calls);
   if (values.deep && basic.status === "complete" && !basic.halted) {
-    deep = await writeBookDeep(reading, concern, deps, basic, { nickname: values.nickname, video });
+    deep = await writeBookDeep(reading, concern, deps, basic, {
+      nickname: values.nickname,
+      video: video ?? null,
+    });
     console.log(`심화편: ${deep.status}`);
     summarize("심화편", deep.calls);
   } else if (values.deep) {
@@ -212,6 +219,6 @@ writeFileSync(
 );
 console.log(`시도 ${deps.budget.spent}번 · API 요청 ${apiRequests}번 · 저장: ${file}`);
 const ok =
-  video.status === "done" &&
+  (video === null || video.status === "done") &&
   (values["video-only"] || (basic?.status === "complete" && (!values.deep || deep?.status === "complete")));
 process.exit(ok ? 0 : 2);

@@ -16,8 +16,10 @@ import { checkFinanceNumber, checkHealthSymptom } from "./scope.ts";
 import {
   checkAbstractWords,
   checkChildhoodGuess,
+  checkEventClaim,
   checkGeneralLaw,
   checkGiDensity,
+  checkHedging,
   checkIrreversible,
   checkPlainJargon,
   checkReferenceNames,
@@ -80,6 +82,7 @@ export const checkText: CheckText = (raw: string, context: CheckContext): CheckR
     ...checkSimilarSentences(text, context.priorSentences ?? []),
     ...checkReaderWords(text, mode, context.decade, context.referenceYear),
     ...checkIrreversible(text),
+    ...checkEventClaim(text),
     ...(mode === "body"
       ? [
           ...checkPlainJargon(text),
@@ -87,6 +90,7 @@ export const checkText: CheckText = (raw: string, context: CheckContext): CheckR
           ...checkTwoSided(text),
           ...checkReferenceNames(text),
           ...checkChildhoodGuess(text),
+          ...checkHedging(text),
         ]
       : []),
   ];

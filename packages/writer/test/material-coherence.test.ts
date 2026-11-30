@@ -466,7 +466,7 @@ describe("new checks after the external editorial review (P21)", () => {
   });
 
   it("tells the book prompt to lead with the conclusion, use 'for example' scenes and name the period", () => {
-    expect(BODY_SYSTEM).toContain("결론을 먼저 말하고, 이유와 생활 장면으로 풀어 써요");
+    expect(BODY_SYSTEM).toContain("결론을 먼저 말하고 이유와 생활 장면으로 풀어요");
     expect(BODY_SYSTEM).toContain("'예를 들어 ~라면'으로 한 번 이상 써요");
     expect(BODY_SYSTEM).toContain("어느 시기(그 달·그해·그 10년)의 흐름인지 늘 밝혀요");
     expect(BODY_SYSTEM).toContain("'겉기운'·'속기운'");
@@ -506,8 +506,61 @@ describe("childhood decades and lived-experience wording (P22)", () => {
       priorActions: [],
     };
     const codes = (text: string) => checkText(text, body).violations.map((v) => [v.rule, v.severity, v.code]);
-    expect(codes("이전 시기에 겪었던 엇갈림이 잦아들어요.")).toEqual([["W15", "soft", "past-experience"]]);
+    // P24: 지어낸 과거 경험은 hard(문장 하나만 고친다)
+    expect(codes("이전 시기에 겪었던 엇갈림이 잦아들어요.")).toEqual([["W15", "hard", "past-experience"]]);
+    expect(codes("예전처럼 밤을 새우며 혼자 버티지 마세요.")).toContainEqual([
+      "W15",
+      "hard",
+      "past-experience",
+    ]);
     expect(codes("계산에서는 엇갈리는 흐름이었어요.")).toEqual([]);
     expect(BODY_SYSTEM).toContain("계산의 흐름을 독자가 실제로 겪은 일처럼 쓰지 않아요");
+  });
+});
+
+describe("narrative confident style (P24)", () => {
+  const body: CheckContext = {
+    mode: "body",
+    allowedNumbers: [10, 2027, 2028, 2031, 2034],
+    concernKind: null,
+    concernText: null,
+    glossedTerms: [],
+    computed: { structureName: "건록격", climatePrimary: "병화" },
+    priorActions: [],
+  };
+  const codes = (text: string) => checkText(text, body).violations.map((v) => [v.rule, v.severity, v.code]);
+
+  it("lets period flows be told with confidence", () => {
+    expect(codes("2027년, 새로운 10년의 막이 올라요.")).toEqual([]);
+    expect(codes("2028년, 오랫동안 갈고닦은 재능이 마침내 세상에 모습을 드러내요.")).toEqual([]);
+    expect(codes("2031년, 관계와 인연의 의미가 한층 깊어지는 해예요.")).toEqual([]);
+    expect(codes("2034년, 순탄하던 길에 거센 바람이 불어와요.")).toEqual([]);
+  });
+
+  it("rewrites concrete events stated as facts, but not hypotheticals, negations or worries", () => {
+    expect(codes("2031년에 결혼해요.")).toContainEqual(["W05", "hard", "event-claim"]);
+    expect(codes("2028년에는 승진하게 돼요.")).toContainEqual(["W05", "hard", "event-claim"]);
+    expect(codes("이 해에 창업에 성공해요.")).toContainEqual(["W05", "hard", "event-claim"]);
+    expect(codes("예를 들어 이직을 고민한다면 범위를 먼저 정해 보세요.")).toEqual([]);
+    expect(codes("마음이 급하다고 퇴사하지 마세요.")).toEqual([]);
+    expect(codes("결혼을 준비하는 해라면 서두르지 않아요.")).toEqual([]);
+  });
+
+  it("notes repeated disclaimers and paragraphs full of hedges", () => {
+    expect(codes("실제로 일어날지는 알 수 없어요.")).toContainEqual(["W19", "soft", "disclaimer"]);
+    expect(codes("이것은 예측이 아니라 참고용이에요.")).toContainEqual(["W19", "soft", "disclaimer"]);
+    expect(codes("도움이 될 수 있어요. 바뀔 수 있어요. 가능성이 보여요. 나아질 수 있어요.")).toContainEqual([
+      "W19",
+      "soft",
+      "hedge-dense",
+    ]);
+  });
+
+  it("tells the book prompt to narrate flows and never state events or invent the past", () => {
+    expect(BODY_SYSTEM).toContain("서사적 확정형은 쓰고, 사실 확정형은 쓰지 않아요");
+    expect(BODY_SYSTEM).toContain("2027년, 새로운 10년의 막이 올라요.");
+    expect(BODY_SYSTEM).toContain("면책 문장은 본문에 쓰지 않아요");
+    expect(BODY_SYSTEM).toContain("재미를 위해 흐름을 바꾸지 않아요");
+    expect(BODY_SYSTEM).not.toContain("'~하게 될 거예요' 대신 '~한다면', '~할 수 있어요'로 써요");
   });
 });

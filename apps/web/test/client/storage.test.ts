@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { formatRevisitUntil } from "@/lib/client/reading-model";
 import {
   clearAll,
@@ -68,6 +68,7 @@ describe("sessionStorage helpers", () => {
 });
 
 describe("24h revisit on this device (P18)", () => {
+  afterEach(() => vi.useRealTimers());
   const session = { id: "r1", token: "t".repeat(43), expiresAt: "2026-11-30T06:00:00.000Z" };
 
   it("keeps only id, token and expiry on the device — never the birth data", () => {
@@ -97,6 +98,8 @@ describe("24h revisit on this device (P18)", () => {
   });
 
   it("forgets a reading that answered 404 only when it is the one on the device", () => {
+    // 만료 판단에 실제 시계를 쓰는 함수가 있어 고정된 만료 시각(2026-11-30) 전으로 시계를 맞춘다(날짜가 지나 깨졌던 테스트)
+    vi.useFakeTimers({ now: new Date("2026-11-29T12:00:00Z") });
     const tab = new MemoryStorage();
     const device = new MemoryStorage();
     const now = Date.parse("2026-11-29T12:00:00Z");
@@ -109,6 +112,8 @@ describe("24h revisit on this device (P18)", () => {
   });
 
   it("opens the remembered reading in a tab that holds other input, and keeps a tab that already shows it", () => {
+    // 만료 판단에 실제 시계를 쓰는 함수가 있어 고정된 만료 시각(2026-11-30) 전으로 시계를 맞춘다(날짜가 지나 깨졌던 테스트)
+    vi.useFakeTimers({ now: new Date("2026-11-29T12:00:00Z") });
     const now = Date.parse("2026-11-29T12:00:00Z");
     const tab = new MemoryStorage();
     saveInput(BODY, tab);

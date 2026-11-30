@@ -561,6 +561,8 @@ describe("narrative confident style (P24)", () => {
     expect(BODY_SYSTEM).toContain("2027년, 새로운 10년의 막이 올라요.");
     expect(BODY_SYSTEM).toContain("면책 문장은 본문에 쓰지 않아요");
     expect(BODY_SYSTEM).toContain("재미를 위해 흐름을 바꾸지 않아요");
+    expect(BODY_SYSTEM).toContain("그 시기를 여는 첫 문장은 연도·시기로 시작하는 이야기 문장으로 써요");
+    expect(BODY_SYSTEM).toContain("비유만 늘어놓고 뜻을 비워 두지 않아요");
     expect(BODY_SYSTEM).not.toContain("'~하게 될 거예요' 대신 '~한다면', '~할 수 있어요'로 써요");
   });
 });

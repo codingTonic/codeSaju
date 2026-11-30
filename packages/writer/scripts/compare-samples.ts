@@ -14,7 +14,14 @@ import {
   goodFacts,
 } from "@paseo/content";
 import type { BirthInput, Element } from "@paseo/saju-core";
-import { JARGON_WORD } from "../src/check/patterns.ts";
+import {
+  DISCLAIMER,
+  EVENT_CLAIM,
+  EVENT_EXEMPT,
+  HEDGE_WORD,
+  JARGON_WORD,
+  PAST_EXPERIENCE,
+} from "../src/check/patterns.ts";
 import {
   type ActionTag,
   actionKind,
@@ -196,6 +203,16 @@ function measure(path: string) {
   const forbidden = Object.fromEntries(
     Object.entries(FORBIDDEN).map(([k, re]) => [k, (body.match(re) ?? []).length]),
   );
+  // ── 문체(P24): 흐리는 말·면책 문장·연도로 여는 이야기 문장·사건 확정·지어낸 과거 ──
+  const count = (re: RegExp) => [...body.matchAll(re)].length;
+  const style = {
+    hedges: count(HEDGE_WORD),
+    disclaimers: count(DISCLAIMER),
+    yearLed: sentences.filter((s) => /^\d{4}년(?:,|에는|은|부터)/u.test(s)).length,
+    eventClaims: sentences.filter((s) => !EVENT_EXEMPT.test(s) && new RegExp(EVENT_CLAIM.source, "u").test(s))
+      .length,
+    pastClaims: count(PAST_EXPERIENCE),
+  };
 
   const notes = new Map<string, number>();
   for (const call of [...(sample.basic?.calls ?? []), ...(sample.deepPart?.calls ?? [])]) {
@@ -228,6 +245,7 @@ function measure(path: string) {
     exampleChapters: exampleChapters.length,
     claims,
     forbidden,
+    style,
     notes,
     attempts,
   };
@@ -253,6 +271,9 @@ for (const path of process.argv.slice(2)) {
   const bad = m.claims.filter((c) => !c.ok);
   console.log(
     `- 근거 일치: 확인한 주장 ${m.claims.length}개 중 일치 ${m.claims.length - bad.length}${bad.length > 0 ? ` — 어긋남: ${bad.map((c) => c.what).join(" / ")}` : ""}`,
+  );
+  console.log(
+    `- 문체(P24): 흐리는 말 1천 자당 ${((1000 * m.style.hedges) / m.chars).toFixed(1)} · 면책 문장 ${m.style.disclaimers} · 연도로 여는 문장 ${m.style.yearLed} · 사건 확정 ${m.style.eventClaims} · 과거 단정 ${m.style.pastClaims}`,
   );
   console.log(
     `- 쓰지 않을 말: ${Object.entries(m.forbidden)

@@ -62,6 +62,7 @@ import {
   type Element,
   type TenGod,
   type ToneGroup,
+  toneGroupOfKey,
   type WantedKey,
 } from "@paseo/saju-core";
 import type { CheckContext } from "../check/types.ts";
@@ -584,8 +585,18 @@ function newDecadeSection(reading: FullReading, plan: BookPlan, luck: LuckWriter
     if (row) lines.push(...luck(row.ganZhi, "    "));
   }
   const names = ["초반", "중반", "후반"];
+  // P24 블라인드 비교: 구간 요약 한 낱말('짐 쪽')만 주자 그 구간의 보탬인 해(2028년)까지 무거운 해로 묶었다 → 해마다의 쪽을 함께 준다
+  const short: Record<ToneGroup, string> = { support: "보탬", burden: "짐", mixed: "엇갈림" };
   fresh.segments.forEach((segment, index) => {
-    lines.push(`- ${names[index]}(${segment.from}~${segment.to}년): ${TONE_GROUP_WORDS[segment.toneGroup]}`);
+    const years = fresh.years.filter((y) => y >= segment.from && y <= segment.to);
+    const each = years.map((year) => {
+      const key = reading.luck.annualOutlook.find((r) => r.year === year)?.toneKey ?? null;
+      const group = toneGroupOfKey(key);
+      return `${year}년 ${short[group]}${group !== segment.toneGroup ? "(구간과 달라요 — 이 해는 따로 말해요)" : ""}`;
+    });
+    lines.push(
+      `- ${names[index]}(${segment.from}~${segment.to}년): ${TONE_GROUP_WORDS[segment.toneGroup]}${each.length > 0 ? ` — ${each.join(" · ")}` : ""}`,
+    );
   });
   // P22 재견본: 구간 요약('초반: 짐 쪽')만 보고 그 구간의 보탬인 해(2028년)까지 무거운 해로 묶었다
   lines.push(

@@ -573,3 +573,21 @@ describe("narrative confident style (P24)", () => {
     expect(BODY_SYSTEM).not.toContain("'~하게 될 거예요' 대신 '~한다면', '~할 수 있어요'로 써요");
   });
 });
+
+describe("decade segments list each year's side (P24)", () => {
+  it("names every year of the new decade with its own side and marks years that differ from the segment", () => {
+    let differing = 0;
+    for (const reading of readings.filter((_, i) => i % 50 === 0)) {
+      const plan = buildBookPlan(reading, null);
+      const call = plan.calls.find((c) => c.chapters.includes("new-decade"));
+      if (!call) continue;
+      const text = bookMaterial({ reading, plan, call, chapters: ["new-decade"], concernText: null });
+      for (const year of plan.newDecade.years)
+        expect(text, reading.story.id).toMatch(new RegExp(`${year}년 (보탬|짐|엇갈림)`, "u"));
+      differing += (text.match(/구간과 달라요/gu) ?? []).length;
+      for (const run of text.match(/\p{Nd}+/gu) ?? [])
+        expect(call.allowedNumbers, `${reading.story.id} ${run}`).toContain(Number(run));
+    }
+    expect(differing).toBeGreaterThan(0);
+  });
+});

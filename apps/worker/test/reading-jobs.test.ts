@@ -352,6 +352,8 @@ describe("reading.story (영상 B)", () => {
     const [a, b] = [await make(), await make()];
     expect(a.hash).toBe(b.hash);
     expect(a.scenes).toEqual(b.scenes);
+    // 고민 글 없는 기본편(질문·의식 장 없음)이어도 맺음 장면으로 끝난다
+    expect(a.scenes?.at(-1)?.role).toBe("closing");
   });
 
   it("auto-starts once after the book and leaves the book and video A untouched on failure", async () => {

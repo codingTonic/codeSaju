@@ -116,7 +116,7 @@ export function StoryPanel({
           <Steps step={step} />
           {basic !== "done" && (
             <p className="mt-3 text-sm text-muted">
-              아래 &lsquo;책으로 읽기&rsquo;에서 책 기본편을 만들면 이어서 시작해요.
+              위 &lsquo;책으로 읽기&rsquo;에서 책 기본편을 만들면 이어서 시작해요.
             </p>
           )}
           {active && (

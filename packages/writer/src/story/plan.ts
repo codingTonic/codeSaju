@@ -164,13 +164,16 @@ interface Slot {
 /** 앞 문장에 기대는 문장(문맥 없이 자막으로 떼어 내기 어려움) */
 const DEPENDENT =
   /^(?:이처럼|반면|반대로|다만|그래서|그러나|하지만|이때|이럴|그럴|이렇게|그렇게|이런|그런|또한|특히|따라서|게다가|그렇다면|그러니)/u;
-/** 영상에 옮기지 않는 문장: 가정 장면·면책·계산 설명·어린 시절 단서 */
+/** 문장 안에서 앞 문장의 해·시기·구조를 가리키는 말('이 해는', '이 구조 때문에') — 떼어 내면 무엇인지 알 수 없다 */
+const ANAPHORA =
+  /(?:^|\s)(?:(?:이|그|이런|그런) (?:해|시기|구조|흐름|무렵|때|틀|기운|10년|십 년)|그해|그때)(?=[은는이가에의도을를]|\s)/u;
+/** 영상에 옮기지 않는 문장: 가정 장면·면책·계산·용어 설명·어린 시절 단서 */
 const UNSUITABLE =
-  /예를 들어|실제 기억|계산상|계산의 결|계산에서|만약|라면,|다면,|보는 법|뜻해요|가리켜요|풀이해요/u;
+  /예를 들어|실제 기억|계산상|계산의 결|계산에서|만약|라면,|다면,|보는 법|뜻해요|가리켜요|풀이해요|명리에서|이름이에요|라고 (?:해요|불러요|부르)|실제 물질/u;
 
 function usable(s: SourceSentence): boolean {
   const n = [...s.text].length;
-  return n >= 14 && n <= 120 && !UNSUITABLE.test(s.text) && !DEPENDENT.test(s.text);
+  return n >= 14 && n <= 120 && !UNSUITABLE.test(s.text) && !DEPENDENT.test(s.text) && !ANAPHORA.test(s.text);
 }
 
 /** 이미 고른 문장과 같은 말을 이만큼 이상 되풀이하면 고르지 않는다(같은 뜻의 장면이 둘 생기지 않게) */
@@ -217,6 +220,9 @@ function pick(
     score -= overlap * 4;
     if (s.year !== null && platedYears.has(s.year) && (slot.role === "change" || slot.role === "now"))
       score -= 3;
+    // 변화 장면은 앞 장면이 보여 준 해보다 뒤로(시간이 거꾸로 가지 않게)
+    const year = s.year;
+    if (slot.role === "change" && year !== null && [...platedYears].some((y) => y > year)) score -= 6;
     if (!best || score > best.score || (score === best.score && order < best.order))
       best = { s, score, order };
   });
@@ -304,7 +310,18 @@ function slotsFor(focus: BookFocus): Slot[] {
   const closing: Slot = {
     id: "closing",
     role: "closing",
-    chapters: ["ritual", "new-decade", "contrast-times", "question", "classics"],
+    // 고민 글이 없는 기본편에는 의식·새 10년·질문 장이 없다 → 남은 장에서라도 맺음 문장을 찾는다(맺음 없는 영상이 되지 않게)
+    chapters: [
+      "ritual",
+      "new-decade",
+      "contrast-times",
+      "question",
+      "classics",
+      "theme",
+      "years",
+      "months",
+      "intro",
+    ],
     want: /걸음|하루|천천히|앞으로|지켜|나다운|오늘|씨앗|빛|지혜|중심/u,
     require: null,
     fields: "never",

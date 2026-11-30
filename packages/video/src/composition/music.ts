@@ -36,7 +36,8 @@ export interface MusicSegment {
  * 앞 구간은 경계 뒤로, 뒤 구간은 경계 앞으로 크로스페이드 절반씩 늘어나 겹친다.
  */
 export function musicSegments(
-  windows: readonly SceneWindow[],
+  /** 장면 시간표(영상 A·B 공통 — 분위기와 본편 구간만 본다) */
+  windows: readonly (Pick<SceneWindow, "from" | "to"> & { scene: { mood: Mood } })[],
   durationInFrames: number,
   fps = VIDEO_FPS,
 ): MusicSegment[] {

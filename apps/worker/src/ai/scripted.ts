@@ -2,6 +2,7 @@
 // 실제 글쓰기 검사(checkText)를 통과하는 글을 만드는" 응답을 채운다. 네트워크를 쓰지 않고, 같은 풀이면 늘 같은 글이 나온다.
 // - 자막: 장면 계획(줄 수·한 줄 글자 수·장면 합계·꼭 넣을 낱말·'대운' 규칙)에 맞춘 고정 문장
 // - 책: 장마다 권장 분량 안쪽의 해요체 문단(숫자·한자·명리 용어·단정어 없이), 칸 값은 겹치지 않는 생활 행동
+// - 영상 B 자막(P23): 요청에 실린 원문 문장의 끝부분 낱말을 그대로 잘라 1~2줄로(원문 뒷받침 검사를 통과하는 모양)
 // 진짜 풀이가 아니라는 것이 글에서도 드러나게 했다(화면 확인용). 운영에서는 쓰지 않는다.
 import {
   buildBookPlan,
@@ -12,6 +13,7 @@ import {
   type ScenePlan,
   type Storyboard,
 } from "@paseo/content";
+import { READING_BUDGET_LIMIT } from "@paseo/db";
 import {
   type ConcernInput,
   classifyAction,
@@ -19,7 +21,6 @@ import {
   type FakeReply,
   type GenerateJsonRequest,
   type JsonSchema,
-  READING_BUDGET,
 } from "@paseo/writer";
 
 /** 받침이 있으면 true(한글 음절이 아니면 false). */
@@ -277,9 +278,73 @@ function sceneIds(schema: JsonSchema): string[] | null {
   return values ? values.map(String) : null;
 }
 
+/** 영상 B 자막 요청인가(장면 항목에 강조 낱말 칸이 있다) */
+function isStorySchema(schema: JsonSchema): boolean {
+  const scenes = (schema.properties as Record<string, JsonSchema> | undefined)?.scenes;
+  const item = scenes?.items as JsonSchema | undefined;
+  return Boolean((item?.properties as Record<string, JsonSchema> | undefined)?.emphasis);
+}
+
+/** 요청 글에서 장면마다 원문 문장(storyPrompt의 '## id(…)' 아래 '- 원문: …')을 모은다. */
+export function storySources(prompt: string): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  let current: string[] | null = null;
+  for (const line of prompt.split("\n")) {
+    const head = /^## ([^(\s]+)\(/u.exec(line);
+    if (head?.[1]) {
+      current = [];
+      out.set(head[1], current);
+      continue;
+    }
+    const source = /^- 원문: (.+)$/u.exec(line);
+    if (source?.[1] && current) current.push(source[1]);
+    else if (line.startsWith("#")) current = null;
+  }
+  return out;
+}
+
+/** 원문 문장의 끝 낱말들로 1~2줄(줄당 6~20자, 합계 40자 이하). 숫자·한자·괄호 낱말은 건너뛴다. */
+export function storyCaption(source: string): string[] {
+  const words = source
+    .replace(/\([^)]*\)/gu, "")
+    .split(/\s+/u)
+    .filter((w) => w !== "" && !/[0-9\u4e00-\u9fff]/u.test(w));
+  const lines: string[] = [];
+  let line = "";
+  for (let i = words.length - 1; i >= 0 && lines.length < 2; i -= 1) {
+    const next = line ? `${words[i]} ${line}` : (words[i] ?? "");
+    if ([...next].length > 20) {
+      if ([...line].length >= 6) lines.unshift(line);
+      line = [...(words[i] ?? "")].length <= 20 ? (words[i] ?? "") : "";
+      continue;
+    }
+    line = next;
+  }
+  if (lines.length < 2 && [...line].length >= 6) lines.unshift(line);
+  return lines.length > 0 ? lines : [source.slice(0, 20)];
+}
+
+function storyReply(request: GenerateJsonRequest, ids: readonly string[]) {
+  const sources = storySources(request.prompt);
+  const scenes = ids.map((id) => {
+    const lines = storyCaption(sources.get(id)?.[0] ?? FALLBACK_LINES.join(" "));
+    const longest = lines
+      .join(" ")
+      .split(/\s+/u)
+      .reduce((a, b) => (b.length > a.length ? b : a), "");
+    return {
+      id,
+      lines,
+      emphasis: longest.replace(/(?:이에요|예요|에요|해요|어요|아요|을|를|이|가|은|는|의|에|도)$/u, ""),
+    };
+  });
+  return { json: { scenes } };
+}
+
 function reply(board: Storyboard | null, chapters: ReadonlyMap<ChapterId, ChapterPlan>): FakeReply {
   return (request: GenerateJsonRequest) => {
     const ids = sceneIds(request.schema);
+    if (ids && isStorySchema(request.schema)) return storyReply(request, ids);
     if (ids) {
       if (!board) return { error: "rejected", message: "scripted: no storyboard" };
       const scenes = ids.map((id) => {
@@ -300,7 +365,8 @@ function reply(board: Storyboard | null, chapters: ReadonlyMap<ChapterId, Chapte
 }
 
 /**
- * 풀이 하나를 위한 대본 공급자. 요청 수는 풀이 예산(READING_BUDGET)만큼 받아 둔다(예산을 넘는 요청은 생성기가 보내지 않는다).
+ * 풀이 하나를 위한 대본 공급자. 요청 수는 풀이 예산(READING_BUDGET_LIMIT — 영상 A·책·영상 B 몫의 합)만큼 받아 둔다
+ * (예산을 넘는 요청은 생성기가 보내지 않는다).
  */
 export function scriptedProvider(reading: FullReading, concern: ConcernInput | null): FakeProvider {
   const resolved = concern
@@ -311,7 +377,7 @@ export function scriptedProvider(reading: FullReading, concern: ConcernInput | n
   const chapters = new Map(plan.chapters.map((c) => [c.id, c]));
   const answer = reply(board, chapters);
   return new FakeProvider(
-    Array.from({ length: READING_BUDGET }, () => answer),
+    Array.from({ length: READING_BUDGET_LIMIT }, () => answer),
     "scripted",
   );
 }

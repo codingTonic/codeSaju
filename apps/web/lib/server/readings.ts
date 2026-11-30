@@ -66,8 +66,27 @@ export function readingState(row: ReadingRow): ReadingStateResponse {
       fileReady: row.video.status === "done" && row.renderPath !== null,
       error: row.video.error,
     },
+    story: storyState(row),
     book: { basic: part(row.bookBasic), deep: part(row.bookDeep) },
     budget: { spent: row.budgetSpent, limit: READING_BUDGET_LIMIT },
+  };
+}
+
+/**
+ * 영상 B(내 인생 이야기, P23) 화면 상태. 미리보기는 MP4와 같은 판(current)을 보여 준다 — 새 판(next)은 렌더가 끝나야 올라온다.
+ * 아직 지금 판이 없으면(첫 판을 그리는 중) 새 판을 미리 보여 준다. 계획·검증 기록(plan)·실패 기록은 내보내지 않는다.
+ */
+function storyState(row: ReadingRow): ReadingStateResponse["story"] {
+  const { story } = row;
+  const shown = story.current ?? story.next;
+  return {
+    status: story.status,
+    stage: story.stage,
+    props: shown ? (shown.props as ReadingStateResponse["story"]["props"]) : null,
+    fileReady: story.current !== null && ownRenderPath(row, "story") !== null,
+    error: story.error,
+    sourceParts: shown ? [...shown.source.parts] : [],
+    updating: story.current !== null && (story.status === "queued" || story.status === "running"),
   };
 }
 
@@ -178,8 +197,8 @@ async function start(
   }
 }
 
-// 층별 몫(영상 2, 책 8 — @paseo/db BUDGET 상수): 영상을 여러 번 다시 만들어도 책 몫은 줄지 않는다.
-const budgetLeft = (row: ReadingRow, layer: "video" | "book") => remainingBudget(row, layer) > 0;
+// 층별 몫(영상 A 2, 책 8, 영상 B 4 — @paseo/db BUDGET 상수): 영상을 여러 번 다시 만들어도 책 몫은 줄지 않는다.
+const budgetLeft = (row: ReadingRow, layer: "video" | "book" | "story") => remainingBudget(row, layer) > 0;
 const budgetRefusal = () => ({ error: apiError(409, "budget", ERROR_MESSAGES.budget) });
 const unavailable = () => ({ error: apiError(503, "unavailable", ERROR_MESSAGES.unavailable) });
 const busyOrDone = (status: string) => status === "queued" || status === "running" || status === "done";
@@ -233,6 +252,34 @@ export async function startBook(request: Request, id: string): Promise<Response>
   );
 }
 
+/**
+ * POST /api/readings/:id/story — 영상 B 시작·다시 시도. 보통은 책이 끝나면 worker가 스스로 시작하고,
+ * 이 요청은 실패했을 때 다시 시도하거나 자동 시작이 빠졌을 때 쓴다. 기본편이 끝나야 한다.
+ */
+export function startStory(request: Request, id: string): Promise<Response> {
+  const { queue, config } = serverContext();
+  return start(
+    request,
+    id,
+    "POST /api/readings/:id/story",
+    (row) => {
+      const { story } = row;
+      if (story.status === "queued" || story.status === "running") return null;
+      if (row.bookBasic.status !== "done") {
+        return { error: apiError(409, "invalid", ERROR_MESSAGES.storyNeedsBook) };
+      }
+      // 이미 다 그린 판이 있고 실패도 아니면 그대로(같은 책이면 worker도 건너뛴다)
+      if (story.status === "done" && ownRenderPath(row, "story")) return null;
+      // 계획이 남아 있으면 렌더만 다시 하므로 AI·예산이 없어도 된다.
+      if (!story.next && !config.writerAvailable) return unavailable();
+      if (!story.next && !budgetLeft(row, "story")) return budgetRefusal();
+      return { patch: { story: { ...story, status: "queued", stage: null, error: null } } };
+    },
+    () => queue.startStory(id),
+    (row) => ({ story: { ...row.story, status: "failed", stage: null, error: ERROR_MESSAGES.internal } }),
+  );
+}
+
 function parsePart(value: unknown): StartBookRequest["part"] | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const keys = Object.keys(value);
@@ -242,18 +289,34 @@ function parsePart(value: unknown): StartBookRequest["part"] | null {
 }
 
 /** 저장된 렌더 경로가 이 풀이의 폴더 안 영상 파일 모양인지(경로 탈출 방지). */
-function ownRenderPath(row: ReadingRow): string | null {
-  const path = row.renderPath;
+function ownRenderPath(
+  row: Pick<ReadingRow, "id" | "renderPath" | "storyRenderPath">,
+  kind: "short" | "story" = "short",
+): string | null {
+  const path = kind === "story" ? row.storyRenderPath : row.renderPath;
   if (!path) return null;
   return RENDER_FILE.test(basename(path)) && basename(dirname(path)) === row.id ? path : null;
 }
 
-/** GET /api/readings/:id/video — MP4 내려받기. 파일 이름에 개인정보를 넣지 않는다. */
-export async function downloadVideo(request: Request, id: string): Promise<Response> {
+/** GET /api/readings/:id/video — 영상 A MP4 내려받기. 파일 이름에 개인정보를 넣지 않는다. */
+export function downloadVideo(request: Request, id: string): Promise<Response> {
+  return downloadFile(request, id, "short");
+}
+
+/** GET /api/readings/:id/story — 영상 B MP4 내려받기(지금 판). 새 판을 그리는 중에도 지금 판은 받을 수 있다. */
+export function downloadStory(request: Request, id: string): Promise<Response> {
+  return downloadFile(request, id, "story");
+}
+
+const DOWNLOAD_NAMES = { short: "saju-video.mp4", story: "story-video.mp4" } as const;
+
+async function downloadFile(request: Request, id: string, kind: "short" | "story"): Promise<Response> {
+  const where = kind === "story" ? "GET /api/readings/:id/story" : "GET /api/readings/:id/video";
   try {
     const row = await authorized(request, id);
     if (!row) return notFound();
-    const path = row.video.status === "done" ? ownRenderPath(row) : null;
+    const ready = kind === "story" ? row.story.current !== null : row.video.status === "done";
+    const path = ready ? ownRenderPath(row, kind) : null;
     const info = path ? await stat(path).catch(() => null) : null;
     if (!path || !info?.isFile()) return apiError(404, "not_found", ERROR_MESSAGES.videoNotReady);
     const stream = Readable.toWeb(createReadStream(path)) as ReadableStream<Uint8Array>;
@@ -263,11 +326,11 @@ export async function downloadVideo(request: Request, id: string): Promise<Respo
         ...NO_STORE,
         "Content-Type": "video/mp4",
         "Content-Length": String(info.size),
-        "Content-Disposition": 'attachment; filename="saju-video.mp4"',
+        "Content-Disposition": `attachment; filename="${DOWNLOAD_NAMES[kind]}"`,
       },
     });
   } catch (error) {
-    logError("GET /api/readings/:id/video", error);
+    logError(where, error);
     return internalError();
   }
 }
@@ -282,7 +345,13 @@ export async function removeReading(request: Request, id: string): Promise<Respo
     if (!row) return notFound();
     const context = serverContext();
     const deleted = await deleteReading(context.database.db, id);
-    const path = ownRenderPath(row) ?? (deleted?.renderPath ? ownRenderPath({ ...row, ...deleted }) : null);
+    // 영상 A·B는 같은 풀이 폴더에 있다 — 둘 중 하나라도 있으면 폴더째 지운다
+    const latest = deleted ? { ...row, ...deleted } : row;
+    const path =
+      ownRenderPath(latest) ??
+      ownRenderPath(latest, "story") ??
+      ownRenderPath(row) ??
+      ownRenderPath(row, "story");
     if (path) await rm(dirname(path), { recursive: true, force: true });
     try {
       await context.queue.purge(id);

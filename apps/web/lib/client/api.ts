@@ -77,6 +77,9 @@ export interface ApiClient {
   startVideo(id: string, token: string): Promise<ReadingStateResponse>;
   startBook(id: string, token: string, part: StartBookRequest["part"]): Promise<ReadingStateResponse>;
   downloadVideo(id: string, token: string): Promise<Blob>;
+  /** 영상 B(내 인생 이야기) 시작·다시 시도 */
+  startStory(id: string, token: string): Promise<ReadingStateResponse>;
+  downloadStory(id: string, token: string): Promise<Blob>;
   deleteReading(id: string, token: string): Promise<void>;
 }
 
@@ -130,6 +133,14 @@ export function createApiClient(
     },
     async downloadVideo(id, token) {
       const response = await send(path(id, "/video"), { method: "GET", headers: auth(token) });
+      return response.blob();
+    },
+    async startStory(id, token) {
+      const response = await send(path(id, "/story"), { method: "POST", headers: auth(token) });
+      return (await response.json()) as ReadingStateResponse;
+    },
+    async downloadStory(id, token) {
+      const response = await send(path(id, "/story"), { method: "GET", headers: auth(token) });
       return response.blob();
     },
     async deleteReading(id, token) {

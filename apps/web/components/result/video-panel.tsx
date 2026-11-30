@@ -80,10 +80,10 @@ export function VideoPanel({ video, starting, error, onStart, onDownload, availa
       className="scroll-mt-4 rounded-3xl border border-line bg-surface p-5"
     >
       <h2 id="video-title" className="text-xl font-semibold">
-        짧은 영상
+        나의 사주 여행
       </h2>
       <p className="mt-1 leading-relaxed text-muted">
-        카드 내용을 캐릭터와 그림, 자막으로 엮은 1분 안쪽의 세로 영상이에요. 고민 글은 영상에 넣지 않아요.
+        카드 내용을 캐릭터와 그림, 자막으로 엮은 1분 안쪽의 세로 영상이에요. 고민 글은 이 영상에 넣지 않아요.
       </p>
 
       {!available && (

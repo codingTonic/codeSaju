@@ -11,4 +11,10 @@ export {
 export { SCENE_COMPONENTS, type SceneProps } from "./scenes/index.tsx";
 export { HelpCard } from "./scenes/meeting.tsx";
 export { ElementSprite } from "./sprites.tsx";
+export {
+  BookStory,
+  type BookStoryProps,
+  calculateBookStoryMetadata,
+  StoryFrame,
+} from "./story/BookStory.tsx";
 export { VideoFrame, type VideoFrameProps } from "./VideoFrame.tsx";

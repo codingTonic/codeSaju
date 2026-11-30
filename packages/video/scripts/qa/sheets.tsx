@@ -5,10 +5,14 @@ import { AbsoluteFill, type CalculateMetadataFunction } from "remotion";
 import { CHARACTERS, Character, type Expression } from "../../src/composition/characters/index.tsx";
 import { loadVideoFonts } from "../../src/composition/fonts.ts";
 import { ElementSprite } from "../../src/composition/sprites.tsx";
+import { StoryFrame } from "../../src/composition/story/BookStory.tsx";
+import { loadStoryFonts } from "../../src/composition/story/text.tsx";
+import { storyTimeline } from "../../src/composition/story/timeline.ts";
 import { COLORS, ELEMENT_WORDS, FONT_FAMILY } from "../../src/composition/theme.ts";
 import { middleFrame, sceneTimeline } from "../../src/composition/timeline.ts";
 import { VideoFrame } from "../../src/composition/VideoFrame.tsx";
 import { VIDEO_HEIGHT, VIDEO_WIDTH, type VideoProps } from "../../src/props.ts";
+import type { StoryVideoProps } from "../../src/story-props.ts";
 
 export const SHEET = { columns: 5, scale: 0.3, gap: 24, label: 56 } as const;
 const CELL_W = VIDEO_WIDTH * SHEET.scale;
@@ -108,6 +112,52 @@ export function CharacterSheet() {
           </g>
         ))}
       </svg>
+    </AbsoluteFill>
+  );
+}
+
+// ── 영상 B(P23) 밀착 인화 ──────────────────────────────────────
+
+export type StoryContactSheetProps = { video: StoryVideoProps };
+
+export const calculateStoryContactSheet: CalculateMetadataFunction<StoryContactSheetProps> = ({ props }) => ({
+  ...contactSheetSize(props.video.scenes.length),
+  durationInFrames: 1,
+});
+
+/** 장면마다 자막이 다 나온 뒤(본편의 70%) 프레임을 모은다. */
+export function StoryContactSheet({ video }: StoryContactSheetProps) {
+  useState(() => loadStoryFonts(video));
+  const windows = storyTimeline(video);
+  return (
+    <AbsoluteFill style={{ backgroundColor: "#202323", fontFamily: FONT_FAMILY }}>
+      {windows.map((window, index) => {
+        const col = index % SHEET.columns;
+        const row = Math.floor(index / SHEET.columns);
+        const left = SHEET.gap + col * (CELL_W + SHEET.gap);
+        const top = SHEET.gap + row * (CELL_H + SHEET.label + SHEET.gap);
+        const frame = window.from + Math.floor((window.to - window.from) * 0.7);
+        return (
+          <div key={window.scene.id} style={{ position: "absolute", left, top, width: CELL_W }}>
+            <div style={{ height: SHEET.label, color: COLORS.text, fontSize: 24, fontWeight: 700 }}>
+              {`${index + 1}. ${window.scene.id} · ${window.scene.visual}/${window.scene.action} · ${window.scene.seconds}s`}
+            </div>
+            <div style={{ position: "relative", width: CELL_W, height: CELL_H, overflow: "hidden" }}>
+              <div
+                style={{
+                  position: "absolute",
+                  width: VIDEO_WIDTH,
+                  height: VIDEO_HEIGHT,
+                  transform: `scale(${SHEET.scale})`,
+                  transformOrigin: "top left",
+                }}
+              >
+                <StoryFrame video={video} frame={frame} windows={windows} />
+              </div>
+            </div>
+          </div>
+        );
+      })}
     </AbsoluteFill>
   );
 }

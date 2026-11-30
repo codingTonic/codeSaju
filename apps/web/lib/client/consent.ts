@@ -73,19 +73,20 @@ function withObject(items: string[]): string {
  * - 서버: 별명·생년월일·시각·성별·고민(종류·글) — 사주를 다시 계산하고, 책에서 고민 글을 쓰려고 한 번에 보낸다.
  * - 영상 AI: 계산 결과와 고민 종류만(@paseo/writer videoPrompt — 별명·고민 글 없음).
  * - 책 AI: 계산 결과·별명·고민 종류·고민 글(고민 글은 기본편 호출에만, 심화편에는 보내지 않음).
+ * - 영상 B(내 인생 이야기, P23) AI: 다 쓴 책에서 코드가 고른 문장 몇 개뿐(@paseo/writer storyPrompt — 새 입력 없음).
  */
 export function consentCopy(intent: ConsentIntent, concern: ConcernShape): ConsentCopy {
   const kind = concern !== "none" ? ["고민 종류"] : [];
   const text = concern === "text" ? ["고민 글"] : [];
   const server = `${join(["별명", "생년월일·태어난 시각·성별", ...kind, ...text])}. 생년월일과 시각은 서버에서 사주를 다시 계산하는 데만 써요.${
-    concern === "text" ? " 고민 글은 책에만 쓰고 영상에는 쓰지 않아요." : ""
+    concern === "text" ? " 고민 글은 책에만 쓰고 '나의 사주 여행' 영상에는 쓰지 않아요." : ""
   }`;
   const videoItems = ["계산 결과(쉬운 말로 바꾼 것)", ...kind];
   const bookItems = ["계산 결과(쉬운 말로 바꾼 것)", "별명", ...kind, ...text];
   const videoAi = `영상의 AI에는 ${join(videoItems)}만 보내요. 별명${concern === "text" ? "·고민 글" : ""}·생년월일·태어난 시각은 보내지 않아요.`;
   const bookAi = `책의 AI에는 ${withObject(bookItems)} 보내요. 생년월일과 태어난 시각은 보내지 않아요.${
     concern === "text" ? " 고민 글은 기본편을 쓸 때만 보내요." : ""
-  }`;
+  } 책이 완성되면 책에서 고른 문장 몇 개를 다시 AI에 보내 '내 인생 이야기' 영상의 자막으로 줄여요.`;
   if (intent === "video") {
     return {
       word: "영상",

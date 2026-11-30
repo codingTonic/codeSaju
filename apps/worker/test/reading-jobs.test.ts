@@ -6,9 +6,11 @@ import {
   deleteReading,
   getReading,
   insertReading,
+  patchReading,
   READING_BUDGET_LIMIT,
   type ReadingRow,
   requireEnv,
+  STORY_BUDGET_LIMIT,
   VIDEO_BUDGET_LIMIT,
 } from "@paseo/db";
 import { migrate } from "@paseo/db/migrate";
@@ -18,6 +20,7 @@ import type { ProviderFactory } from "../src/ai/provider.ts";
 import { scriptedProvider } from "../src/ai/scripted.ts";
 import { JOB_MESSAGES } from "../src/jobs/messages.ts";
 import { runReadingBook } from "../src/jobs/reading-book.ts";
+import { autoStartStory, runReadingStory } from "../src/jobs/reading-story.ts";
 import { runReadingVideo } from "../src/jobs/reading-video.ts";
 
 const url = requireEnv("TEST_DATABASE_URL");
@@ -89,8 +92,8 @@ afterAll(async () => {
 });
 
 describe("budget constant", () => {
-  it("matches the writer's per-reading budget (T14)", () => {
-    expect(READING_BUDGET_LIMIT).toBe(READING_BUDGET);
+  it("matches the writer's per-reading budget (T14) plus video B's own share (P23)", () => {
+    expect(READING_BUDGET_LIMIT).toBe(READING_BUDGET + STORY_BUDGET_LIMIT);
   });
 });
 
@@ -293,5 +296,106 @@ describe("reading.book", () => {
     const after = await row(id);
     expect(after.videoBudgetSpent).toBe(VIDEO_BUDGET_LIMIT);
     expect(after.budgetSpent).toBe(VIDEO_BUDGET_LIMIT + requests());
+  });
+});
+
+describe("reading.story (영상 B)", () => {
+  it("waits for the basic book, then plans from the book only and hands the plan to the renderer", async () => {
+    const id = await reading({ kind: "love", text: "요즘 연락이 뜸해져서 마음이 쓰여요" });
+    const { factory, requests } = counting();
+    const { deps: d, renders } = deps(factory);
+    expect(await runReadingStory(d, id)).toBe("waiting");
+    expect((await row(id)).story).toMatchObject({ status: "failed", error: JOB_MESSAGES.storyNeedsBook });
+
+    expect(await runReadingBook(d, id, "basic")).toBe("done");
+    const bookCalls = requests();
+    expect(await runReadingStory(d, id)).toBe("rendering");
+    const after = await row(id);
+    expect(after.story.status).toBe("running");
+    expect(after.story.stage).toBe("rendering");
+    const next = after.story.next;
+    if (!next) throw new Error("story plan missing");
+    expect(next.source.parts).toEqual(["basic"]);
+    expect(next.props.kind).toBe("book_story");
+    expect(next.props.scenes.length).toBeGreaterThanOrEqual(5);
+    expect(next.props.scenes.length).toBeLessThanOrEqual(8);
+    // 영상 B 호출은 자기 몫에서만 센다
+    expect(after.storyBudgetSpent).toBe(requests() - bookCalls);
+    expect(after.storyBudgetSpent).toBeLessThanOrEqual(STORY_BUDGET_LIMIT);
+    expect(renders).toEqual([id]);
+    // 자막의 원문은 모두 책 문장이다(원문 위치 기록)
+    const plan = next.plan as { scenes: { sources: { text: string }[] }[] };
+    const bookText = JSON.stringify(after.bookBasic.result);
+    for (const scene of plan.scenes)
+      for (const source of scene.sources) expect(bookText).toContain(source.text.slice(0, 12));
+    // 영상 입력에는 생년월일·고민 글이 없다
+    const text = JSON.stringify(next.props);
+    for (const secret of ["1990", "연락이 뜸해"]) expect(text).not.toContain(secret);
+
+    // 같은 책으로 다시 돌리면 계획을 다시 쓰지 않고 렌더만 다시 넣는다(중복 방지)
+    const spent = requests();
+    expect(await runReadingStory(d, id)).toBe("rendering");
+    expect(requests()).toBe(spent);
+    expect(renders).toEqual([id, id]);
+  });
+
+  it("is deterministic for the same book", async () => {
+    const make = async () => {
+      const id = await reading({ kind: "money", text: null });
+      const { factory } = counting();
+      const { deps: d } = deps(factory);
+      expect(await runReadingBook(d, id, "basic")).toBe("done");
+      expect(await runReadingStory(d, id)).toBe("rendering");
+      const { next } = (await row(id)).story;
+      return { scenes: next?.props.scenes, hash: next?.source.bookHash };
+    };
+    const [a, b] = [await make(), await make()];
+    expect(a.hash).toBe(b.hash);
+    expect(a.scenes).toEqual(b.scenes);
+  });
+
+  it("auto-starts once after the book and leaves the book and video A untouched on failure", async () => {
+    const id = await reading();
+    const { factory } = counting();
+    const { deps: d } = deps(factory);
+    const queued: string[] = [];
+    const enqueue = async (readingId: string) => queued.push(readingId);
+    expect(await autoStartStory(d, id, enqueue)).toBe(false); // 책이 없으면 넣지 않는다
+    expect(await runReadingBook(d, id, "basic")).toBe("done");
+    expect(await autoStartStory(d, id, enqueue)).toBe(true);
+    expect(await autoStartStory(d, id, enqueue)).toBe(false); // 이미 대기 중
+    expect(queued).toEqual([id]);
+    expect((await row(id)).story.status).toBe("queued");
+
+    // 공급자가 없으면 실패 — 책·영상 A 상태는 그대로
+    const before = await row(id);
+    const { deps: none } = deps(() => null);
+    expect(await runReadingStory(none, id)).toBe("failed");
+    const after = await row(id);
+    expect(after.story).toMatchObject({ status: "failed", error: JOB_MESSAGES.unavailable });
+    expect(after.bookBasic).toEqual(before.bookBasic);
+    expect(after.video).toEqual(before.video);
+  });
+
+  it("keeps the shown version while a newer book is planned, and fails with the budget message", async () => {
+    const id = await reading();
+    const { factory } = counting();
+    const { deps: d } = deps(factory);
+    expect(await runReadingBook(d, id, "basic")).toBe("done");
+    expect(await runReadingStory(d, id)).toBe("rendering");
+    const planned = await row(id);
+    // 렌더가 끝난 것처럼 지금 판으로 올린다
+    await patchReading(database.db, id, {
+      storyRenderPath: `/tmp/${id}/0123456789abcdef.mp4`,
+      story: { ...planned.story, status: "done", stage: null, current: planned.story.next, next: null },
+    });
+    await database.sql`update readings set budget_spent = budget_spent + ${STORY_BUDGET_LIMIT}, story_budget_spent = ${STORY_BUDGET_LIMIT} where id = ${id}`;
+    expect(await runReadingBook(d, id, "deep")).toBe("done");
+    expect(await runReadingStory(d, id)).toBe("failed");
+    const after = await row(id);
+    expect(after.story.error).toBe(JOB_MESSAGES.budget);
+    // 예전 판은 그대로 보인다
+    expect(after.story.current?.source.parts).toEqual(["basic"]);
+    expect(after.storyRenderPath).not.toBeNull();
   });
 });

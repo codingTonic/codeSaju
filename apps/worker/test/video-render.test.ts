@@ -16,7 +16,7 @@ import {
 } from "@paseo/db";
 import { migrate } from "@paseo/db/migrate";
 import { purgeReadingJobs } from "@paseo/db/queue";
-import type { VideoProps } from "@paseo/video";
+import type { StoryVideoProps, VideoProps } from "@paseo/video";
 import { ensureRenderBrowser, probeVideo } from "@paseo/video/render";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createBoss } from "../src/boss.ts";
@@ -103,7 +103,7 @@ describe("video.render job", () => {
     const jobId = await enqueueVideoRender(boss, id);
     const job = await waitForJob(jobId as string);
     // 작업 기록에는 풀이 id만 있다(영상 입력은 풀이 줄에서 읽었다)
-    expect(job.data).toEqual({ readingId: id });
+    expect(job.data).toEqual({ readingId: id, kind: "short" });
     expect(job.state).toBe("completed");
     const output = job.output as VideoRenderResult;
     expect(output.path.startsWith(join(renderDir, id))).toBe(true);
@@ -123,6 +123,58 @@ describe("video.render job", () => {
     );
     expect(left?.n).toBe(0);
   }, 180_000);
+
+  it("renders video B (story) from the new version, promotes it, and removes the replaced file", async () => {
+    const id = await reading();
+    const version = (label: string, parts: ("basic" | "deep")[]) => ({
+      props: { label } as unknown as StoryVideoProps,
+      plan: { label },
+      source: { parts, bookHash: label.padEnd(32, "0") },
+    });
+    await patchReading(database.db, id, {
+      story: {
+        status: "running",
+        stage: "rendering",
+        current: null,
+        next: version("story-a", ["basic"]),
+        error: null,
+      },
+    });
+    const first = await waitForJob((await enqueueVideoRender(boss, id, "story")) as string);
+    expect(first.data).toEqual({ readingId: id, kind: "story" });
+    expect(first.state).toBe("completed");
+    const firstPath = (first.output as VideoRenderResult).path;
+    let row = await getReading(database.db, id, new Date());
+    expect(row?.storyRenderPath).toBe(firstPath);
+    expect(row?.story).toMatchObject({ status: "done", stage: null, next: null, error: null });
+    expect(row?.story.current?.source.parts).toEqual(["basic"]);
+    // 영상 A 상태는 건드리지 않는다
+    expect(row?.video.status).toBe("idle");
+    expect(row?.renderPath).toBeNull();
+
+    // 같은 판으로 렌더 작업이 또 들어와도(중복) 그릴 것이 없다
+    const duplicate = await waitForJob((await enqueueVideoRender(boss, id, "story")) as string);
+    expect(duplicate.output).toBeNull();
+
+    // 심화편으로 새 판 → 그린 뒤 지금 판으로 올리고 예전 파일은 지운다
+    await patchReading(database.db, id, {
+      story: {
+        status: "running",
+        stage: "rendering",
+        current: row?.story.current ?? null,
+        next: version("story-b", ["basic", "deep"]),
+        error: null,
+      },
+    });
+    const second = await waitForJob((await enqueueVideoRender(boss, id, "story")) as string);
+    const secondPath = (second.output as VideoRenderResult).path;
+    expect(secondPath).not.toBe(firstPath);
+    row = await getReading(database.db, id, new Date());
+    expect(row?.storyRenderPath).toBe(secondPath);
+    expect(row?.story.current?.source.parts).toEqual(["basic", "deep"]);
+    expect(existsSync(secondPath)).toBe(true);
+    expect(existsSync(firstPath)).toBe(false);
+  }, 240_000);
 
   it("skips a reading that no longer exists and leaves no file", async () => {
     const id = newReadingId();

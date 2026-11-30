@@ -15,6 +15,13 @@
       "when": 1795927549655,
       "tag": "0001_video_budget",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796047858605,
+      "tag": "0002_story_video",
+      "breakpoints": true
     }
   ]
 }

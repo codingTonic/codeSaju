@@ -4,6 +4,7 @@ import { type Database, requireEnv } from "@paseo/db";
 import {
   createProducerBoss,
   enqueueReadingBook,
+  enqueueReadingStory,
   enqueueReadingVideo,
   ensureReadingQueues,
   purgeReadingJobs,
@@ -15,7 +16,9 @@ import { configFromEnv, type ServerConfig } from "./config";
 export interface JobQueue {
   startVideo(readingId: string): Promise<unknown>;
   startBook(readingId: string, part: "basic" | "deep"): Promise<unknown>;
-  /** 이 풀이의 작업 기록을 세 큐(영상 자막·책·렌더)에서 모두 지운다(풀이를 지울 때) */
+  /** 영상 B(내 인생 이야기) 계획 작업 */
+  startStory(readingId: string): Promise<unknown>;
+  /** 이 풀이의 작업 기록을 네 큐(영상 A 자막·책·영상 B 계획·렌더)에서 모두 지운다(풀이를 지울 때) */
   purge(readingId: string): Promise<unknown>;
 }
 
@@ -48,6 +51,7 @@ function producerBoss(): Promise<PgBoss> {
 const bossQueue: JobQueue = {
   startVideo: async (readingId) => enqueueReadingVideo(await producerBoss(), readingId),
   startBook: async (readingId, part) => enqueueReadingBook(await producerBoss(), readingId, part),
+  startStory: async (readingId) => enqueueReadingStory(await producerBoss(), readingId),
   purge: async (readingId) => purgeReadingJobs(await producerBoss(), readingId),
 };
 

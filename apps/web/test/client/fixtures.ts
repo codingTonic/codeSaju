@@ -60,8 +60,17 @@ export function readingState(patch: Partial<ReadingStateResponse> = {}): Reading
       concernText: BODY.concernText,
     },
     video: { status: "idle", stage: null, props: null, fileReady: false, error: null },
+    story: {
+      status: "idle",
+      stage: null,
+      props: null,
+      fileReady: false,
+      error: null,
+      sourceParts: [],
+      updating: false,
+    },
     book: { basic: idlePart, deep: idlePart },
-    budget: { spent: 0, limit: 10 },
+    budget: { spent: 0, limit: 14 },
     ...patch,
   };
 }

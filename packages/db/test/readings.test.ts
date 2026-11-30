@@ -25,6 +25,7 @@ import {
   requireEnv,
   STALE_QUEUED_MS,
   STALE_RUNNING_MS,
+  STORY_BUDGET_LIMIT,
   takeDailyQuota,
   tokenMatches,
   updateReadingIf,
@@ -143,7 +144,7 @@ describe("patchReading · addBudgetSpent · deleteReading", () => {
     expect(await addBudgetSpent(db, id, 2)).toBe(3);
     expect((await getReading(db, id, new Date()))?.bookBasic.status).toBe("running");
 
-    expect(await deleteReading(db, id)).toEqual({ renderPath: null });
+    expect(await deleteReading(db, id)).toEqual({ renderPath: null, storyRenderPath: null });
     expect(await patchReading(db, id, { renderPath: "/tmp/x.mp4" })).toBe(false);
     expect(await addBudgetSpent(db, id)).toBeNull();
     expect(await getReading(db, id, new Date())).toBeNull();
@@ -151,9 +152,10 @@ describe("patchReading · addBudgetSpent · deleteReading", () => {
   });
 });
 
-describe("budget layers (video 2, book 8, total 10)", () => {
+describe("budget layers (video 2, book 8, story 4, total 14)", () => {
   it("keeps the book's share when the video is retried, and the video's share when the book runs long", async () => {
-    expect(VIDEO_BUDGET_LIMIT + BOOK_BUDGET_LIMIT).toBe(READING_BUDGET_LIMIT);
+    expect(VIDEO_BUDGET_LIMIT + BOOK_BUDGET_LIMIT + STORY_BUDGET_LIMIT).toBe(READING_BUDGET_LIMIT);
+    expect(BOOK_BUDGET_LIMIT).toBe(8);
     const { id } = await make();
     expect(await addBudgetSpent(db, id, 2, "video")).toBe(2);
     let row = await getReading(db, id, new Date());
@@ -163,9 +165,23 @@ describe("budget layers (video 2, book 8, total 10)", () => {
     row = await getReading(db, id, new Date());
     expect(row?.videoBudgetSpent).toBe(2);
     expect(row && remainingBudget(row, "book")).toBe(1);
-    // 전체 상한도 함께 본다(옛 줄처럼 영상 몫이 기록되지 않았어도 10을 넘지 않는다)
-    expect(remainingBudget({ budgetSpent: 10, videoBudgetSpent: 0 }, "video")).toBe(0);
-    expect(remainingBudget({ budgetSpent: 12, videoBudgetSpent: 0 }, "book")).toBe(0);
+    // 전체 상한도 함께 본다(옛 줄처럼 영상 몫이 기록되지 않았어도 넘지 않는다)
+    expect(remainingBudget({ budgetSpent: 14, videoBudgetSpent: 0, storyBudgetSpent: 0 }, "video")).toBe(0);
+    expect(remainingBudget({ budgetSpent: 12, videoBudgetSpent: 0, storyBudgetSpent: 0 }, "book")).toBe(0);
+  });
+
+  it("gives the story video its own share that the book cannot use up (P23)", async () => {
+    const { id } = await make();
+    expect(await addBudgetSpent(db, id, 8)).toBe(8);
+    let row = await getReading(db, id, new Date());
+    expect(row && remainingBudget(row, "book")).toBe(0);
+    expect(row && remainingBudget(row, "story")).toBe(STORY_BUDGET_LIMIT);
+    expect(await addBudgetSpent(db, id, 3, "story")).toBe(11);
+    row = await getReading(db, id, new Date());
+    expect(row?.storyBudgetSpent).toBe(3);
+    expect(row && remainingBudget(row, "story")).toBe(1);
+    expect(row && remainingBudget(row, "book")).toBe(0);
+    expect(row && remainingBudget(row, "video")).toBe(2);
   });
 });
 
@@ -219,7 +235,11 @@ describe("retention", () => {
     await patchReading(db, old.id, { renderPath: `/renders/${old.id}/0123456789abcdef.mp4` });
     const fresh = await make();
     const deleted = await deleteExpiredReadings(db, new Date());
-    expect(deleted).toContainEqual({ id: old.id, renderPath: `/renders/${old.id}/0123456789abcdef.mp4` });
+    expect(deleted).toContainEqual({
+      id: old.id,
+      renderPath: `/renders/${old.id}/0123456789abcdef.mp4`,
+      storyRenderPath: null,
+    });
     expect(deleted.map((d) => d.id)).not.toContain(fresh.id);
     const live = await liveReadingIds(db, [old.id, fresh.id, "bad id"], new Date());
     expect([...live]).toEqual([fresh.id]);

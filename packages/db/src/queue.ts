@@ -6,6 +6,8 @@ import { READING_ID_PATTERN } from "./readings.ts";
 
 export const READING_VIDEO_QUEUE = "reading.video";
 export const READING_BOOK_QUEUE = "reading.book";
+/** 영상 B(P23): 완성된 책에서 장면·자막을 고르고 검증한 뒤 video.render(kind story)에 넘긴다 */
+export const READING_STORY_QUEUE = "reading.story";
 export const VIDEO_RENDER_QUEUE = "video.render";
 
 export type BookPart = "basic" | "deep";
@@ -19,9 +21,20 @@ export interface ReadingBookJob {
   part: BookPart;
 }
 
-/** 렌더 작업 입력: 풀이 id만. 영상 입력(VideoProps)은 worker가 실행할 때 readings.video.props에서 읽는다. */
+export interface ReadingStoryJob {
+  readingId: string;
+}
+
+/** 렌더할 영상: short = 영상 A(사주 여행, readings.video), story = 영상 B(내 인생 이야기, readings.story) */
+export type RenderKind = "short" | "story";
+
+/**
+ * 렌더 작업 입력: 풀이 id와 영상 종류만. 영상 입력은 worker가 실행할 때 풀이 줄(video.props · story.next/current)에서 읽는다.
+ * kind가 없으면 short(P22 이전에 넣은 작업과 같은 뜻).
+ */
 export interface VideoRenderJob {
   readingId: string;
+  kind?: RenderKind;
 }
 
 export const READING_QUEUE_OPTIONS = {
@@ -56,9 +69,9 @@ export async function ensureVideoRenderQueue(boss: PgBoss): Promise<void> {
   } else await boss.updateQueue(VIDEO_RENDER_QUEUE, VIDEO_RENDER_QUEUE_OPTIONS);
 }
 
-/** 풀이 작업 큐 셋(영상 자막·책·렌더)을 만들거나(있으면 그대로) 설정을 맞춘다. */
+/** 풀이 작업 큐(영상 A 자막·책·영상 B 계획·렌더)를 만들거나(있으면 그대로) 설정을 맞춘다. */
 export async function ensureReadingQueues(boss: PgBoss): Promise<void> {
-  for (const name of [READING_VIDEO_QUEUE, READING_BOOK_QUEUE]) {
+  for (const name of [READING_VIDEO_QUEUE, READING_BOOK_QUEUE, READING_STORY_QUEUE]) {
     if (!(await boss.getQueue(name))) await boss.createQueue(name, QUEUE_DEFINITION);
     else await boss.updateQueue(name, READING_QUEUE_OPTIONS);
   }
@@ -81,16 +94,31 @@ export function enqueueReadingBook(boss: PgBoss, readingId: string, part: BookPa
   });
 }
 
-/** 렌더 작업을 넣는다. 돌려주는 값은 작업 id(넣지 못하면 null). */
-export function enqueueVideoRender(boss: PgBoss, readingId: string): Promise<string | null> {
+/** 영상 B 계획 작업을 넣는다(같은 풀이는 대기·진행 중 하나씩). */
+export function enqueueReadingStory(boss: PgBoss, readingId: string): Promise<string | null> {
   assertId(readingId);
-  return boss.send(VIDEO_RENDER_QUEUE, { readingId } satisfies VideoRenderJob);
+  return boss.send(READING_STORY_QUEUE, { readingId } satisfies ReadingStoryJob, { singletonKey: readingId });
 }
 
-export const READING_QUEUES = [READING_VIDEO_QUEUE, READING_BOOK_QUEUE, VIDEO_RENDER_QUEUE] as const;
+/** 렌더 작업을 넣는다. 돌려주는 값은 작업 id(넣지 못하면 null). 같은 입력이면 같은 파일이라 두 번 들어와도 한 번만 그린다. */
+export function enqueueVideoRender(
+  boss: PgBoss,
+  readingId: string,
+  kind: RenderKind = "short",
+): Promise<string | null> {
+  assertId(readingId);
+  return boss.send(VIDEO_RENDER_QUEUE, { readingId, kind } satisfies VideoRenderJob);
+}
+
+export const READING_QUEUES = [
+  READING_VIDEO_QUEUE,
+  READING_BOOK_QUEUE,
+  READING_STORY_QUEUE,
+  VIDEO_RENDER_QUEUE,
+] as const;
 
 /**
- * 한 풀이의 작업 기록을 세 큐에서 모두 지운다(대기·진행·끝난 기록 모두). 지운 수를 돌려준다.
+ * 한 풀이의 작업 기록을 네 큐에서 모두 지운다(대기·진행·끝난 기록 모두). 지운 수를 돌려준다.
  * 진행 중이던 작업은 풀이가 지워진 것을 보고 스스로 멈춘다(렌더는 지움 감시, 글쓰기는 예산 기록이 실패).
  */
 export async function purgeReadingJobs(boss: PgBoss, readingId: string): Promise<number> {

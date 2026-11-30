@@ -15,11 +15,12 @@ export function nextDelay(attempt: number): number {
 
 const ACTIVE = new Set(["queued", "running"]);
 
-/** 아직 끝나지 않은 작업이 있는지(영상·기본편·심화편 중 하나라도). */
+/** 아직 끝나지 않은 작업이 있는지(영상 A·영상 B·기본편·심화편 중 하나라도). */
 export function hasActiveJob(state: ReadingStateResponse | null): boolean {
   if (!state) return false;
   return (
     ACTIVE.has(state.video.status) ||
+    ACTIVE.has(state.story.status) ||
     ACTIVE.has(state.book.basic.status) ||
     ACTIVE.has(state.book.deep.status)
   );
@@ -27,7 +28,7 @@ export function hasActiveJob(state: ReadingStateResponse | null): boolean {
 
 /** 진행 지문: 단계·장 상태·파일 준비가 바뀌면 달라진다(같으면 간격을 늘린다). */
 export function progressKey(state: ReadingStateResponse): string {
-  const { video, book } = state;
+  const { video, story, book } = state;
   const part = (p: ReadingStateResponse["book"]["basic"]) =>
     `${p.status}:${p.chapters.map((c) => `${c.id}=${c.status}`).join(",")}`;
   return [
@@ -35,6 +36,10 @@ export function progressKey(state: ReadingStateResponse): string {
     video.stage ?? "-",
     video.props ? "p" : "-",
     video.fileReady ? "f" : "-",
+    story.status,
+    story.stage ?? "-",
+    story.props ? story.sourceParts.join("+") : "-",
+    story.fileReady ? "f" : "-",
     part(book.basic),
     part(book.deep),
   ].join("|");

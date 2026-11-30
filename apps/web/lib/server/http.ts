@@ -11,6 +11,7 @@ export const ERROR_MESSAGES = {
   deepNeedsBasic: "기본편을 끝까지 쓴 뒤에 심화편을 쓸 수 있어요.",
   unavailable: "풀이를 쓸 준비가 아직 안 됐어요. 운영자에게 알려주세요.",
   videoNotReady: "영상이 아직 준비되지 않았어요.",
+  storyNeedsBook: "책 기본편이 완성된 뒤에 '내 인생 이야기' 영상을 만들 수 있어요.",
   internal: "잠시 문제가 생겼어요. 잠시 뒤에 다시 시도해주세요.",
 } as const;
 

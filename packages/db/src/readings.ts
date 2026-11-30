@@ -3,21 +3,32 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, type Column, eq, gt, inArray, lte, or, sql } from "drizzle-orm";
 import type { Database } from "./index.ts";
-import { type ReadingRow, readings, type StoredBookPart, type StoredVideo } from "./schema.ts";
+import {
+  type ReadingRow,
+  readings,
+  type StoredBookPart,
+  type StoredStory,
+  type StoredVideo,
+} from "./schema.ts";
 
 export type Db = Database["db"];
 
 /** 풀이 보관 기간(04 2.3) */
 export const READING_TTL_MS = 24 * 60 * 60_000;
-/** 풀이 하나의 AI 요청 상한(T14). @paseo/writer READING_BUDGET과 같은 값(worker 테스트가 맞춰 본다) */
-export const READING_BUDGET_LIMIT = 10;
+/**
+ * 풀이 하나의 AI 요청 상한(T14). 영상 A·책 몫의 합(10)은 @paseo/writer READING_BUDGET과 같다(worker 테스트가 맞춰 본다).
+ * P23: 영상 B(책 기반 이야기) 몫 4를 따로 더했다 — 한 판에 최대 2번(쓰기 + 고치기), 심화편이 끝나 다시 만드는 판까지.
+ */
+export const READING_BUDGET_LIMIT = 14;
 /**
  * 층별 몫(03 C14가 남긴 선택지, 리뷰 Fable A3): 영상 자막은 호출 하나에 최대 2번 시도라 2, 나머지 8은 책(기본편·심화편)이 쓴다.
  * 영상을 여러 번 다시 만들어도 책 몫이 줄지 않아, 심화편 도중 실패해도 이어서 쓸 여유가 남는다.
  */
 export const VIDEO_BUDGET_LIMIT = 2;
-export const BOOK_BUDGET_LIMIT = READING_BUDGET_LIMIT - VIDEO_BUDGET_LIMIT;
-export type BudgetLayer = "video" | "book";
+/** 영상 B 몫(P23): 판 하나에 최대 2번, 기본편 판과 심화편 판 */
+export const STORY_BUDGET_LIMIT = 4;
+export const BOOK_BUDGET_LIMIT = READING_BUDGET_LIMIT - VIDEO_BUDGET_LIMIT - STORY_BUDGET_LIMIT;
+export type BudgetLayer = "video" | "book" | "story";
 /** 풀이 id 모양: 16바이트 URL-safe base64 */
 export const READING_ID_PATTERN = /^[A-Za-z0-9_-]{22}$/;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -93,14 +104,16 @@ export async function findReadingByToken(
 
 /** 이 층이 더 쓸 수 있는 AI 요청 수: 층 몫과 전체 상한 가운데 작은 쪽(0 아래로 내려가지 않음). */
 export function remainingBudget(
-  row: Pick<ReadingRow, "budgetSpent" | "videoBudgetSpent">,
+  row: Pick<ReadingRow, "budgetSpent" | "videoBudgetSpent" | "storyBudgetSpent">,
   layer: BudgetLayer,
 ): number {
   const total = READING_BUDGET_LIMIT - row.budgetSpent;
   const own =
     layer === "video"
       ? VIDEO_BUDGET_LIMIT - row.videoBudgetSpent
-      : BOOK_BUDGET_LIMIT - (row.budgetSpent - row.videoBudgetSpent);
+      : layer === "story"
+        ? STORY_BUDGET_LIMIT - row.storyBudgetSpent
+        : BOOK_BUDGET_LIMIT - (row.budgetSpent - row.videoBudgetSpent - row.storyBudgetSpent);
   return Math.max(0, Math.min(total, own));
 }
 
@@ -109,6 +122,8 @@ export interface ReadingPatch {
   bookBasic?: StoredBookPart;
   bookDeep?: StoredBookPart;
   renderPath?: string | null;
+  story?: StoredStory;
+  storyRenderPath?: string | null;
 }
 
 /** 바꾸는 상태마다 updatedAt을 붙인다(멈춘 작업 찾기용). */
@@ -118,6 +133,7 @@ function stamped(patch: ReadingPatch, now: Date): ReadingPatch {
   if (patch.video) out.video = { ...patch.video, updatedAt };
   if (patch.bookBasic) out.bookBasic = { ...patch.bookBasic, updatedAt };
   if (patch.bookDeep) out.bookDeep = { ...patch.bookDeep, updatedAt };
+  if (patch.story) out.story = { ...patch.story, updatedAt };
   return out;
 }
 
@@ -173,19 +189,23 @@ export async function addBudgetSpent(
     .set({
       budgetSpent: sql`${readings.budgetSpent} + ${calls}`,
       ...(layer === "video" ? { videoBudgetSpent: sql`${readings.videoBudgetSpent} + ${calls}` } : {}),
+      ...(layer === "story" ? { storyBudgetSpent: sql`${readings.storyBudgetSpent} + ${calls}` } : {}),
     })
     .where(eq(readings.id, id))
     .returning({ spent: readings.budgetSpent });
   return row?.spent ?? null;
 }
 
-/** 풀이를 지운다(이 풀이 지우기). 지운 줄의 렌더 경로를 돌려준다(파일은 부르는 쪽이 지움). 없으면 null. */
-export async function deleteReading(db: Db, id: string): Promise<{ renderPath: string | null } | null> {
+/** 풀이를 지운다(이 풀이 지우기). 지운 줄의 렌더 경로(영상 A·B)를 돌려준다(파일은 부르는 쪽이 지움). 없으면 null. */
+export async function deleteReading(
+  db: Db,
+  id: string,
+): Promise<{ renderPath: string | null; storyRenderPath: string | null } | null> {
   if (!READING_ID_PATTERN.test(id)) return null;
   const [row] = await db
     .delete(readings)
     .where(eq(readings.id, id))
-    .returning({ renderPath: readings.renderPath });
+    .returning({ renderPath: readings.renderPath, storyRenderPath: readings.storyRenderPath });
   return row ?? null;
 }
 
@@ -193,11 +213,12 @@ export async function deleteReading(db: Db, id: string): Promise<{ renderPath: s
 export async function deleteExpiredReadings(
   db: Db,
   now: Date,
-): Promise<{ id: string; renderPath: string | null }[]> {
-  return db
-    .delete(readings)
-    .where(lte(readings.expiresAt, now))
-    .returning({ id: readings.id, renderPath: readings.renderPath });
+): Promise<{ id: string; renderPath: string | null; storyRenderPath: string | null }[]> {
+  return db.delete(readings).where(lte(readings.expiresAt, now)).returning({
+    id: readings.id,
+    renderPath: readings.renderPath,
+    storyRenderPath: readings.storyRenderPath,
+  });
 }
 
 /** 주어진 id 가운데 아직 있는(만료 전) 풀이 id. 렌더 폴더 정리에서 주인 없는 폴더를 찾는 데 쓴다. */
@@ -215,8 +236,8 @@ export async function liveReadingIds(db: Db, ids: readonly string[], now: Date):
 export const STALE_RUNNING_MS = 15 * 60_000;
 export const STALE_QUEUED_MS = 65 * 60_000;
 
-type PartKey = "video" | "bookBasic" | "bookDeep";
-const PART_KEYS: PartKey[] = ["video", "bookBasic", "bookDeep"];
+type PartKey = "video" | "bookBasic" | "bookDeep" | "story";
+const PART_KEYS: PartKey[] = ["video", "bookBasic", "bookDeep", "story"];
 
 function isStale(state: { status: string; updatedAt?: string }, createdAt: Date, now: Date): boolean {
   const limit =
@@ -238,7 +259,12 @@ export async function failStaleJobs(db: Db, now: Date, message: string): Promise
     .where(
       and(
         gt(readings.expiresAt, now),
-        or(active(readings.video), active(readings.bookBasic), active(readings.bookDeep)),
+        or(
+          active(readings.video),
+          active(readings.bookBasic),
+          active(readings.bookDeep),
+          active(readings.story),
+        ),
       ),
     );
   let changed = 0;
@@ -249,6 +275,8 @@ export async function failStaleJobs(db: Db, now: Date, message: string): Promise
         const state = row[key];
         if (!isStale(state, row.createdAt, now)) continue;
         if (key === "video") patch.video = { ...row.video, status: "failed", stage: null, error: message };
+        else if (key === "story")
+          patch.story = { ...row.story, status: "failed", stage: null, next: null, error: message };
         else patch[key] = { ...row[key], status: "failed", error: message };
         changed += 1;
       }

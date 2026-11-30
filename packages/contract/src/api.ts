@@ -1,7 +1,7 @@
 // 화면 ↔ 서버 API 형식. 권한 값은 헤더(Authorization: Bearer <token>)로만 보낸다 — URL에 넣지 않는다(04 문서 2.4).
 // 풀이는 만든 뒤 24시간 보관하고 지운다(04 문서 2.3). 틀린 토큰·없는 풀이·만료는 모두 404(존재 여부를 숨김).
 import type { BirthInput } from "@paseo/saju-core";
-import type { VideoProps } from "@paseo/video";
+import type { StoryVideoProps, VideoProps } from "@paseo/video";
 import type { ReadingRequestBody, ValidReading } from "./input.ts";
 
 /** POST /api/readings → 201 */
@@ -54,6 +54,25 @@ export interface VideoState {
   error: string | null;
 }
 
+/**
+ * 영상 B "내 인생 이야기"(P23). 완성된 책(기본편, 심화편이 있으면 함께)에서 장면과 자막을 골라 만든다. 책이 끝나면 자동으로 시작한다.
+ * planning(책에서 장면·자막 고르는 중) → rendering(그리는 중) → done. 심화편이 나중에 끝나면 그 내용을 더해 새로 만들고,
+ * 그동안(updating) 지금 영상은 그대로 볼 수 있다.
+ */
+export interface StoryState {
+  status: JobStatus;
+  stage: "planning" | "rendering" | null;
+  /** 브라우저 미리보기용(@remotion/player, BookStory). 지금 보여 줄 판 — MP4와 같은 판이다 */
+  props: StoryVideoProps | null;
+  /** MP4가 준비되면 true — GET /api/readings/:id/story 로 받는다 */
+  fileReady: boolean;
+  error: string | null;
+  /** 지금 판이 바탕으로 삼은 책 편 */
+  sourceParts: ("basic" | "deep")[];
+  /** 더 새 책(심화편)으로 다시 만드는 중이면 true — 그동안 지금 판을 그대로 보여 준다 */
+  updating: boolean;
+}
+
 export interface BookChapterView {
   id: string;
   title: string;
@@ -81,12 +100,17 @@ export interface ReadingStateResponse {
   /** 주인의 입력(P18 다시 보기용) */
   input: ReadingInputView;
   video: VideoState;
+  /** 영상 B(P23). 책이 끝나면 자동으로 만든다 */
+  story: StoryState;
   book: { basic: BookPartState; deep: BookPartState };
-  /** 풀이 하나당 AI 호출 상한(T14 — 영상 몫 2, 책 몫 8) */
+  /** 풀이 하나당 AI 호출 상한(T14 — 영상 A 몫 2, 책 몫 8, 영상 B 몫 4: P23) */
   budget: { spent: number; limit: number };
 }
 
-/** POST /api/readings/:id/video, POST /api/readings/:id/book (body: { part: "basic" | "deep" }) → 202 ReadingStateResponse */
+/**
+ * POST /api/readings/:id/video, POST /api/readings/:id/story(영상 B 다시 시도), POST /api/readings/:id/book
+ * (body: { part: "basic" | "deep" }) → 202 ReadingStateResponse
+ */
 export interface StartBookRequest {
   part: "basic" | "deep";
 }

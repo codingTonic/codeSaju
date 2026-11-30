@@ -8,9 +8,11 @@ import {
   deleteReading,
   getReading,
   IDLE_BOOK_PART,
+  IDLE_STORY,
   patchReading,
   READING_BUDGET_LIMIT,
   requireEnv,
+  STORY_BUDGET_LIMIT,
   VIDEO_BUDGET_LIMIT,
 } from "@paseo/db";
 import { migrate } from "@paseo/db/migrate";
@@ -27,6 +29,7 @@ const readingsRoute = await import("@/app/api/readings/route");
 const readingRoute = await import("@/app/api/readings/[id]/route");
 const videoRoute = await import("@/app/api/readings/[id]/video/route");
 const bookRoute = await import("@/app/api/readings/[id]/book/route");
+const storyRoute = await import("@/app/api/readings/[id]/story/route");
 
 // 이 파일 전용의 먼 날(한국 날짜 2998-03-01 낮)
 const NOW = new Date("2998-03-01T03:00:00Z");
@@ -37,6 +40,7 @@ const enqueued: string[] = [];
 const fakeQueue: JobQueue = {
   startVideo: async (id) => enqueued.push(`video:${id}`),
   startBook: async (id, part) => enqueued.push(`book:${part}:${id}`),
+  startStory: async (id) => enqueued.push(`story:${id}`),
   purge: async (id) => enqueued.push(`purge:${id}`),
 };
 const baseConfig: ServerConfig = {
@@ -95,6 +99,8 @@ const getState = (id: string, token: string) =>
   readingRoute.GET(new Request(at(id), authed(token)), params(id));
 const startVideo = (id: string, token: string) =>
   videoRoute.POST(new Request(at(id, "/video"), authed(token, { method: "POST" })), params(id));
+const startStory = (id: string, token: string) =>
+  storyRoute.POST(new Request(at(id, "/story"), authed(token, { method: "POST" })), params(id));
 const startBook = (id: string, token: string, payload: unknown) =>
   bookRoute.POST(
     new Request(
@@ -211,6 +217,15 @@ describe("GET /api/readings/:id", () => {
       referenceDate: DAY,
       input,
       video: { status: "idle", stage: null, props: null, fileReady: false, error: null },
+      story: {
+        status: "idle",
+        stage: null,
+        props: null,
+        fileReady: false,
+        error: null,
+        sourceParts: [],
+        updating: false,
+      },
       book: {
         basic: { status: "idle", chapters: [], error: null },
         deep: { status: "idle", chapters: [], error: null },
@@ -305,6 +320,7 @@ describe("POST /api/readings/:id/video", () => {
       {
         startVideo: async () => Promise.reject(new Error("down")),
         startBook: async () => null,
+        startStory: async () => null,
         purge: async () => null,
       },
     );
@@ -358,6 +374,45 @@ describe("POST /api/readings/:id/book", () => {
     expect((await startBook(id, token, { part: "all" })).status).toBe(422);
     expect((await startBook(id, token, { part: "basic", extra: 1 })).status).toBe(422);
     expect((await startBook(id, "x".repeat(43), { part: "nope" })).status).toBe(404);
+  });
+});
+
+describe("POST /api/readings/:id/story (영상 B)", () => {
+  it("waits for the basic book, then queues one job however many times it is asked", async () => {
+    const { id, token } = await create();
+    const early = await startStory(id, token);
+    expect(early.status).toBe(409);
+    expect((await errorOf(early)).message).toBe(
+      "책 기본편이 완성된 뒤에 '내 인생 이야기' 영상을 만들 수 있어요.",
+    );
+    await patchReading(getDatabase().db, id, { bookBasic: { ...IDLE_BOOK_PART, status: "done" } });
+    const first = await startStory(id, token);
+    expect(first.status).toBe(202);
+    expect(((await first.json()) as ReadingStateResponse).story.status).toBe("queued");
+    expect((await startStory(id, token)).status).toBe(202);
+    expect(enqueued).toEqual([`story:${id}`]);
+  });
+
+  it("retries a failure, refuses without its own budget, and 503s without a writer", async () => {
+    const { id, token } = await create();
+    const { db } = getDatabase();
+    await patchReading(db, id, {
+      bookBasic: { ...IDLE_BOOK_PART, status: "done" },
+      story: { ...IDLE_STORY, status: "failed", error: "x" },
+    });
+    configure({ writerAvailable: false });
+    expect((await startStory(id, token)).status).toBe(503);
+    configure();
+    await getDatabase()
+      .sql`update readings set budget_spent = ${STORY_BUDGET_LIMIT}, story_budget_spent = ${STORY_BUDGET_LIMIT} where id = ${id}`;
+    const refused = await startStory(id, token);
+    expect(refused.status).toBe(409);
+    expect((await errorOf(refused)).code).toBe("budget");
+    // 책 몫은 그대로 남아 있다(영상 B가 자기 몫을 다 써도 책은 쓸 수 있다)
+    expect((await startBook(id, token, { part: "deep" })).status).toBe(202);
+    await getDatabase().sql`update readings set budget_spent = 0, story_budget_spent = 0 where id = ${id}`;
+    expect((await startStory(id, token)).status).toBe(202);
+    expect(enqueued).toEqual([`book:deep:${id}`, `story:${id}`]);
   });
 });
 
@@ -442,7 +497,11 @@ describe("video download and delete", () => {
       ]);
       for (const row of before) {
         expect(Object.keys(row.data as object).sort()).toEqual(
-          row.name === queue.READING_BOOK_QUEUE ? ["part", "readingId"] : ["readingId"],
+          row.name === queue.READING_BOOK_QUEUE
+            ? ["part", "readingId"]
+            : row.name === queue.VIDEO_RENDER_QUEUE
+              ? ["kind", "readingId"]
+              : ["readingId"],
         );
       }
       expect(before.some((r) => r.state === "completed")).toBe(true);
@@ -456,6 +515,44 @@ describe("video download and delete", () => {
     } finally {
       await boss.stop({ graceful: false });
     }
+  });
+
+  it("streams video B as story-video.mp4, keeps it during an update, and deletes it with the reading", async () => {
+    const { id, token } = await create();
+    const folder = join(renderDir, id);
+    await mkdir(folder, { recursive: true });
+    const path = join(folder, "fedcba9876543210.mp4");
+    await writeFile(path, Buffer.from("story-bytes"));
+    const notReady = await storyRoute.GET(new Request(at(id, "/story"), authed(token)), params(id));
+    expect(notReady.status).toBe(404);
+
+    const { storySampleProps } = await import("@paseo/video");
+    const version = {
+      props: storySampleProps,
+      plan: { secret: "plan-only" },
+      source: { parts: ["basic" as const], bookHash: "a".repeat(32) },
+    };
+    // 심화편으로 새 판을 만드는 중: 지금 판(기본편)을 보여 주고 받을 수 있다
+    await patchReading(getDatabase().db, id, {
+      storyRenderPath: path,
+      story: { ...IDLE_STORY, status: "running", stage: "planning", current: version },
+    });
+    const state = (await (await getState(id, token)).json()) as ReadingStateResponse;
+    expect(state.story).toMatchObject({ fileReady: true, updating: true, sourceParts: ["basic"] });
+    expect(state.story.props?.kind).toBe("book_story");
+    expect(JSON.stringify(state)).not.toContain("plan-only");
+
+    const download = await storyRoute.GET(new Request(at(id, "/story"), authed(token)), params(id));
+    expect(download.status).toBe(200);
+    expect(download.headers.get("content-disposition")).toBe('attachment; filename="story-video.mp4"');
+    expect(Buffer.from(await download.arrayBuffer()).toString()).toBe("story-bytes");
+
+    const removed = await readingRoute.DELETE(
+      new Request(at(id), authed(token, { method: "DELETE" })),
+      params(id),
+    );
+    expect(removed.status).toBe(204);
+    await expect(import("node:fs/promises").then((fs) => fs.stat(folder))).rejects.toThrow();
   });
 
   it("refuses a stored path outside the reading's own folder", async () => {

@@ -1,10 +1,12 @@
 import { createDatabase, requireEnv } from "@paseo/db";
 import { migrate } from "@paseo/db/migrate";
-import { ensureReadingQueues, purgeReadingJobs } from "@paseo/db/queue";
+import { enqueueReadingStory, ensureReadingQueues, purgeReadingJobs } from "@paseo/db/queue";
 import { providerFactoryFromEnv } from "./ai/provider.ts";
 import { createBoss } from "./boss.ts";
 import { registerReadingBook } from "./jobs/reading-book.ts";
+import { autoStartStory, registerReadingStory } from "./jobs/reading-story.ts";
 import { registerReadingVideo } from "./jobs/reading-video.ts";
+import { recoverInterruptedJobs } from "./jobs/recovery.ts";
 import { startRetentionSweeper } from "./jobs/render-sweep.ts";
 import { DEFAULT_RENDER_DIR, enqueueVideoRender, registerVideoRender } from "./jobs/video-render.ts";
 
@@ -19,6 +21,8 @@ const database = createDatabase(databaseUrl, { max: writerConcurrency * 2 + 4 })
 const boss = createBoss(databaseUrl);
 await boss.start();
 await ensureReadingQueues(boss);
+// 앞선 프로세스가 갑자기 끝나 '진행 중'으로 남은 작업을 정리한다(재시작 복구, P23)
+await recoverInterruptedJobs(boss);
 
 const providerFor = providerFactoryFromEnv();
 if (process.env.WRITER_PROVIDER?.trim() === "fake") {
@@ -42,7 +46,21 @@ await registerReadingVideo(
   },
   { concurrency: writerConcurrency },
 );
-await registerReadingBook(boss, { database, providerFor }, { concurrency: writerConcurrency });
+await registerReadingBook(
+  boss,
+  {
+    database,
+    providerFor,
+    // 책 한 편이 끝나면 영상 B(내 인생 이야기)를 자동으로 시작한다(P23)
+    onBookDone: (readingId) => autoStartStory({ database }, readingId, (id) => enqueueReadingStory(boss, id)),
+  },
+  { concurrency: writerConcurrency },
+);
+await registerReadingStory(
+  boss,
+  { database, providerFor, enqueueRender: (readingId) => enqueueVideoRender(boss, readingId, "story") },
+  { concurrency: writerConcurrency },
+);
 console.log("[worker] ready");
 
 let stopping = false;

@@ -25,6 +25,7 @@ import { CardList } from "./card-list";
 import { type ConsentIntent, ConsentSheet } from "./consent-sheet";
 import { DeletePanel } from "./delete-panel";
 import { NoticeList } from "./notice-list";
+import { StoryPanel } from "./story-panel";
 import { VideoPanel } from "./video-panel";
 
 const EXPIRED_MESSAGE = "보관 시간이 지나 서버의 풀이가 지워졌어요. 다시 만들려면 버튼을 눌러 주세요.";
@@ -55,6 +56,10 @@ export function ResultView() {
     video: null,
     book: null,
   });
+  const [storyStarting, setStoryStarting] = useState(false);
+  const [storyError, setStoryError] = useState<string | null>(null);
+  /** 영상 B 자동 시작을 이 풀이에 한 번만 보냈는지(worker도 책이 끝나면 스스로 시작한다 — 이것은 빠졌을 때의 보충) */
+  const storyKicked = useRef<string | null>(null);
   const [deleted, setDeleted] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const { state, setState, pollError, retry } = useReadingState(client, session);
@@ -160,6 +165,42 @@ export function ResultView() {
       void run(intent, created);
       return null;
     } catch (error) {
+      return errorMessage(error);
+    }
+  }
+
+  const startStory = useCallback(
+    async (current: ReadingSession) => {
+      setStoryStarting(true);
+      setStoryError(null);
+      try {
+        setStateRef.current(await client.startStory(current.id, current.token));
+      } catch (error) {
+        if (error instanceof ApiError && error.code === "not_found") forget(EXPIRED_MESSAGE, null);
+        else setStoryError(errorMessage(error));
+      } finally {
+        setStoryStarting(false);
+      }
+    },
+    [client, forget],
+  );
+
+  // 책 기본편이 끝났는데 영상 B가 아직 시작 전이면 한 번 시작을 부탁한다(이미 시작했으면 서버가 그대로 둔다).
+  const basicDone = state?.book.basic.status === "done";
+  const storyIdle = state?.story.status === "idle";
+  useEffect(() => {
+    if (!session || !basicDone || !storyIdle || storyKicked.current === session.id) return;
+    storyKicked.current = session.id;
+    void startStory(session);
+  }, [session, basicDone, storyIdle, startStory]);
+
+  async function downloadStory(): Promise<string | null> {
+    if (!session) return EXPIRED_MESSAGE;
+    try {
+      downloadBlob(await client.downloadStory(session.id, session.token), "story-video.mp4");
+      return null;
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "not_found") forget(EXPIRED_MESSAGE, null);
       return errorMessage(error);
     }
   }
@@ -280,7 +321,7 @@ export function ResultView() {
               href="#video"
               className="flex min-h-12 items-center justify-center rounded-full border border-line bg-surface px-4 font-semibold"
             >
-              1분 영상
+              나의 사주 여행
             </a>
           )}
           <a
@@ -329,6 +370,16 @@ export function ResultView() {
         starting={starting === "basic" || starting === "deep" ? starting : null}
         error={errors.book}
         onStart={request}
+      />
+
+      <StoryPanel
+        story={state?.story ?? null}
+        basic={state?.book.basic.status ?? null}
+        starting={storyStarting}
+        error={storyError}
+        onRetry={() => session && void startStory(session)}
+        onDownload={downloadStory}
+        available={view.reading.cast !== null}
       />
 
       <DeletePanel expiryText={session ? formatExpiry(session.expiresAt) : null} onDelete={deleteAll} />

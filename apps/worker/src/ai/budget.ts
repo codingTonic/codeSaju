@@ -11,7 +11,7 @@ export class ReadingBudget extends CallBudget {
   /** 이 층(영상·책)이 쓸 수 있는 남은 수로 시작한다. */
   constructor(
     private readonly db: Db,
-    private readonly row: Pick<ReadingRow, "id" | "budgetSpent" | "videoBudgetSpent">,
+    private readonly row: Pick<ReadingRow, "id" | "budgetSpent" | "videoBudgetSpent" | "storyBudgetSpent">,
     private readonly layer: BudgetLayer,
   ) {
     super(remainingBudget(row, layer));

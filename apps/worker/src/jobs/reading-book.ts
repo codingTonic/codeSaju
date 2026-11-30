@@ -20,6 +20,11 @@ import { withReadingLock } from "./reading-lock.ts";
 
 export type BookJobOutcome = "gone" | "done" | "failed";
 
+export interface ReadingBookDeps extends ReadingJobDeps {
+  /** 한 편을 다 썼을 때(P23: 영상 B 자동 시작). 실패해도 책 상태에는 영향이 없다. */
+  onBookDone?: (readingId: string, part: BookPart) => Promise<unknown>;
+}
+
 const partOf = (row: ReadingRow, part: BookPart) => (part === "basic" ? row.bookBasic : row.bookDeep);
 const patchPart = (part: BookPart, state: StoredBookPart) =>
   part === "basic" ? { bookBasic: state } : { bookDeep: state };
@@ -43,7 +48,7 @@ function videoResult(script: unknown): VideoScriptResult | null {
 }
 
 export async function runReadingBook(
-  deps: ReadingJobDeps,
+  deps: ReadingBookDeps,
   readingId: string,
   part: BookPart,
 ): Promise<BookJobOutcome> {
@@ -108,6 +113,15 @@ export async function runReadingBook(
     };
     if (!(await patchReading(db, readingId, patchPart(part, state)))) return "gone";
     return complete ? "done" : "failed";
+  }).then(async (outcome) => {
+    if (outcome === "done" && deps.onBookDone) {
+      await deps.onBookDone(readingId, part).catch((error: unknown) => {
+        console.error(
+          `[worker] ${READING_BOOK_QUEUE} reading=${readingId} after-book error ${errorSummary(error)}`,
+        );
+      });
+    }
+    return outcome;
   });
 }
 
@@ -129,7 +143,7 @@ async function markFailed(deps: ReadingJobDeps, readingId: string, part: BookPar
 
 export async function registerReadingBook(
   boss: PgBoss,
-  deps: ReadingJobDeps,
+  deps: ReadingBookDeps,
   options: { concurrency?: number; pollingIntervalSeconds?: number } = {},
 ): Promise<string> {
   return boss.work<ReadingBookJob>(

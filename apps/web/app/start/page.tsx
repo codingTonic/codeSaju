@@ -4,7 +4,7 @@ import { SiteFooter, SiteHeader } from "@/components/site/site-header";
 import { ReadingForm } from "@/components/start/reading-form";
 
 export const metadata: Metadata = {
-  title: "입력하기 · 사주",
+  title: "입력하기 · codeSaju",
   robots: { index: false, follow: false },
 };
 

@@ -49,7 +49,7 @@ export function doorDateLabel(startDate: string): string {
  * 강조색(라임)은 첫 장면 큰 글과 이 서비스 이름에만 쓴다. 맺음 카드는 얇게(P20): 캐릭터·이름표·이번 달·자막·이 두 줄만.
  */
 export const SERVICE_LABELS = {
-  name: "사주",
+  name: "codeSaju",
   aiNote: "AI가 쓴 자막이 들어 있어요",
 } as const;
 

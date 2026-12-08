@@ -12,7 +12,7 @@ const serif = Noto_Serif_KR({ subsets: ["latin"], weight: ["400", "600"], variab
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "사주",
+  title: "codeSaju",
   description: "생년월일로 계산한 사주를 카드, 짧은 영상, 긴 리포트로 보여 드려요.",
 };
 

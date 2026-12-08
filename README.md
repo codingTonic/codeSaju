@@ -1,4 +1,4 @@
-# paseoSaju
+# codeSaju
 
 생년월일로 계산한 사주를 **카드 · 짧은 세로 영상 · 긴 책형 리포트** 세 가지 깊이로 보여 주는 서비스입니다.
 계획은 [`docs/plan.md`](docs/plan.md), 결정 기록은 [`docs/decisions.md`](docs/decisions.md)에 있습니다.

@@ -1,4 +1,5 @@
 # 로컬/단일 서버 배포용 compose 구성. web과 worker는 같은 renders 볼륨(RENDER_DIR)을 공유한다.
+name: codesaju
 services:
   postgres:
     image: postgres:17-alpine

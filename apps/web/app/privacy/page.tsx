@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { SiteFooter, SiteHeader } from "@/components/site/site-header";
 
 export const metadata: Metadata = {
-  title: "개인정보 처리방침(초안) · 사주",
+  title: "개인정보 처리방침(초안) · codeSaju",
 };
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {

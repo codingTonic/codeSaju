@@ -3,7 +3,7 @@ import { ResultView } from "@/components/result/result-view";
 import { SiteFooter, SiteHeader } from "@/components/site/site-header";
 
 export const metadata: Metadata = {
-  title: "내 사주 결과 · 사주",
+  title: "내 사주 결과 · codeSaju",
   robots: { index: false, follow: false },
 };
 

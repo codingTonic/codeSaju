@@ -7,7 +7,7 @@ export function SiteHeader() {
     <header className="border-b border-line print:hidden">
       <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-5 py-3">
         <Link href="/" className="text-lg font-bold tracking-tight">
-          사주
+          codeSaju
         </Link>
         <ThemeToggle />
       </div>

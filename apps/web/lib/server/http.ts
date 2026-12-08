@@ -40,12 +40,45 @@ export function bearerToken(request: Request): string | null {
 
 const MAX_BODY_BYTES = 16 * 1024;
 
-/** JSON 본문을 읽는다. Content-Type이 JSON이 아니거나, 너무 크거나, 읽을 수 없으면 null. */
+/** JSON 본문을 읽는다. Content-Type이 JSON이 아니거나, 16KB를 넘거나(스트리밍 중 즉시 중단), 읽을 수 없으면 실패. */
 export async function readJson(request: Request): Promise<{ ok: true; value: unknown } | { ok: false }> {
   const type = request.headers.get("content-type") ?? "";
   if (!/^application\/json\b/i.test(type)) return { ok: false };
-  const text = await request.text();
-  if (Buffer.byteLength(text, "utf8") > MAX_BODY_BYTES) return { ok: false };
+  const contentLength = request.headers.get("content-length");
+  if (contentLength !== null) {
+    const declared = Number(contentLength);
+    if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return { ok: false };
+  }
+  let text: string;
+  if (request.body) {
+    const reader = request.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_BODY_BYTES) {
+          await reader.cancel().catch(() => undefined);
+          return { ok: false };
+        }
+        chunks.push(value);
+      }
+    } catch {
+      return { ok: false };
+    }
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    text = new TextDecoder("utf-8").decode(merged);
+  } else {
+    text = await request.text();
+    if (Buffer.byteLength(text, "utf8") > MAX_BODY_BYTES) return { ok: false };
+  }
   try {
     return { ok: true, value: JSON.parse(text) as unknown };
   } catch {

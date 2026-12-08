@@ -487,6 +487,31 @@ describe("plain words for a general reader (5단계 피드백)", () => {
       "2026-12-20",
     );
     expect(windowFacts(december).map((w) => w.relative)).toEqual(["이번 달", "새해 첫 달", "그다음 달"]);
+    // 12월 1일·7일(대설 전)에는 전달 절기(11월 입동)를 건너뛰고 12월·1월·2월을 고른다
+    for (const day of ["2026-12-01", "2026-12-07", "2026-12-08"]) {
+      const probe = computeReading(
+        {
+          calendar: "solar",
+          year: 1995,
+          month: 3,
+          day: 15,
+          isLeapMonth: false,
+          hour: 10,
+          minute: 30,
+          gender: "female",
+        },
+        day,
+      );
+      const picked = windowFacts(probe);
+      expect(
+        picked.map((w) => w.startDate.slice(0, 7)),
+        day,
+      ).toEqual(["2026-12", "2027-01", "2027-02"]);
+      expect(
+        picked.map((w) => w.relative),
+        day,
+      ).toEqual(["이번 달", "새해 첫 달", "그다음 달"]);
+    }
     for (const { id, reading } of readings) {
       const relatives = windowFacts(reading).map((w) => w.relative);
       expect(relatives[0], id).toBe("이번 달");

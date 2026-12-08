@@ -1,6 +1,6 @@
 // 일간(천간 한글) → 캐릭터 그림. 이름은 배역 규칙과 같다(갑 큰 나무 … 계 이슬).
 import type { Element } from "@paseo/saju-core";
-import type { ComponentType } from "react";
+import { type ComponentType, useId } from "react";
 import { COLORS, mix } from "../theme.ts";
 import { wave } from "../wave.ts";
 import {
@@ -102,13 +102,24 @@ export function Character({
   const Figure = FIGURES[stemKo] ?? BY_ELEMENT[element];
   const seed = stemKo.codePointAt(0) ?? 0;
   const k = expression === "strained" ? Math.min(1, Math.max(0, intensity)) : 0;
+  // 땅(y=100)을 축으로 아주 미세하게 숨 쉬는 2차 모션(strained intensity=0과 smile이 완전히 같도록 동일 적용)
+  const breath = wave(frame, 84, seed) * 0.016;
+  const breathTransform = `translate(0 100) scale(${(1 - breath * 0.5).toFixed(4)} ${(1 + breath).toFixed(4)}) translate(0 -100)`;
   return (
     <g
       transform={`translate(${x} ${y - 100 * scale}) scale(${flip ? -scale : scale} ${scale})`}
       opacity={opacity}
     >
-      <g transform={strainTransform(frame, k) || undefined}>
-        <Figure frame={frame} expression={expression} intensity={k} seed={seed} look={flip ? -look : look} />
+      <g transform={breathTransform}>
+        <g transform={strainTransform(frame, k) || undefined}>
+          <Figure
+            frame={frame}
+            expression={expression}
+            intensity={k}
+            seed={seed}
+            look={flip ? -look : look}
+          />
+        </g>
       </g>
     </g>
   );
@@ -129,18 +140,41 @@ export function Shade({
   phase?: number;
 }) {
   const fill = mix(COLORS.line, COLORS.text, 0.16);
-  const rim = mix(COLORS.line, COLORS.text, 0.4);
+  const fillDeep = mix(COLORS.line, COLORS.bg, 0.32);
+  const rim = mix(COLORS.line, COLORS.text, 0.42);
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const gradId = `shadeBody${uid}`;
+  const shadowId = `shadeGround${uid}`;
   const breathe = wave(frame, 90, phase) * 1.5;
   return (
     <g transform={`translate(${x} ${y - 100 * scale}) scale(${scale})`}>
-      <ellipse cx={0} cy={100} rx={50} ry={9} fill={COLORS.bg} opacity={0.45} />
+      <defs>
+        <linearGradient id={gradId} x1="0.2" y1="0" x2="0.8" y2="1">
+          <stop offset="0" stopColor={fill} />
+          <stop offset="1" stopColor={fillDeep} />
+        </linearGradient>
+        <radialGradient id={shadowId} cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0" stopColor={COLORS.bg} stopOpacity={0.55} />
+          <stop offset="1" stopColor={COLORS.bg} stopOpacity={0} />
+        </radialGradient>
+      </defs>
+      <ellipse cx={0} cy={101} rx={58} ry={13} fill={`url(#${shadowId})`} />
       <path
         d={`M -46 100 C -50 40 -40 ${-6 - breathe} 0 ${-8 - breathe} C 40 ${-6 - breathe} 50 40 46 100 Z`}
-        fill={fill}
+        fill={`url(#${gradId})`}
         stroke={rim}
-        strokeWidth={3}
+        strokeWidth={2.5}
+        strokeOpacity={0.75}
       />
-      <circle cx={0} cy={-46 - breathe} r={32} fill={fill} stroke={rim} strokeWidth={3} />
+      <circle
+        cx={0}
+        cy={-46 - breathe}
+        r={32}
+        fill={`url(#${gradId})`}
+        stroke={rim}
+        strokeWidth={2.5}
+        strokeOpacity={0.75}
+      />
     </g>
   );
 }

@@ -426,7 +426,7 @@ function natureMaterial(reading: FullReading, goodPrimary: Element): string[] {
     }`,
   );
   lines.push(
-    "주의: 한 줄은 위 기운의 개수를 한글 수 낱말(하나·둘·셋…, 없으면 '없어요')로 생활 말과 함께 말하고, 한 줄은 힘의 균형을 한 방향으로 말해요. '~하면서도 ~해요'처럼 반대 성격을 한 문장에 나란히 놓지 않고, 성격·기질 묘사는 빼요.",
+    "주의: 첫 줄은 위 기운의 개수를 한글 수 낱말(하나·둘·셋…, 없으면 '없어요')로 생활에서 드러나는 힘과 함께 말하고, 둘째 줄은 힘의 균형이 일상에서 어떻게 쓰이는지 한 방향으로 자신 있게 말해요. 단순 개수 보고서처럼 쓰지 말고 '~하면서도 ~해요'처럼 반대 성격을 한 문장에 나란히 놓지 않고, 성격·기질 묘사는 빼요.",
     MEANING_NOTE,
   );
   return lines;
@@ -627,13 +627,16 @@ function ritualMaterial(
   first: WindowFacts | undefined,
 ): string[] {
   const me = reading.story.dayMaster.element;
+  const goodWord = elementWord(goodPrimary);
+  const verdict = VERDICT_SHORT[reading.story.force.verdict];
   return [
+    `이 사주의 핵심 결: ${verdict}`,
     ...(first ? [`이번 달에 할 일: ${TONE_ACTIONS[first.toneKey]}(${TONE_WORDS[first.toneKey]})`] : []),
-    `나를 돕는 기운: ${elementWord(goodPrimary)} — 생활에서는 ${elementMeaning(me, goodPrimary).long}`,
-    `오늘 할 일 하나: ${
+    `나를 돕는 기운: ${goodWord} — 생활에서는 ${elementMeaning(me, goodPrimary).long}`,
+    `마무리 구성(두 줄 권장): 첫 줄은 위 핵심 결(${verdict})과 돕는 기운(${goodWord})의 생활 뜻이 어우러지는 한 줄 정리로 여운을 남기고, 둘째 줄은 ${
       first ? "이번 달 할 일과 같은 방향이면서 " : ""
-    }나를 돕는 기운의 생활 뜻에 닿는, 오늘 바로 해 볼 수 있는 작은 행동 하나만 말해요.`,
-    "주의: 습관이나 행동을 두 가지 늘어놓지 않아요(둘째 줄을 쓰면 그 행동의 때나 방법만). 물건 사기·의식·상담 이야기는 빼요.",
+    }오늘 바로 해 볼 수 있는 작은 행동 하나만 말해요.`,
+    "주의: 습관이나 행동을 두 가지 늘어놓지 않아요(행동은 둘째 줄에 하나만). 물건 사기·의식·상담 이야기는 빼요.",
   ];
 }
 

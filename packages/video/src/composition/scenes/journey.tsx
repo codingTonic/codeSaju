@@ -159,6 +159,9 @@ export function DecadeScene({ video, scene, frame, sceneFrames, intro, fps }: Sc
           : DECADE_LABELS.now;
   return (
     <SceneLayout
+      season={video.season}
+      mood={scene.mood}
+      frame={t}
       art={
         <>
           <Backdrop
@@ -249,7 +252,14 @@ export function DecadeScene({ video, scene, frame, sceneFrames, intro, fps }: Sc
           </Fragment>
         );
       })}
-      <Caption lines={scene.lines} frame={frame} sceneFrames={sceneFrames} fps={fps} />
+      <Caption
+        lines={scene.lines}
+        frame={frame}
+        sceneFrames={sceneFrames}
+        fps={fps}
+        element={video.character.element}
+        keywords={["대운", "다음 대운", "흐름"]}
+      />
     </SceneLayout>
   );
 }
@@ -279,6 +289,9 @@ export function MonthsScene({ video, scene, frame, sceneFrames, intro, fps }: Sc
   const light = mix(ELEMENT_COLORS.토, COLORS.text, 0.55);
   return (
     <SceneLayout
+      season={video.season}
+      mood={scene.mood}
+      frame={t}
       art={
         <>
           {/* 배경 달은 셋째 문 위 날짜와 겹쳐 그리지 않는다(P20) */}
@@ -363,7 +376,14 @@ export function MonthsScene({ video, scene, frame, sceneFrames, intro, fps }: Sc
           </Fragment>
         ) : null;
       })}
-      <Caption lines={scene.lines} frame={frame} sceneFrames={sceneFrames} fps={fps} />
+      <Caption
+        lines={scene.lines}
+        frame={frame}
+        sceneFrames={sceneFrames}
+        fps={fps}
+        element={video.meeting}
+        keywords={["이번 달", "다음 달", "새해 첫 달"]}
+      />
     </SceneLayout>
   );
 }

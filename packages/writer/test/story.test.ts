@@ -1,19 +1,27 @@
 // 영상 B(P23) 단위 검사: 책 문장 뽑기·해시, 자막 원문 뒷받침 검증, 겹침, 시간 맞추기, 요청 글.
+import { buildBookPlan } from "@paseo/content";
 import { describe, expect, it } from "vitest";
 import { checkText } from "../src/check/index.ts";
 import type { CheckContext } from "../src/check/types.ts";
+import { CallBudget } from "../src/generate/budget.ts";
+import { FakeProvider } from "../src/generate/fake-provider.ts";
 import { computedValues } from "../src/generate/material.ts";
+import type { GenerateJsonRequest } from "../src/generate/provider.ts";
 import type { BookPartResult } from "../src/generate/types.ts";
 import {
+  bookFocus,
   bookSource,
   checkScene,
   duplicateOf,
   fitTiming,
+  planScenes,
   refLabel,
+  STORY_THINKING,
   stem,
   storyPrompt,
   storyResponseSchema,
   totalSeconds,
+  writeBookStory,
 } from "../src/story/index.ts";
 import type { PlannedScene, SourceSentence } from "../src/story/types.ts";
 import { goldenReading } from "./generate-helpers.ts";
@@ -211,5 +219,144 @@ describe("caption rules added after the first Gemini run (P23)", () => {
     // 글자 순서는 달라도 내용어(차분·배움·쌓아)가 같다
     expect(duplicateOf("배움을 차분하게 쌓아 가요", ["차분하게 배움을 쌓아 보세요"])).toBe(true);
     expect(duplicateOf("배움을 차분하게 쌓아 가요", ["쉬는 시간도 길의 일부예요"])).toBe(false);
+  });
+
+  it("prefers reflective tail sentences for closing and keeps a contextual plate when a year repeats", () => {
+    const basic: BookPartResult = {
+      part: "basic",
+      status: "complete",
+      chapters: [
+        {
+          id: "intro",
+          status: "done",
+          content: {
+            id: "intro",
+            title: "들어가며",
+            paragraphs: [
+              "타고난 성품은 차분하게 길을 열어 가는 결을 지니고 있어요.",
+              "자기 중심을 지킬 때 하루가 한결 단단해져요.",
+            ],
+            fields: {},
+            evidenceIds: [],
+          },
+        },
+        {
+          id: "years",
+          status: "done",
+          content: {
+            id: "years",
+            title: "해의 흐름",
+            paragraphs: [
+              "지금 2026년은 먼저 숨을 고르며 일의 자리를 다지는 때예요.",
+              "2026년 새로운 10년의 큰 흐름이 천천히 막을 올려요.",
+            ],
+            fields: { years: [{ year: 2026, doOne: "아침마다 작은 일정 하나를 적어 보세요." }] },
+            evidenceIds: [],
+          },
+        },
+        {
+          id: "ritual",
+          status: "done",
+          content: {
+            id: "ritual",
+            title: "작은 의식",
+            paragraphs: [
+              "매일 아침 하루 걸음을 천천히 적어 보세요.",
+              "스스로 지켜 낸 오늘의 중심이 앞으로의 빛이 돼요.",
+            ],
+            fields: {},
+            evidenceIds: [],
+          },
+        },
+      ],
+    } as unknown as BookPartResult;
+    const src = bookSource([{ part: "basic", result: basic }]);
+    const focus = bookFocus(src, null);
+    const plan = buildBookPlan(reading, null);
+    const { scenes } = planScenes(reading, plan, src, focus);
+    const closing = scenes.find((s) => s.role === "closing");
+    expect(closing?.sources[0]?.text).toBe("스스로 지켜 낸 오늘의 중심이 앞으로의 빛이 돼요.");
+    const change = scenes.find((s) => s.role === "change");
+    expect(change?.plate).toBe("2026년 · 새 흐름");
+  });
+
+  it("uses low thinking on the first attempt and medium thinking on repair", async () => {
+    const basic: BookPartResult = {
+      part: "basic",
+      status: "complete",
+      chapters: [
+        {
+          id: "intro",
+          status: "done",
+          content: {
+            id: "intro",
+            title: "들어가며",
+            paragraphs: [
+              "타고난 성품은 차분하게 길을 열어 가는 결을 지니고 있어요.",
+              "자기 중심을 지킬 때 하루가 한결 단단해져요.",
+            ],
+            fields: {},
+            evidenceIds: [],
+          },
+        },
+        {
+          id: "years",
+          status: "done",
+          content: {
+            id: "years",
+            title: "해의 흐름",
+            paragraphs: [
+              "지금 2026년은 먼저 숨을 고르며 일의 자리를 다지는 때예요.",
+              "2027년 새로운 10년의 큰 흐름이 천천히 막을 올려요.",
+            ],
+            fields: { years: [{ year: 2026, doOne: "아침마다 작은 일정 하나를 적어 보세요." }] },
+            evidenceIds: [],
+          },
+        },
+        {
+          id: "ritual",
+          status: "done",
+          content: {
+            id: "ritual",
+            title: "작은 의식",
+            paragraphs: ["스스로 지켜 낸 오늘의 중심이 앞으로의 빛이 돼요."],
+            fields: {},
+            evidenceIds: [],
+          },
+        },
+      ],
+    } as unknown as BookPartResult;
+    const seenThinking: (GenerateJsonRequest["thinking"] | undefined)[] = [];
+    const provider = new FakeProvider([
+      (req) => {
+        seenThinking.push(req.thinking);
+        const ids = ((
+          req.schema.properties as Record<string, { items?: { properties?: { id?: { enum?: string[] } } } }>
+        ).scenes?.items?.properties?.id?.enum ?? []) as string[];
+        // 일부러 첫 장면을 너무 짧게(4자) 보내 2차 고치기(repair)를 유발한다
+        return {
+          json: {
+            scenes: ids.map((id) => ({ id, lines: ["짧아요"], emphasis: "" })),
+          },
+        };
+      },
+      (req) => {
+        seenThinking.push(req.thinking);
+        const ids = ((
+          req.schema.properties as Record<string, { items?: { properties?: { id?: { enum?: string[] } } } }>
+        ).scenes?.items?.properties?.id?.enum ?? []) as string[];
+        return {
+          json: {
+            scenes: ids.map((id) => ({ id, lines: ["차분하게 길을 열어 가요"], emphasis: "" })),
+          },
+        };
+      },
+    ]);
+    await writeBookStory(
+      { reading, concern: null, bookId: "test-book", parts: [{ part: "basic", result: basic }] },
+      { provider, check: checkText, budget: new CallBudget(4) },
+    );
+    expect(seenThinking).toEqual([STORY_THINKING.write, STORY_THINKING.repair]);
+    expect(seenThinking).toEqual(["low", "medium"]);
   });
 });

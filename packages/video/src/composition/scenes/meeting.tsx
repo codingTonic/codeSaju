@@ -106,6 +106,9 @@ export function MeetingScene({ video, scene, frame, sceneFrames, intro, fps }: S
   const glow = tones(meeting);
   return (
     <SceneLayout
+      season={video.season}
+      mood={scene.mood}
+      frame={t}
       art={
         <>
           <Backdrop season={video.season} frame={t} mood={scene.mood} particles={12} orb={!hasCard} />
@@ -166,7 +169,14 @@ export function MeetingScene({ video, scene, frame, sceneFrames, intro, fps }: S
         color={glow.light}
         opacity={ease(t, 28, 12)}
       />
-      <Caption lines={scene.lines} frame={frame} sceneFrames={sceneFrames} fps={fps} />
+      <Caption
+        lines={scene.lines}
+        frame={frame}
+        sceneFrames={sceneFrames}
+        fps={fps}
+        element={meeting}
+        keywords={[ELEMENT_WORDS[meeting], ...video.meanings.meeting.split("·")]}
+      />
     </SceneLayout>
   );
 }

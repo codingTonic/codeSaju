@@ -1,0 +1,55 @@
+# syntax=docker/dockerfile:1
+# @paseo/worker 운영 이미지 (pg-boss + Gemini writer + Remotion Chrome Headless Shell)
+FROM node:22-bookworm-slim AS base
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    fonts-noto-cjk \
+    libasound2 \
+    libatk-bridge2.0-0 \
+    libatk1.0-0 \
+    libcairo2 \
+    libcups2 \
+    libdbus-1-3 \
+    libdrm2 \
+    libgbm1 \
+    libglib2.0-0 \
+    libnspr4 \
+    libnss3 \
+    libpango-1.0-0 \
+    libx11-6 \
+    libx11-xcb1 \
+    libxcb1 \
+    libxcomposite1 \
+    libxdamage1 \
+    libxext6 \
+    libxfixes3 \
+    libxkbcommon0 \
+    libxrandr2 \
+    && rm -rf /var/lib/apt/lists/*
+RUN corepack enable && corepack prepare pnpm@12.23.0 --activate
+WORKDIR /app
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY apps/worker/package.json apps/worker/
+COPY packages/content/package.json packages/content/
+COPY packages/contract/package.json packages/contract/
+COPY packages/db/package.json packages/db/
+COPY packages/saju-core/package.json packages/saju-core/
+COPY packages/video/package.json packages/video/
+COPY packages/writer/package.json packages/writer/
+RUN pnpm install --frozen-lockfile --filter @paseo/worker...
+
+COPY packages ./packages
+COPY apps/worker ./apps/worker
+# Chrome Headless Shell을 이미지 빌드 시점에 미리 내려받아 인터넷 없는 실행 환경에서도 바로 렌더한다.
+RUN pnpm --filter @paseo/video browser:ensure \
+    && mkdir -p /data/renders \
+    && chown -R node:node /app /data/renders
+
+ENV NODE_ENV=production
+ENV RENDER_DIR=/data/renders
+USER node
+STOPSIGNAL SIGTERM
+CMD ["pnpm", "--filter", "@paseo/worker", "start"]

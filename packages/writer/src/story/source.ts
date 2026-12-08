@@ -82,13 +82,16 @@ export function bookSource(parts: { part: BookPartKey; result: BookPartResult }[
         fields: content.fields,
       });
       content.paragraphs.forEach((paragraph, p) => {
-        sentenceSpans(paragraph).forEach((span, s) => {
+        const spans = sentenceSpans(paragraph);
+        const lastParagraph = p === content.paragraphs.length - 1;
+        spans.forEach((span, s) => {
           const text = paragraph.slice(span.start, span.end).trim();
           if (text === "") return;
           sentences.push({
             ref: { part, chapter: content.id, where: "paragraph", at: p, sentence: s },
             text,
             lead: p === 0 && s === 0,
+            tail: lastParagraph && s === spans.length - 1,
             field: null,
             actionKind: null,
             year: yearOf(text),

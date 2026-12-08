@@ -40,6 +40,8 @@ export interface VideoRenderConfig {
   database: Database;
   /** 그리는 동안 풀이가 지워졌는지 보는 간격(ms). 기본 3초 */
   deletionCheckMs?: number;
+  /** 영상 B 렌더가 끝난 뒤 책 심화편이 이미 완료돼 새 판이 필요할 때 호출(경합 방지). 실패해도 렌더 완료에는 영향이 없다. */
+  onStoryNeedsUpgrade?: (readingId: string) => Promise<unknown>;
 }
 
 /** 풀이 하나의 렌더 폴더. id 모양을 먼저 확인한다(경로 탈출 방지, 04 2.3). */
@@ -185,6 +187,19 @@ export async function registerVideoRender(boss: PgBoss, config: VideoRenderConfi
         return null;
       }
       if (replaced) await rm(replaced, { force: true }).catch(() => undefined);
+      // 기본편 영상 B를 그리는 사이에 심화편이 끝났으면(autoStartStory가 running이라 건너뛴 경우) 곧바로 새 판을 시작한다.
+      if (
+        kind === "story" &&
+        config.onStoryNeedsUpgrade &&
+        saved.row.bookDeep.status === "done" &&
+        !saved.row.story.current?.source.parts.includes("deep")
+      ) {
+        await config.onStoryNeedsUpgrade(readingId).catch((error: unknown) => {
+          console.error(
+            `[worker] ${VIDEO_RENDER_QUEUE} ${job.id} reading=${readingId} story-upgrade error ${errorSummary(error)}`,
+          );
+        });
+      }
       return { path: result.path, bytes: result.bytes, durationSeconds: result.durationSeconds };
     },
   );

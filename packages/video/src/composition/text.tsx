@@ -1,4 +1,5 @@
 // 화면 글: 자막판 · 장면 머리글 · 첫 장면 제목. 모두 안전 영역 안의 글자 띠(TEXT_COLUMN)에 놓인다.
+import type { Element } from "@paseo/saju-core";
 import type { CSSProperties } from "react";
 import { VIDEO_FPS } from "../props.ts";
 import {
@@ -12,7 +13,7 @@ import {
   TEXT_COLUMN,
 } from "./layout.ts";
 import { ease } from "./motion.ts";
-import { COLORS, FONT_FAMILY } from "./theme.ts";
+import { CAPTION_EMPHASIS_COLORS, COLORS, FONT_FAMILY } from "./theme.ts";
 import { CAPTION_FADE_SECONDS, captionCues } from "./timeline.ts";
 
 const base: CSSProperties = {
@@ -39,6 +40,58 @@ export interface CaptionProps {
   fps?: number;
   /** 판 아래 끝 y(기본: 안전 영역 아래) */
   bottom?: number;
+  /** 강조 낱말과 상단 띠에 쓸 오행(없으면 기본 흰 자막) */
+  element?: Element;
+  /** 자막 안에서 색으로 짚을 후보 낱말(우선순위 순서대로, 실제 들어 있는 첫 낱말 하나만 강조) */
+  keywords?: readonly string[];
+}
+
+const DEFAULT_CAPTION_KEYWORDS = [
+  "대운",
+  "이번 달",
+  "다음 달",
+  "새해 첫 달",
+  "나무",
+  "불",
+  "흙",
+  "쇠",
+  "물",
+  "책임",
+  "배움",
+  "재능",
+  "사람",
+  "여유",
+  "균형",
+  "중심",
+  "흐름",
+] as const;
+
+/** 자막 줄들 가운데 가장 의미 있는 핵심어 하나를 결정론적으로 고른다(없으면 null). */
+export function pickCaptionEmphasis(
+  lines: readonly string[],
+  keywords: readonly string[] = [],
+): string | null {
+  const joined = lines.join(" ");
+  for (const raw of [...keywords, ...DEFAULT_CAPTION_KEYWORDS]) {
+    const word = raw.trim();
+    if (word.length > 0 && joined.includes(word)) return word;
+  }
+  return null;
+}
+
+function renderEmphasizedLine(line: string, emphasis: string | null, accent: string, glow: number) {
+  if (!emphasis) return line;
+  const at = line.indexOf(emphasis);
+  if (at < 0) return line;
+  return (
+    <>
+      {line.slice(0, at)}
+      <span style={{ color: accent, textShadow: `0 0 ${(16 * glow).toFixed(1)}px ${accent}` }}>
+        {emphasis}
+      </span>
+      {line.slice(at + emphasis.length)}
+    </>
+  );
 }
 
 export function Caption({
@@ -47,6 +100,8 @@ export function Caption({
   sceneFrames,
   fps = VIDEO_FPS,
   bottom = CAPTION_BOX.bottom,
+  element,
+  keywords,
 }: CaptionProps) {
   if (lines.length === 0) return null;
   const cues = captionCues(lines, sceneFrames, fps);
@@ -59,6 +114,8 @@ export function Caption({
   const out = 1 - ease(frame, first.exit, fade);
   const opacity = Math.min(plateIn, out);
   if (opacity <= 0) return null;
+  const accent = element ? CAPTION_EMPHASIS_COLORS[element] : null;
+  const emphasis = accent ? pickCaptionEmphasis(lines, keywords) : null;
   return (
     <div
       style={{
@@ -70,8 +127,10 @@ export function Caption({
         boxSizing: "border-box",
         padding: `${CAPTION_BOX.paddingY}px ${CAPTION_BOX.paddingX}px`,
         borderRadius: 30,
-        backgroundColor: "rgba(20, 22, 22, 0.88)",
-        border: `2px solid ${COLORS.line}`,
+        backgroundColor: "rgba(15, 17, 18, 0.91)",
+        border: `1.5px solid ${COLORS.line}`,
+        borderTop: accent ? `3px solid ${accent}` : `1.5px solid ${COLORS.line}`,
+        boxShadow: "0 18px 42px rgba(0, 0, 0, 0.42)",
         opacity,
         transform: `translateY(${(1 - plateIn) * 18}px)`,
         display: "flex",
@@ -81,6 +140,7 @@ export function Caption({
     >
       {cues.map((cue) => {
         const shown = ease(frame, cue.enter, fade);
+        const glow = ease(frame, cue.enter + fade, fade * 2);
         return (
           <div
             key={cue.line}
@@ -96,7 +156,7 @@ export function Caption({
               transform: `translateY(${(1 - shown) * 12}px)`,
             }}
           >
-            {cue.line}
+            {accent ? renderEmphasizedLine(cue.line, emphasis, accent, glow) : cue.line}
           </div>
         );
       })}

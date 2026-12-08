@@ -186,6 +186,13 @@ function lengthScore(text: string): number {
   return 0;
 }
 
+/** 앞 장면 advice가 이미 구체 행동을 맡으므로, closing 슬롯에서는 딱딱한 명령형 조언 문장을 감점한다. */
+const IMPERATIVE_ADVICE =
+  /(?:해\s?보세요|해\s?봐요|적어\s?보세요|멈춰\s?보세요|확인해\s?보세요|미뤄\s?두세요|점검해\s?보세요|정리해\s?보세요|살펴보세요|줄여\s?보세요|나눠\s?보세요)/u;
+
+/** 큰 흐름 전환을 뜻하는 말(연도 글판이 앞 장면과 겹칠 때 맥락 보조 글판에 쓴다) */
+const FLOW_SHIFT = /10년|대운|큰 흐름|새 막|막이|전환/u;
+
 function scoreFor(slot: Slot, s: SourceSentence): number {
   if (slot.fields === "only" && s.field === null) return Number.NEGATIVE_INFINITY;
   if (slot.fields === "never" && s.field !== null) return Number.NEGATIVE_INFINITY;
@@ -195,6 +202,10 @@ function scoreFor(slot: Slot, s: SourceSentence): number {
   let score = (slot.chapters.length - pref) * 1.5;
   if (slot.want) score += Math.min(3, [...s.text.matchAll(new RegExp(slot.want.source, "gu"))].length) * 2;
   if (s.lead) score += 2;
+  if (slot.role === "closing") {
+    if (s.tail) score += 3;
+    if (IMPERATIVE_ADVICE.test(s.text)) score -= 4.5;
+  }
   score += lengthScore(s.text);
   if (s.field === "choice") score += 1;
   return score;
@@ -401,12 +412,18 @@ export function planScenes(
     const s = pick(slot, pool, used, platedYears);
     if (!s) continue;
     used.add(s.text);
-    // 연도 글판: 시기 장면에서, 앞 장면이 아직 쓰지 않은 해만(같은 해 글판이 두 번 나오지 않게)
-    const plateYear =
-      s.year !== null && (slot.role === "change" || slot.role === "now") && !platedYears.has(s.year)
-        ? s.year
-        : null;
-    if (plateYear !== null) platedYears.add(plateYear);
+    // 연도 글판: 시기 장면에서 새 해면 "YYYY년", 앞 장면과 해가 겹치는 변화 장면은 시기가 흐려지지 않게 맥락 표식을 유지한다.
+    let plate: string | null = null;
+    if (slot.role === "change" || slot.role === "now") {
+      if (s.year !== null && !platedYears.has(s.year)) {
+        platedYears.add(s.year);
+        plate = `${s.year}년`;
+      } else if (slot.role === "change" && s.year !== null) {
+        plate = FLOW_SHIFT.test(s.text) ? `${s.year}년 · 새 흐름` : `${s.year}년 이어서`;
+      } else if (slot.role === "change" && FLOW_SHIFT.test(s.text)) {
+        plate = "다가오는 큰 흐름";
+      }
+    }
     const visual = visualFor(slot.role, s, visuals);
     visuals.add(visual);
     const emotion = slot.role === "hook" || slot.role === "closing" ? "smile" : emotionFor(s.text, visual);
@@ -418,7 +435,7 @@ export function planScenes(
       action: VISUAL_ACTION[visual],
       emotion,
       mood: moodFor(slot.role, emotion),
-      plate: plateYear !== null ? `${plateYear}년` : null,
+      plate,
       optional: slot.optional,
       topic: slot.topic,
     });

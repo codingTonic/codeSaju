@@ -5,6 +5,7 @@ import type { CheckContext } from "../check/types.ts";
 import { attemptRecord, issueFeedback, sendRequest } from "../generate/attempt.ts";
 import { toProviderSchema } from "../generate/json-schema.ts";
 import { computedValues } from "../generate/material.ts";
+import type { ThinkingLevel } from "../generate/provider.ts";
 import type { AttemptRecord, BookPartResult, WriterDeps } from "../generate/types.ts";
 import { bookFocus, planScenes } from "./plan.ts";
 import { STORY_SYSTEM, storyPrompt, storyResponseSchema } from "./prompt.ts";
@@ -25,6 +26,11 @@ import { type CaptionDraft, checkScene, duplicateOf, stem } from "./validate.ts"
 export const MIN_STORY_SCENES = 5;
 /** 영상 B 한 판의 AI 요청 상한(쓰기 1 + 고치기 1) */
 export const STORY_ATTEMPTS = 2;
+/** 영상 B 추론 깊이: 1차 쓰기는 low로 토큰·지연을 줄이고, 검사에 걸린 2차 고치기만 medium으로 높인다. */
+export const STORY_THINKING: Record<"write" | "repair", ThinkingLevel> = {
+  write: "low",
+  repair: "medium",
+};
 
 export interface StoryInput {
   reading: FullReading;
@@ -101,10 +107,12 @@ export async function writeBookStory(input: StoryInput, deps: WriterDeps): Promi
   for (let attempt = 1; attempt <= STORY_ATTEMPTS && pending.length > 0; attempt++) {
     const ids = pending.map((s) => s.id);
     const schema = storyResponseSchema(ids);
+    const thinking = attempt === 1 ? STORY_THINKING.write : STORY_THINKING.repair;
     const outcome = await sendRequest(deps, {
       system: STORY_SYSTEM,
       prompt: storyPrompt(pending, feedback),
       schema: toProviderSchema(schema),
+      thinking,
     });
     if (outcome.kind === "budget") {
       failure = "budget";

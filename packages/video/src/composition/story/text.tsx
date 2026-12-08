@@ -8,7 +8,7 @@ import { subsetsFor } from "../fonts.ts";
 import { SERVICE_LABELS } from "../labels.ts";
 import { CAPTION_BOX, captionBoxHeight, fitFontSize, SAFE_AREA, splitTitle, TEXT_COLUMN } from "../layout.ts";
 import { ease } from "../motion.ts";
-import { COLORS, FONT_FAMILY } from "../theme.ts";
+import { COLORS, ELEMENT_WORDS, FONT_FAMILY } from "../theme.ts";
 import { storyCaptionEnters } from "./timeline.ts";
 
 const FADE = Math.round(0.3 * VIDEO_FPS);
@@ -210,35 +210,86 @@ export function StoryPlate({ text, frame, color }: { text: string; frame: number
   );
 }
 
-/** 맺음 카드: 영상 이름·서비스 이름·책 안내·AI 표시(계산·고정 글, AI 글 아님) */
+/** 맺음 카드: 영상 이름·서비스 이름·사주 요약 칩·책 안내·AI 표시(계산·고정 글, AI 글 아님) */
 export const STORY_CLOSING = {
   more: "자세한 이야기는 책에서 읽어 보세요",
   aiNote: SERVICE_LABELS.aiNote,
   service: SERVICE_LABELS.name,
 } as const;
 
-export function StoryClosingCard({ title, frame, accent }: { title: string; frame: number; accent: string }) {
-  const shown = ease(frame, 10, FADE * 2);
+export function StoryClosingCard({
+  title,
+  frame,
+  accent,
+  summary,
+}: {
+  title: string;
+  frame: number;
+  accent: string;
+  summary?: string;
+}) {
+  const shown = ease(frame, 8, FADE * 2);
   return (
     <div
       style={{
         position: "absolute",
         left: TEXT_COLUMN.left,
         width: TEXT_COLUMN.width,
-        top: STORY_TITLE_TOP,
+        top: STORY_TITLE_TOP - 16,
+        boxSizing: "border-box",
+        padding: "28px 36px 30px",
+        borderRadius: 34,
+        backgroundColor: "rgba(16, 18, 19, 0.82)",
+        border: `1.5px solid ${COLORS.line}`,
+        borderTop: `4px solid ${accent}`,
+        boxShadow: "0 20px 50px rgba(0, 0, 0, 0.4)",
         textAlign: "center",
         opacity: shown,
         transform: `translateY(${(1 - shown) * 16}px)`,
       }}
     >
-      <div style={{ ...base, position: "relative", fontSize: 40, fontWeight: 900, color: COLORS.accent }}>
+      <div style={{ ...base, position: "relative", fontSize: 38, fontWeight: 900, color: COLORS.accent }}>
         {STORY_CLOSING.service}
       </div>
-      <div style={{ ...base, position: "relative", fontSize: 64, fontWeight: 900, marginTop: 10 }}>
+      <div
+        style={{
+          ...base,
+          position: "relative",
+          fontSize: fitFontSize(title, TEXT_COLUMN.width - 80, 58, 36),
+          fontWeight: 900,
+          marginTop: 8,
+        }}
+      >
         {title}
       </div>
+      {summary ? (
+        <div
+          style={{
+            marginTop: 14,
+            display: "inline-block",
+            padding: "8px 24px",
+            borderRadius: 999,
+            backgroundColor: "rgba(5, 6, 6, 0.6)",
+            border: `1.5px solid ${COLORS.line}`,
+            fontFamily: FONT_FAMILY,
+            fontSize: 28,
+            fontWeight: 700,
+            color: accent,
+            whiteSpace: "nowrap",
+          }}
+        >
+          {summary}
+        </div>
+      ) : null}
       <div
-        style={{ ...base, position: "relative", fontSize: 32, fontWeight: 500, color: accent, marginTop: 18 }}
+        style={{
+          ...base,
+          position: "relative",
+          fontSize: 30,
+          fontWeight: 500,
+          color: COLORS.text,
+          marginTop: 14,
+        }}
       >
         {STORY_CLOSING.more}
       </div>
@@ -246,10 +297,10 @@ export function StoryClosingCard({ title, frame, accent }: { title: string; fram
         style={{
           ...base,
           position: "relative",
-          fontSize: 26,
+          fontSize: 24,
           fontWeight: 500,
           color: COLORS.muted,
-          marginTop: 12,
+          marginTop: 8,
         }}
       >
         {STORY_CLOSING.aiNote}
@@ -258,13 +309,19 @@ export function StoryClosingCard({ title, frame, accent }: { title: string; fram
   );
 }
 
+/** 영상 B 맺음 카드 요약 칩(고정 계산값 — 폰트 구간 포함) */
+export function storyClosingSummary(props: Pick<StoryVideoProps, "character" | "meeting">): string {
+  return `${ELEMENT_WORDS[props.character.element]}의 결 · 돕는 기운 ${ELEMENT_WORDS[props.meeting]}`;
+}
+
 /** 영상 B 화면 글 전부(굵기별) — 폰트 구간을 고르는 데 쓴다. */
 export function storyTextByWeight(props: StoryVideoProps): Record<"500" | "700" | "900", string> {
   const captions = props.scenes.flatMap((s) => s.lines).join("");
   const plates = props.scenes.flatMap((s) => (s.plate ? [s.plate] : [])).join("");
+  const summary = storyClosingSummary(props);
   return {
     "500": `${STORY_SUBTITLE}${STORY_CLOSING.more}${STORY_CLOSING.aiNote}`,
-    "700": captions,
+    "700": `${captions}${summary}`,
     "900": `${props.title}${plates}${STORY_CLOSING.service}`,
   };
 }

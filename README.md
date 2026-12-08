@@ -37,9 +37,10 @@ pnpm dev                                # web(http://localhost:3000) + worker를
 ```
 
 - worker는 시작할 때 마이그레이션(`packages/db/drizzle/`)을 적용한다. 따로 하려면 `pnpm db:migrate`, 스키마를 바꾼 뒤 SQL은 `pnpm db:generate`.
-- 흐름: 카드는 브라우저에서 계산(결정 P8) → 영상·책을 누를 때만 `POST /api/readings`로 생년월일을 보내고 → `POST /api/readings/:id/video`·`/book`이 작업을 넣으면 worker가 `reading.video`(자막 → `video.render`) · `reading.book`(기본편 → 심화편)을 처리한다. 화면은 `GET /api/readings/:id`로 상태를 본다.
+- 흐름: 카드는 브라우저에서 계산(결정 P8) → 영상·책을 누를 때만 `POST /api/readings`로 생년월일을 보내고 → `POST /api/readings/:id/video`·`/book`이 작업을 넣으면 worker가 `reading.video`(영상 A 자막 → `video.render`) · `reading.book`(기본편 → 심화편)을 처리한다. 책이 완성되면 worker가 자동으로 `reading.story`(영상 B 계획 → `video.render`)를 시작한다. 화면은 `GET /api/readings/:id`로 상태를 본다.
 - 권한은 `Authorization: Bearer <토큰>` 헤더뿐(URL에 넣지 않음). 풀이는 24시간 뒤 worker가 렌더 파일과 함께 지운다.
-- 실제 Gemini로 쓰려면 `WRITER_PROVIDER`를 비우고 `GEMINI_API_KEY`를 넣는다. 풀이 하나에 AI 요청은 영상·책 합쳐 10번까지(T14).
+- 실제 Gemini로 쓰려면 `WRITER_PROVIDER`를 비우고 `GEMINI_API_KEY`를 넣는다. 풀이 하나에 AI 요청은 총 14번까지(영상 A 2 · 책 8 · 영상 B 4, T14·P23).
+- 배포: `Dockerfile.web`, `Dockerfile.worker`, `docker-compose.yml`로 컨테이너 실행이 가능하다(`web`과 `worker`가 `RENDER_DIR` 볼륨을 공유). 헬스체크는 `GET /api/health`(상세 점검은 `?detail=1`).
 - 환경변수 전체는 `.env.example`.
 
 ## 검사

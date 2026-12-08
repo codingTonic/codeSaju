@@ -48,6 +48,8 @@ export interface SourceSentence {
   text: string;
   /** 장의 첫 문단 첫 문장(결론 문장 — P21 '결론 먼저') */
   lead: boolean;
+  /** 장의 마지막 문단 마지막 문장(여운·정리 문장 — 맺음 슬롯 가산) */
+  tail?: boolean;
   /** 칸이면 칸 이름(doOne·choice·stance·keep …) */
   field: string | null;
   /** 권하는 행동 칸이면 그 종류(P22 action-kinds) */

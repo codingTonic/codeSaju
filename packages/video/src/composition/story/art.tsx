@@ -88,6 +88,7 @@ function Road({ fill }: { fill: string }) {
     <path
       d={`M 380 1940 C 420 1500, 640 1360, 560 ${GROUND_Y - 120} C 520 ${GROUND_Y - 200}, 600 ${GROUND_Y - 250}, 640 ${GROUND_Y - 290} L 660 ${GROUND_Y - 290} C 640 ${GROUND_Y - 240}, 600 ${GROUND_Y - 190}, 640 ${GROUND_Y - 110} C 760 1380, 600 1520, 700 1940 Z`}
       fill={fill}
+      opacity={0.58}
     />
   );
 }
@@ -98,15 +99,17 @@ function Fork({ t, fill, post }: { t: number; fill: string; post: string }) {
   return (
     <g>
       {/* 아래에서 올라온 길이 갈림목에서 왼쪽·오른쪽 언덕 너머로 갈라진다 */}
-      <path d={`M 330 1940 L 470 ${y} L 610 ${y} L 750 1940 Z`} fill={fill} />
-      <path
-        d={`M 470 ${y} C 380 ${y - 60}, 220 ${y - 120}, 40 ${y - 150} L 40 ${y - 110} C 230 ${y - 80}, 400 ${y - 20}, 540 ${y} Z`}
-        fill={fill}
-      />
-      <path
-        d={`M 610 ${y} C 700 ${y - 60}, 860 ${y - 120}, 1040 ${y - 150} L 1040 ${y - 110} C 850 ${y - 80}, 680 ${y - 20}, 540 ${y} Z`}
-        fill={fill}
-      />
+      <g opacity={0.58}>
+        <path d={`M 330 1940 L 470 ${y} L 610 ${y} L 750 1940 Z`} fill={fill} />
+        <path
+          d={`M 470 ${y} C 380 ${y - 60}, 220 ${y - 120}, 40 ${y - 150} L 40 ${y - 110} C 230 ${y - 80}, 400 ${y - 20}, 540 ${y} Z`}
+          fill={fill}
+        />
+        <path
+          d={`M 610 ${y} C 700 ${y - 60}, 860 ${y - 120}, 1040 ${y - 150} L 1040 ${y - 110} C 850 ${y - 80}, 680 ${y - 20}, 540 ${y} Z`}
+          fill={fill}
+        />
+      </g>
       <g transform={`translate(760 ${GROUND_Y - 20}) rotate(${sway})`}>
         <rect x={-8} y={-230} width={16} height={230} rx={6} fill={post} />
         <path d="M -8 -220 L -130 -220 L -160 -195 L -130 -170 L -8 -170 Z" fill={post} />

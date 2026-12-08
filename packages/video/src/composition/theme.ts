@@ -22,6 +22,18 @@ export const ELEMENT_COLORS: Record<Element, string> = {
   수: "#7E9CC4",
 };
 
+/**
+ * 어두운 자막판(rgba(16,18,18,0.9)) 위에서 일반 흰 글자(#F5F3EF)와 분명히 구분되면서
+ * 높은 대비(WCAG AAA)를 유지하는 오행별 강조 낱말 색(수·금 캐릭터의 흰 글자 구분 보강).
+ */
+export const CAPTION_EMPHASIS_COLORS: Record<Element, string> = {
+  목: "#8CE0A4",
+  화: "#FF9B7D",
+  토: "#F0CA65",
+  금: "#E9D48A",
+  수: "#6BC4FF",
+};
+
 export const ELEMENT_WORDS: Record<Element, string> = { 목: "나무", 화: "불", 토: "흙", 금: "쇠", 수: "물" };
 
 function channels(hex: string): [number, number, number] {

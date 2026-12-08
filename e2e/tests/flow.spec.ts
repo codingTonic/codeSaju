@@ -17,12 +17,12 @@ import {
 const RENDER_TIMEOUT = 12 * 60_000;
 const WRITE_TIMEOUT = 3 * 60_000;
 
-test("고민 '돈'으로 카드·영상·책을 만들고, 탭을 닫은 뒤 다시 보고, 모두 지운다", async ({
+test("고민 '돈'으로 카드·영상·책·내 인생 이야기를 만들고, 탭을 닫은 뒤 다시 보고, 모두 지운다", async ({
   page,
   request,
   browser,
 }) => {
-  test.setTimeout(RENDER_TIMEOUT + 6 * 60_000);
+  test.setTimeout(RENDER_TIMEOUT * 2 + 6 * 60_000);
   const requests = recordRequests(page);
   const posts = () => requests.filter((r) => r.method === "POST" && r.url.includes("/api/readings"));
 
@@ -38,14 +38,14 @@ test("고민 '돈'으로 카드·영상·책을 만들고, 탭을 닫은 뒤 다
     // 휴대폰에서는 카드 위에 영상·책 바로 가기(동의는 각 패널 버튼에서)
     const quick = page.getByRole("navigation", { name: "이어서 보기" });
     if (test.info().project.name === "mobile") {
-      await expect(quick.getByRole("link", { name: "1분 영상" })).toHaveAttribute("href", "#video");
+      await expect(quick.getByRole("link", { name: "나의 사주 여행" })).toHaveAttribute("href", "#video");
       await expect(quick.getByRole("link", { name: "책으로 읽기" })).toHaveAttribute("href", "#book");
     } else {
       await expect(quick).toBeHidden();
     }
   });
 
-  const video = page.getByRole("region", { name: "짧은 영상" });
+  const video = page.getByRole("region", { name: "나의 사주 여행" });
 
   await test.step("동의 시트는 두 칸을 모두 골라야 열린다", async () => {
     await video.getByRole("button", { name: "영상 만들기" }).click();
@@ -118,6 +118,24 @@ test("고민 '돈'으로 카드·영상·책을 만들고, 탭을 닫은 뒤 다
     await expect(deep.first().locator("p").nth(1)).not.toBeEmpty();
   });
 
+  const story = page.getByRole("region", { name: "내 인생 이야기" });
+
+  await test.step("영상 B(내 인생 이야기): 책 완성 뒤 자동 생성 → 심화편 판 미리보기와 MP4 저장", async () => {
+    await expect(story.getByText("기본편·심화편 내용으로 만들었어요")).toBeVisible({
+      timeout: RENDER_TIMEOUT,
+    });
+    const save = story.getByRole("button", { name: "MP4 저장" });
+    await expect(save).toBeVisible({ timeout: RENDER_TIMEOUT });
+    await expect(story.locator(".__remotion-player")).toBeVisible();
+
+    const downloadPromise = page.waitForEvent("download");
+    await save.click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe("story-video.mp4");
+    const { size } = await stat(await download.path());
+    expect(size).toBeGreaterThan(1024 * 1024);
+  });
+
   await test.step("탭을 닫고 같은 기기에서 다시 보기 → 카드·완성 영상·책 → 거기서 내 정보 지우기", async () => {
     const saved = await page.evaluate(() => sessionStorage.getItem("paseo.reading"));
     expect(saved).not.toBeNull();
@@ -159,11 +177,14 @@ test("고민 '돈'으로 카드·영상·책을 만들고, 탭을 닫은 뒤 다
       await expect(again.getByRole("heading", { level: 1 })).toHaveText(`${MONEY_INPUT.name} 님의 사주`);
       await expect(cardSaveButtons(again)).toHaveCount(5);
       await expect(again.getByText(/· 돈 고민의 방향$/)).toBeVisible();
-      const video2 = again.getByRole("region", { name: "짧은 영상" });
+      const video2 = again.getByRole("region", { name: "나의 사주 여행" });
       await expect(video2.getByRole("button", { name: "MP4 저장" })).toBeVisible();
       const book2 = again.getByRole("region", { name: "책으로 읽기" });
       await expect(book2.locator('article[aria-labelledby^="chapter-deep-"]').first()).toBeVisible();
       await expect(book2.getByRole("button", { name: "더 깊이 읽기" })).toHaveCount(0);
+      const story2 = again.getByRole("region", { name: "내 인생 이야기" });
+      await expect(story2.getByText("기본편·심화편 내용으로 만들었어요")).toBeVisible();
+      await expect(story2.getByRole("button", { name: "MP4 저장" })).toBeVisible();
 
       await again.getByRole("button", { name: "내 정보 지우기" }).click();
       await again.getByRole("button", { name: "네, 지울게요" }).click();

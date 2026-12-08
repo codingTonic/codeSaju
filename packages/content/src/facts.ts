@@ -241,6 +241,8 @@ export interface WindowFacts {
   toneKey: ToneKey;
   /** 자막용 상대 표현: 첫 칸 '이번 달', 해가 바뀌는 칸 '새해 첫 달', 그 밖은 '다음 달'·'그다음 달' */
   relative: WindowRelative;
+  /** luck.monthly / chart.monthly 안에서의 원본 인덱스 */
+  monthlyIndex: number;
 }
 
 const RELATIVE_ORDER: readonly WindowRelative[] = ["이번 달", "다음 달", "그다음 달"];
@@ -256,11 +258,23 @@ export function windowRelative(
   return RELATIVE_ORDER[Math.min(index, RELATIVE_ORDER.length - 1)] ?? "그다음 달";
 }
 
-/** 출처: luck.monthly.slice(0, 3). 첫 칸은 기준일이 든(이미 시작된) 절기다. */
-export function windowFacts({ chart, luck }: Pick<FullReading, "chart" | "luck">): WindowFacts[] {
-  const months = luck.monthly.slice(0, 3);
+/**
+ * 지금부터 세 달(카드 5 · 숏폼 달마다 할 일 · 책 '지금부터 세 달').
+ * 매달 1일~절입일(4~8일) 사이에는 luck.monthly[0]이 전달에 시작해 곧 끝나는 절기(예: 12월 7일에 11월 7일 입동)라
+ * '저번 달·이번 달·다음 달'처럼 보인다. 전달에 시작한 절기면 이번 달 절기(offset=1)부터 세 달을 잡는다.
+ */
+export function windowFacts({
+  chart,
+  luck,
+  story,
+}: Pick<FullReading, "chart" | "luck" | "story">): WindowFacts[] {
+  const todayMonth = story.referenceDate.slice(0, 7);
+  const first = luck.monthly[0];
+  const offset = first && first.startDate.slice(0, 7) < todayMonth && luck.monthly.length > 1 ? 1 : 0;
+  const months = luck.monthly.slice(offset, offset + 3);
   return months.map((month, index) => {
-    const flow = chart.monthly[index];
+    const monthlyIndex = offset + index;
+    const flow = chart.monthly[monthlyIndex];
     return {
       name: month.start,
       startDate: month.startDate,
@@ -268,6 +282,7 @@ export function windowFacts({ chart, luck }: Pick<FullReading, "chart" | "luck">
       ganZhiKo: flow?.ganzhiKo ?? ganzhiKo(month.ganZhi),
       toneKey: month.toneKey,
       relative: windowRelative(index, month.startDate, months[index - 1]?.startDate ?? null),
+      monthlyIndex,
     };
   });
 }

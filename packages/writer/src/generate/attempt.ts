@@ -2,7 +2,7 @@
 import type { z } from "zod";
 import type { CheckContext, CheckResult, Violation } from "../check/types.ts";
 import { MAX_ATTEMPTS } from "./budget.ts";
-import { type JsonSchema, ProviderError, type Usage } from "./provider.ts";
+import { type JsonSchema, ProviderError, type ThinkingLevel, type Usage } from "./provider.ts";
 import { type Located, problemLine } from "./repair.ts";
 import type { AttemptRecord, WriterDeps } from "./types.ts";
 
@@ -18,7 +18,7 @@ export function maxAttempts(deps: WriterDeps): number {
 /** 요청 전에 예산을 하나 차감한다. 다 썼으면 보내지 않는다. */
 export async function sendRequest(
   deps: WriterDeps,
-  request: { system: string; prompt: string; schema: JsonSchema },
+  request: { system: string; prompt: string; schema: JsonSchema; thinking?: ThinkingLevel },
 ): Promise<AttemptOutcome> {
   if (!deps.budget.take()) return { kind: "budget" };
   const started = performance.now();

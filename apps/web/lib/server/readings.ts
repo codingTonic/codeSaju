@@ -268,8 +268,10 @@ export function startStory(request: Request, id: string): Promise<Response> {
       if (row.bookBasic.status !== "done") {
         return { error: apiError(409, "invalid", ERROR_MESSAGES.storyNeedsBook) };
       }
-      // 이미 다 그린 판이 있고 실패도 아니면 그대로(같은 책이면 worker도 건너뛴다)
-      if (story.status === "done" && ownRenderPath(row, "story")) return null;
+      // 이미 최신 책(심화편이 끝났다면 심화편 포함)까지 다 그린 판이 있고 실패도 아니면 그대로(같은 책이면 worker도 건너뛴다)
+      const needsDeepUpgrade =
+        row.bookDeep.status === "done" && !story.current?.source.parts.includes("deep");
+      if (story.status === "done" && ownRenderPath(row, "story") && !needsDeepUpgrade) return null;
       // 계획이 남아 있으면 렌더만 다시 하므로 AI·예산이 없어도 된다.
       if (!story.next && !config.writerAvailable) return unavailable();
       if (!story.next && !budgetLeft(row, "story")) return budgetRefusal();
@@ -310,6 +312,30 @@ export function downloadStory(request: Request, id: string): Promise<Response> {
 
 const DOWNLOAD_NAMES = { short: "saju-video.mp4", story: "story-video.mp4" } as const;
 
+/** 단일 HTTP Range 헤더(`bytes=start-end`, `bytes=start-`, `bytes=-suffix`)를 해석한다. */
+function parseByteRange(
+  header: string | null,
+  size: number,
+): { start: number; end: number } | "invalid" | null {
+  if (!header) return null;
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!match) return "invalid";
+  const [, rawStart, rawEnd] = match;
+  if (rawStart === "" && rawEnd === "") return "invalid";
+  if (size <= 0) return "invalid";
+  if (rawStart === "") {
+    const suffix = Number(rawEnd);
+    if (!Number.isSafeInteger(suffix) || suffix <= 0) return "invalid";
+    return { start: Math.max(0, size - suffix), end: size - 1 };
+  }
+  const start = Number(rawStart);
+  const end = rawEnd === "" ? size - 1 : Math.min(Number(rawEnd), size - 1);
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start >= size || start > end) {
+    return "invalid";
+  }
+  return { start, end };
+}
+
 async function downloadFile(request: Request, id: string, kind: "short" | "story"): Promise<Response> {
   const where = kind === "story" ? "GET /api/readings/:id/story" : "GET /api/readings/:id/video";
   try {
@@ -319,15 +345,36 @@ async function downloadFile(request: Request, id: string, kind: "short" | "story
     const path = ready ? ownRenderPath(row, kind) : null;
     const info = path ? await stat(path).catch(() => null) : null;
     if (!path || !info?.isFile()) return apiError(404, "not_found", ERROR_MESSAGES.videoNotReady);
+    const range = parseByteRange(request.headers.get("range"), info.size);
+    const baseHeaders = {
+      ...NO_STORE,
+      "Accept-Ranges": "bytes",
+      "Content-Type": "video/mp4",
+      "Content-Disposition": `attachment; filename="${DOWNLOAD_NAMES[kind]}"`,
+    };
+    if (range === "invalid") {
+      return new Response(null, {
+        status: 416,
+        headers: { ...NO_STORE, "Accept-Ranges": "bytes", "Content-Range": `bytes */${info.size}` },
+      });
+    }
+    if (range) {
+      const stream = Readable.toWeb(
+        createReadStream(path, { start: range.start, end: range.end }),
+      ) as ReadableStream<Uint8Array>;
+      return new Response(stream, {
+        status: 206,
+        headers: {
+          ...baseHeaders,
+          "Content-Range": `bytes ${range.start}-${range.end}/${info.size}`,
+          "Content-Length": String(range.end - range.start + 1),
+        },
+      });
+    }
     const stream = Readable.toWeb(createReadStream(path)) as ReadableStream<Uint8Array>;
     return new Response(stream, {
       status: 200,
-      headers: {
-        ...NO_STORE,
-        "Content-Type": "video/mp4",
-        "Content-Length": String(info.size),
-        "Content-Disposition": `attachment; filename="${DOWNLOAD_NAMES[kind]}"`,
-      },
+      headers: { ...baseHeaders, "Content-Length": String(info.size) },
     });
   } catch (error) {
     logError(where, error);

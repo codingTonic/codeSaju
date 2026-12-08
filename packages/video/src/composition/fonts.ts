@@ -10,6 +10,7 @@ import {
   helpCardTitle,
   natureRowNote,
   nextDecadeLabel,
+  RITUAL_LABELS,
   ritualMonthLabel,
   SERVICE_LABELS,
   STATIC_LABELS,
@@ -78,6 +79,7 @@ export function textByWeight(props: VideoProps): Record<FontWeight, string> {
     ...Object.values(ELEMENT_WORDS),
     ...Object.values(STATIC_LABELS),
     ...Object.values(DECADE_LABELS),
+    ...Object.values(RITUAL_LABELS),
     "겉엔 없음",
   ];
   return {

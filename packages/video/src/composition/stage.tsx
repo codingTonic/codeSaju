@@ -1,12 +1,51 @@
 // 장면 무대: 1080×1920 SVG 한 장 + 계절 하늘·언덕·떠다니는 것. 다크 바탕 위에서 계절마다 색조만 바꾼다.
 import type { Mood } from "@paseo/content";
-import type { ReactNode } from "react";
-import { random } from "remotion";
+import type { CSSProperties, ReactNode } from "react";
+import { AbsoluteFill, Img, random, staticFile, useRemotionEnvironment } from "remotion";
 import { VIDEO_HEIGHT, VIDEO_WIDTH } from "../props.ts";
 import { wave } from "./motion.ts";
 import { COLORS, SEASON_PALETTES, type Season } from "./theme.ts";
 
 const SEASON_KEYS: Record<Season, string> = { 봄: "spring", 여름: "summer", 가을: "autumn", 겨울: "winter" };
+
+/** 계절별 따뜻한 그림동화·수채화 밤풍경 배경(packages/video/public/bg/) */
+export const SEASON_BACKGROUNDS: Record<Season, string> = {
+  봄: "bg/spring.jpg",
+  여름: "bg/summer.jpg",
+  가을: "bg/autumn.jpg",
+  겨울: "bg/winter.jpg",
+};
+
+/**
+ * 수채화 배경 일러스트 레이어(<Stage> 바로 아래에 깔린다).
+ * Remotion <Img>로 렌더 시 이미지 디코딩 완료를 보장하고, 느린 켄 번즈 줌·패닝과 분위기별 명암 보정을 적용한다.
+ */
+export function WatercolorBackdrop({ season, frame, mood }: { season: Season; frame: number; mood: Mood }) {
+  // 1.04 ~ 1.07(여름은 언덕 능선을 발밑 높이에 맞추기 위해 여유 확대) 느린 켄 번즈 줌 + 미세 패닝
+  const baseZoom = season === "여름" ? 1.12 : 1.04;
+  const baseOffsetY = season === "여름" ? -78 : 0;
+  const zoom = baseZoom + 0.03 * Math.min(1, Math.max(0, frame) / 240);
+  const driftX = wave(frame, 480) * 18;
+  const driftY = baseOffsetY + wave(frame, 600, 90) * 10;
+  // CSS filter 대신 가벼운 반투명 틴트 레이어로 분위기 명암을 조절해 60초 렌더 부하를 줄인다
+  const tint = mood === "고비" ? "rgba(8, 11, 16, 0.30)" : mood === "평안" ? null : "rgba(8, 10, 12, 0.10)";
+  const env = useRemotionEnvironment();
+  const inRemotion =
+    env.isRendering || env.isPlayer || env.isStudio || env.isReadOnlyStudio || env.isClientSideRendering;
+  const src = staticFile(SEASON_BACKGROUNDS[season]);
+  const imgStyle: CSSProperties = {
+    width: VIDEO_WIDTH,
+    height: VIDEO_HEIGHT,
+    objectFit: "cover",
+    transform: `translate(${driftX.toFixed(2)}px, ${driftY.toFixed(2)}px) scale(${zoom.toFixed(4)})`,
+  };
+  return (
+    <AbsoluteFill style={{ overflow: "hidden", backgroundColor: COLORS.bg }} aria-hidden="true">
+      {inRemotion ? <Img src={src} style={imgStyle} /> : <img src={src} alt="" style={imgStyle} />}
+      {tint ? <AbsoluteFill style={{ backgroundColor: tint }} /> : null}
+    </AbsoluteFill>
+  );
+}
 
 /** 캐릭터가 서는 땅 높이(가까운 언덕 꼭대기 근처) */
 export const GROUND_Y = 1190;
@@ -23,16 +62,6 @@ export function Stage({ children }: { children: ReactNode }) {
       {children}
     </svg>
   );
-}
-
-function hillPath(top: number, swell: number, offset: number): string {
-  const w = VIDEO_WIDTH;
-  return [
-    `M -20 ${top + swell * 0.6}`,
-    `C ${w * 0.18 + offset} ${top - swell}, ${w * 0.4 + offset} ${top - swell * 0.2}, ${w * 0.55} ${top}`,
-    `C ${w * 0.72 - offset} ${top + swell * 0.25}, ${w * 0.86 - offset} ${top - swell * 0.9}, ${w + 20} ${top - swell * 0.3}`,
-    `L ${w + 20} ${VIDEO_HEIGHT + 20} L -20 ${VIDEO_HEIGHT + 20} Z`,
-  ].join(" ");
 }
 
 function Particles({ season, frame, count }: { season: Season; frame: number; count: number }) {
@@ -113,59 +142,85 @@ export function Backdrop({
   orb = true,
 }: BackdropProps) {
   const palette = SEASON_PALETTES[season];
-  const id = `sky-${SEASON_KEYS[season]}`;
   const glowId = `glow-${SEASON_KEYS[season]}`;
+  const rayId = `ray-${SEASON_KEYS[season]}`;
+  const mistId = `mist-${SEASON_KEYS[season]}`;
+  const vignetteId = `vignette-${SEASON_KEYS[season]}`;
   const drift = wave(frame, 600) * 10;
+  const rayOpacity = mood === "평안" ? 0.16 : mood === "고비" ? 0.06 : 0.11;
   return (
     <g>
       <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={palette.skyTop} />
-          <stop offset="0.7" stopColor={palette.skyBottom} />
-          <stop offset="1" stopColor={palette.skyBottom} />
-        </linearGradient>
         <radialGradient id={glowId} cx="0.5" cy="0.5" r="0.5">
           <stop offset="0" stopColor={palette.orb} stopOpacity={0.32} />
           <stop offset="1" stopColor={palette.orb} stopOpacity={0} />
         </radialGradient>
+        <radialGradient id={rayId} cx="0.5" cy="0.32" r="0.58">
+          <stop offset="0" stopColor={palette.orb} stopOpacity={1} />
+          <stop offset="0.5" stopColor={palette.orb} stopOpacity={0.32} />
+          <stop offset="1" stopColor={palette.orb} stopOpacity={0} />
+        </radialGradient>
+        <linearGradient id={mistId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={palette.orb} stopOpacity={0} />
+          <stop offset="0.5" stopColor={palette.orb} stopOpacity={mood === "고비" ? 0.05 : 0.1} />
+          <stop offset="1" stopColor={palette.hills[2]} stopOpacity={0} />
+        </linearGradient>
+        <radialGradient id={vignetteId} cx="0.5" cy="0.46" r="0.68">
+          <stop offset="0.52" stopColor={COLORS.bg} stopOpacity={0} />
+          <stop offset="1" stopColor={COLORS.bg} stopOpacity={mood === "고비" ? 0.54 : 0.34} />
+        </radialGradient>
       </defs>
-      <rect width={VIDEO_WIDTH} height={VIDEO_HEIGHT} fill={`url(#${id})`} />
-      {Array.from({ length: 26 }, (_, i) => {
+      {/* 사선 달빛 번짐: SVG blur 필터 대신 기울인 방사 그라디언트로 경계선 없이 가볍게 표현한다 */}
+      <g opacity={rayOpacity}>
+        <ellipse
+          cx={700 + drift}
+          cy={420}
+          rx={240}
+          ry={860}
+          fill={`url(#${rayId})`}
+          transform={`rotate(24 ${700 + drift} 420)`}
+        />
+        <ellipse
+          cx={920 + drift * 0.7}
+          cy={360}
+          rx={150}
+          ry={720}
+          fill={`url(#${rayId})`}
+          opacity={0.65}
+          transform={`rotate(20 ${920 + drift * 0.7} 360)`}
+        />
+      </g>
+      {/* 반짝이는 작은 별(수채화 정적 밤하늘 위에 살아 움직이는 빛을 보탠다) */}
+      {Array.from({ length: 18 }, (_, i) => {
         const x = random(`star-x-${i}`) * VIDEO_WIDTH;
-        const y = 210 + random(`star-y-${i}`) * 720;
-        const twinkle = 0.25 + 0.35 * (0.5 + 0.5 * wave(frame, 70 + i * 4, i * 17));
+        const y = 210 + random(`star-y-${i}`) * 580;
+        const twinkle = 0.2 + 0.45 * (0.5 + 0.5 * wave(frame, 70 + i * 4, i * 17));
         return (
           <circle
             key={`star${x}`}
             cx={x}
             cy={y}
-            r={1.6 + random(`star-r-${i}`) * 1.6}
+            r={1.5 + random(`star-r-${i}`) * 1.4}
             fill={COLORS.text}
             opacity={twinkle}
           />
         );
       })}
       {orb ? (
-        <g transform={`translate(${800 + drift} 520)`}>
-          <circle r={230} fill={`url(#${glowId})`} />
-          <circle r={74} fill={palette.orb} opacity={0.82} />
-          <circle r={74} fill={palette.skyBottom} opacity={0.18} transform="translate(18 -10)" />
+        <g transform={`translate(${810 + drift} 500)`}>
+          <circle r={240} fill={`url(#${glowId})`} />
+          <circle r={74} fill={palette.orb} opacity={0.78} />
+          <circle r={74} fill={palette.skyBottom} opacity={0.22} transform="translate(18 -10)" />
         </g>
       ) : null}
       {ground === "hills" ? (
-        <g>
-          <path d={hillPath(1010, 70, 40)} fill={palette.hills[0]} />
-          <path d={hillPath(1110, 50, -60)} fill={palette.hills[1]} />
-          <path
-            d={`M -20 ${GROUND_Y + 10} C 260 ${GROUND_Y - 30}, 820 ${GROUND_Y - 30}, 1100 ${GROUND_Y + 14} L 1100 1940 L -20 1940 Z`}
-            fill={palette.hills[2]}
-          />
-        </g>
+        <rect x={0} y={1020} width={VIDEO_WIDTH} height={240} fill={`url(#${mistId})`} />
       ) : null}
       <Particles season={season} frame={frame} count={particles} />
       {mood === "고비" ? (
-        <rect width={VIDEO_WIDTH} height={VIDEO_HEIGHT} fill={COLORS.bg} opacity={0.22} />
+        <rect width={VIDEO_WIDTH} height={VIDEO_HEIGHT} fill={COLORS.bg} opacity={0.18} />
       ) : null}
+      <rect width={VIDEO_WIDTH} height={VIDEO_HEIGHT} fill={`url(#${vignetteId})`} />
     </g>
   );
 }

@@ -8,6 +8,7 @@ import {
   createDatabase,
   deleteReading,
   getReading,
+  IDLE_BOOK_PART,
   insertReading,
   newReadingId,
   patchReading,
@@ -35,6 +36,7 @@ const boss = createBoss(url, { schema: "pgboss_test_render" });
 const database = createDatabase(url, { max: 4 });
 let renderDir = "";
 const created: string[] = [];
+const storyUpgrades: string[] = [];
 
 const birth = {
   calendar: "solar" as const,
@@ -71,6 +73,9 @@ beforeAll(async () => {
     concurrency: 1,
     pollingIntervalSeconds: 0.5,
     database,
+    onStoryNeedsUpgrade: async (readingId) => {
+      storyUpgrades.push(readingId);
+    },
   });
   // 이전 실행이 남긴 작업이 이번 테스트 작업보다 먼저 잡히지 않게 비운다(테스트 DB 전용).
   await boss.deleteQueuedJobs(VIDEO_RENDER_QUEUE);
@@ -174,6 +179,24 @@ describe("video.render job", () => {
     expect(row?.story.current?.source.parts).toEqual(["basic", "deep"]);
     expect(existsSync(secondPath)).toBe(true);
     expect(existsSync(firstPath)).toBe(false);
+    expect(storyUpgrades).not.toContain(id);
+
+    // 기본편 영상 B 렌더 중 심화편이 먼저 끝난 경우: 렌더 완료 시 onStoryNeedsUpgrade가 호출된다
+    const racedId = await reading();
+    await patchReading(database.db, racedId, {
+      bookBasic: { ...IDLE_BOOK_PART, status: "done" },
+      bookDeep: { ...IDLE_BOOK_PART, status: "done" },
+      story: {
+        status: "running",
+        stage: "rendering",
+        current: null,
+        next: version("story-race", ["basic"]),
+        error: null,
+      },
+    });
+    const raced = await waitForJob((await enqueueVideoRender(boss, racedId, "story")) as string);
+    expect(raced.state).toBe("completed");
+    expect(storyUpgrades).toContain(racedId);
   }, 240_000);
 
   it("skips a reading that no longer exists and leaves no file", async () => {

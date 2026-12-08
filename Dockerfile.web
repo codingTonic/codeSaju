@@ -1,0 +1,32 @@
+# syntax=docker/dockerfile:1
+# @paseo/web 운영 이미지 (Next.js App Router + API)
+FROM node:22-bookworm-slim AS base
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN corepack enable && corepack prepare pnpm@12.23.0 --activate
+WORKDIR /app
+
+FROM base AS build
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY apps/web/package.json apps/web/
+COPY packages/content/package.json packages/content/
+COPY packages/contract/package.json packages/contract/
+COPY packages/db/package.json packages/db/
+COPY packages/saju-core/package.json packages/saju-core/
+COPY packages/video/package.json packages/video/
+RUN pnpm install --frozen-lockfile --filter @paseo/web...
+COPY packages ./packages
+COPY apps/web ./apps/web
+RUN pnpm --filter @paseo/web build
+
+FROM base AS runtime
+ENV NODE_ENV=production
+ENV PORT=3000
+ENV HOSTNAME=0.0.0.0
+COPY --from=build --chown=node:node /app /app
+USER node
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:3000/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["pnpm", "--filter", "@paseo/web", "start"]

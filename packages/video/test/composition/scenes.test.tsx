@@ -17,6 +17,7 @@ import {
   doorDateLabel,
   natureRowNote,
   nextDecadeLabel,
+  RITUAL_LABELS,
   ritualMonthLabel,
   SERVICE_LABELS,
   STATIC_LABELS,
@@ -28,11 +29,18 @@ import { SCENE_COMPONENTS } from "../../src/composition/scenes/index.tsx";
 import { DOOR } from "../../src/composition/scenes/journey.tsx";
 import { HELP_CARD_FONT } from "../../src/composition/scenes/meeting.tsx";
 import { RITUAL_FREEZE_SECONDS, ritualFreezeFrame } from "../../src/composition/scenes/ritual.tsx";
-import { TITLE_COLUMN, TITLE_SIZE } from "../../src/composition/text.tsx";
-import { ELEMENT_WORDS } from "../../src/composition/theme.ts";
+import {
+  STORY_CLOSING_FREEZE_SECONDS,
+  StoryFrame,
+  storyClosingFreezeFrame,
+} from "../../src/composition/story/BookStory.tsx";
+import { storyClosingSummary } from "../../src/composition/story/text.tsx";
+import { storyTimeline } from "../../src/composition/story/timeline.ts";
+import { pickCaptionEmphasis, TITLE_COLUMN, TITLE_SIZE } from "../../src/composition/text.tsx";
+import { CAPTION_EMPHASIS_COLORS, ELEMENT_WORDS } from "../../src/composition/theme.ts";
 import { middleFrame, sceneTimeline, visibleFrom } from "../../src/composition/timeline.ts";
 import { VideoFrame } from "../../src/composition/VideoFrame.tsx";
-import { buildVideoProps, VIDEO_FPS, type VideoProps } from "../../src/props.ts";
+import { buildVideoProps, storySampleProps, VIDEO_FPS, type VideoProps } from "../../src/index.ts";
 
 const samples = allSampleProps();
 const withConcern = samples["lantern-love"] as VideoProps;
@@ -78,7 +86,8 @@ describe("scene components", () => {
           expectClean(html);
           expect(html).toContain("<svg");
           const { scene } = window;
-          for (const line of scene.lines) expect(html, `${scene.id}`).toContain(line);
+          const plain = html.replace(/<[^>]+>/gu, "");
+          for (const line of scene.lines) expect(plain, `${scene.id}`).toContain(line);
           if (scene.id === "hook") {
             // 큰 글 = 날씨+계절+캐릭터, 고민 종류는 작은 칩(P20)
             for (const row of plateRows(props.plateName)) expect(html).toContain(`>${row}<`);
@@ -296,12 +305,17 @@ describe("scene components", () => {
       for (const offset of [ritualFreezeFrame(frames, VIDEO_FPS) + 17, frames - 1])
         expect(at(offset), key).toBe(frozen);
       expect(at(ritualFreezeFrame(frames, VIDEO_FPS) - 20), key).not.toBe(frozen);
-      // 카드의 글: 이름표 · 이번 달 날짜와 할 일 · 자막 · 서비스 이름 · AI 표시 — 그 밖의 글은 없다
+      // 카드의 글: 머리말 · 이름표 · 핵심 3요약(나의 결 · 채울 기운 · 이번 달) · 자막 · 서비스 이름 · AI 표시
       const texts = [...frozen.matchAll(/>([^<>]+)</gu)].map((m) => m[1]?.trim() ?? "").filter(Boolean);
       const door = props.doors[0];
       expect(texts, key).toEqual([
+        RITUAL_LABELS.heading,
         props.plateName,
-        ...(door ? [ritualMonthLabel(door)] : []),
+        RITUAL_LABELS.balance,
+        props.nature.verdict,
+        RITUAL_LABELS.helping,
+        `${ELEMENT_WORDS[props.meeting]} · ${props.meanings.meeting}`,
+        ...(door ? [RITUAL_LABELS.month, ritualMonthLabel(door)] : []),
         ...ritual.scene.lines,
         SERVICE_LABELS.name,
         SERVICE_LABELS.aiNote,
@@ -401,5 +415,36 @@ describe("character expressions", () => {
       [...html.matchAll(/rx="6\.5" ry="([\d.]+)"/gu)].map((m) => Number(m[1]));
     expect(Math.max(...eyeHeights(closed))).toBeLessThan(2);
     expect(Math.min(...eyeHeights(open))).toBeGreaterThan(4);
+  });
+});
+
+describe("video polish (caption emphasis, progress bar, story closing freeze)", () => {
+  it("picks meaningful keywords for Video A caption emphasis and renders them in element accent color", () => {
+    expect(pickCaptionEmphasis(["지금 대운은 차분히 쌓아 가는 흐름이에요"], ["대운"])).toBe("대운");
+    expect(pickCaptionEmphasis(["이번 달엔 작은 일부터 정리해 봐요"], ["이번 달"])).toBe("이번 달");
+    const windows = sceneTimeline(withConcern);
+    const decade = windows.find((w) => w.scene.id === "decade");
+    if (!decade) throw new Error("decade");
+    const html = renderToStaticMarkup(
+      <VideoFrame video={withConcern} frame={middleFrame(decade)} windows={windows} />,
+    );
+    expect(html).toContain(CAPTION_EMPHASIS_COLORS[withConcern.character.element]);
+  });
+
+  it("renders the summary chip on Video B closing card and freezes its last 2.5 seconds", () => {
+    const windows = storyTimeline(storySampleProps);
+    const closing = windows.at(-1);
+    if (closing?.scene.role !== "closing") throw new Error("closing");
+    const frames = closing.to - closing.from;
+    const freeze = storyClosingFreezeFrame(frames, VIDEO_FPS);
+    expect(freeze).toBe(frames - Math.round(STORY_CLOSING_FREEZE_SECONDS * VIDEO_FPS));
+    const at = (offset: number) =>
+      renderToStaticMarkup(
+        <StoryFrame video={storySampleProps} frame={closing.from + offset} windows={windows} />,
+      );
+    const frozen = at(freeze);
+    expect(frozen).toContain(storyClosingSummary(storySampleProps));
+    expect(at(frames - 1)).toBe(frozen);
+    expect(at(Math.max(0, freeze - 20))).not.toBe(frozen);
   });
 });

@@ -1,0 +1,66 @@
+# 로컬/단일 서버 배포용 compose 구성. web과 worker는 같은 renders 볼륨(RENDER_DIR)을 공유한다.
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-paseo_saju}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-paseo_saju}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    restart: unless-stopped
+    # 진행 중인 Remotion 렌더(최대 10분)가 SIGTERM 뒤 안전하게 마무리되도록 여유를 둔다.
+    stop_grace_period: 12m
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-paseo_saju}
+      RENDER_DIR: /data/renders
+      WRITER_PROVIDER: ${WRITER_PROVIDER:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
+      GEMINI_FALLBACK_MODELS: ${GEMINI_FALLBACK_MODELS:-gemini-3.7-flash,gemini-3.5-flash}
+      WORKER_WRITER_CONCURRENCY: ${WORKER_WRITER_CONCURRENCY:-2}
+    volumes:
+      - renders:/data/renders
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      worker:
+        condition: service_started
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-paseo_saju}
+      RENDER_DIR: /data/renders
+      WRITER_PROVIDER: ${WRITER_PROVIDER:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      TRUST_PROXY: ${TRUST_PROXY:-true}
+      IP_HASH_SECRET: ${IP_HASH_SECRET:?set IP_HASH_SECRET in .env}
+      READING_DAILY_LIMIT_PER_IP: ${READING_DAILY_LIMIT_PER_IP:-5}
+      READING_DAILY_LIMIT_GLOBAL: ${READING_DAILY_LIMIT_GLOBAL:-200}
+    volumes:
+      # DELETE /api/readings/:id가 렌더 폴더를 즉시 지우므로 web도 쓰기 권한이 필요하다
+      - renders:/data/renders
+
+volumes:
+  pgdata:
+  renders:

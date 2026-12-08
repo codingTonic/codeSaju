@@ -22,10 +22,33 @@ function positiveInt(value: string | undefined, fallback: number): number {
 
 // 비밀값이 없으면 프로세스마다 새로 만든다(개발용 — 여러 대를 띄우면 같은 값을 줘야 주소별 상한이 맞는다).
 let generatedSecret: string | null = null;
+let warnedProduction = false;
+
+/** 운영(NODE_ENV=production)에서 빠뜨리기 쉬운 보안·상한 설정 경고를 돌려준다. */
+export function configWarnings(env: NodeJS.ProcessEnv = process.env): string[] {
+  if (env.NODE_ENV !== "production" || env.WRITER_PROVIDER?.trim() === "fake") return [];
+  const warnings: string[] = [];
+  if (!env.IP_HASH_SECRET?.trim()) {
+    warnings.push(
+      "IP_HASH_SECRET이 비어 있어 프로세스별 임의 키를 씁니다(재시작·다중 서버 시 주소별 하루 상한이 어긋납니다).",
+    );
+  }
+  const trustProxy = ["1", "true", "yes"].includes((env.TRUST_PROXY ?? "").trim().toLowerCase());
+  if (!trustProxy) {
+    warnings.push(
+      "TRUST_PROXY가 꺼져 있어 모든 요청이 한 주소(unknown)로 묶입니다. 프록시 뒤 운영 배포라면 TRUST_PROXY=true를 설정하세요.",
+    );
+  }
+  return warnings;
+}
 
 export function configFromEnv(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const secret = env.IP_HASH_SECRET?.trim();
   if (!secret) generatedSecret ??= randomBytes(32).toString("hex");
+  if (!warnedProduction && env === process.env) {
+    warnedProduction = true;
+    for (const warning of configWarnings(env)) console.warn(`[config] ${warning}`);
+  }
   return {
     dailyLimitPerIp: positiveInt(env.READING_DAILY_LIMIT_PER_IP, 5),
     dailyLimitGlobal: positiveInt(env.READING_DAILY_LIMIT_GLOBAL, 200),

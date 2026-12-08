@@ -123,4 +123,47 @@ describe("pollReading", () => {
     });
     expect(outcome).toEqual({ kind: "aborted" });
   });
+
+  it("pauses while the tab is hidden and polls immediately with reset backoff on return", async () => {
+    let hidden = false;
+    const listeners = new Set<() => void>();
+    const visibility = {
+      isHidden: () => hidden,
+      onVisible: (cb: () => void) => {
+        listeners.add(cb);
+        return () => listeners.delete(cb);
+      },
+    };
+    const delays: number[] = [];
+    const seen: ReadingStateResponse[] = [];
+    let calls = 0;
+    const controller = new AbortController();
+    const run = pollReading({
+      initial: running(),
+      signal: controller.signal,
+      visibility,
+      sleep: async (ms) => {
+        delays.push(ms);
+      },
+      load: async () => {
+        calls += 1;
+        // 두 번째 응답 뒤 탭이 숨겨진다(그때까지 백오프는 attempt=2 → 3840ms까지 늘어난 상태)
+        if (calls === 2) hidden = true;
+        return calls < 4 ? running() : done;
+      },
+      onState: (s) => seen.push(s),
+    });
+    // 숨겨진 동안에는 세 번째 호출을 하지 않고 멈춰 있다
+    await new Promise((r) => setTimeout(r, 15));
+    expect(calls).toBe(2);
+    expect(delays).toEqual([1500, 2400]);
+    // 탭이 다시 보이면 3840ms를 기다리지 않고 즉시 묻고, 백오프가 초기화된다(다음 대기는 2400ms)
+    hidden = false;
+    for (const cb of [...listeners]) cb();
+    await expect(run).resolves.toEqual({ kind: "settled" });
+    expect(calls).toBe(4);
+    expect(delays).toEqual([1500, 2400, 2400]);
+    expect(seen).toEqual([running(), running(), running(), done]);
+    expect(listeners.size).toBe(0);
+  });
 });

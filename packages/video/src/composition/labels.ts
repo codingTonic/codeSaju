@@ -53,6 +53,14 @@ export const SERVICE_LABELS = {
   aiNote: "AI가 쓴 자막이 들어 있어요",
 } as const;
 
+/** 맺음 핵심 정리 카드의 고정 라벨(계산값 3줄 요약) */
+export const RITUAL_LABELS = {
+  heading: "내 사주 핵심 정리",
+  balance: "나의 결",
+  helping: "채울 기운",
+  month: "이번 달",
+} as const;
+
 /** 기운 이름 옆에 겉 글자 수를 붙인다: "나무 3"(카드 2 오행 지도와 같은 표기). 겉에 없으면 "나무 · 겉엔 없음". */
 export function elementCountLabel(word: string, count: number): string {
   return count > 0 ? `${word} ${count}` : `${word} · 겉엔 없음`;

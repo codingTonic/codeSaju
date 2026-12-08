@@ -169,10 +169,32 @@ describe("POST /api/readings", () => {
     expect((await errorOf(unknown)).message).toBe("입력을 확인해주세요.");
   });
 
-  it("rejects non-JSON bodies and oversized bodies", async () => {
+  it("rejects non-JSON bodies and oversized bodies (including streaming without Content-Length)", async () => {
     expect((await post("not json")).status).toBe(400);
     expect((await post(body, { "content-type": "text/plain" })).status).toBe(400);
     expect((await post({ ...body, concernText: "가".repeat(20_000) })).status).toBe(400);
+    // 스트리밍 요청이 16KB를 넘기면 끝까지 읽지 않고 즉시 취소한다
+    let pulls = 0;
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls += 1;
+        controller.enqueue(new Uint8Array(4096).fill(0x61));
+        if (pulls >= 100) controller.close();
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const streamingRequest = new Request("http://localhost/api/readings", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.7" },
+      body: stream,
+      duplex: "half",
+    } as RequestInit);
+    expect((await readingsRoute.POST(streamingRequest)).status).toBe(400);
+    expect(cancelled).toBe(true);
+    expect(pulls).toBeLessThan(10);
   });
 
   it("limits new readings per address and in total, with Retry-After until Korean midnight", async () => {
@@ -414,6 +436,45 @@ describe("POST /api/readings/:id/story (영상 B)", () => {
     expect((await startStory(id, token)).status).toBe(202);
     expect(enqueued).toEqual([`book:deep:${id}`, `story:${id}`]);
   });
+
+  it("allows upgrading a done basic-only story when deep book is also done", async () => {
+    const { id, token } = await create();
+    const { db } = getDatabase();
+    const { storySampleProps } = await import("@paseo/video");
+    await patchReading(db, id, {
+      bookBasic: { ...IDLE_BOOK_PART, status: "done" },
+      bookDeep: { ...IDLE_BOOK_PART, status: "done" },
+      storyRenderPath: `/renders/${id}/fedcba9876543210.mp4`,
+      story: {
+        ...IDLE_STORY,
+        status: "done",
+        current: {
+          props: storySampleProps,
+          plan: {},
+          source: { parts: ["basic"], bookHash: "a".repeat(32) },
+        },
+      },
+    });
+    const upgrade = await startStory(id, token);
+    expect(upgrade.status).toBe(202);
+    expect(((await upgrade.json()) as ReadingStateResponse).story.status).toBe("queued");
+    expect(enqueued).toEqual([`story:${id}`]);
+
+    // 이미 심화편까지 반영된 완료 판이면 다시 넣지 않는다
+    await patchReading(db, id, {
+      story: {
+        ...IDLE_STORY,
+        status: "done",
+        current: {
+          props: storySampleProps,
+          plan: {},
+          source: { parts: ["basic", "deep"], bookHash: "b".repeat(32) },
+        },
+      },
+    });
+    expect((await startStory(id, token)).status).toBe(202);
+    expect(enqueued).toEqual([`story:${id}`]);
+  });
 });
 
 describe("video download and delete", () => {
@@ -444,10 +505,36 @@ describe("video download and delete", () => {
 
     const download = await videoRoute.GET(new Request(at(id, "/video"), authed(token)), params(id));
     expect(download.status).toBe(200);
+    expect(download.headers.get("accept-ranges")).toBe("bytes");
     expect(download.headers.get("content-type")).toBe("video/mp4");
     expect(download.headers.get("content-disposition")).toBe('attachment; filename="saju-video.mp4"');
     expect(download.headers.get("cache-control")).toBe("no-store");
     expect(Buffer.from(await download.arrayBuffer()).toString()).toBe("fake-mp4-bytes");
+
+    // Range 요청(206 Partial Content)과 범위 초과(416)
+    const partial = await videoRoute.GET(
+      new Request(at(id, "/video"), authed(token, { headers: { range: "bytes=0-3" } })),
+      params(id),
+    );
+    expect(partial.status).toBe(206);
+    expect(partial.headers.get("content-range")).toBe("bytes 0-3/14");
+    expect(partial.headers.get("content-length")).toBe("4");
+    expect(Buffer.from(await partial.arrayBuffer()).toString()).toBe("fake");
+
+    const suffix = await videoRoute.GET(
+      new Request(at(id, "/video"), authed(token, { headers: { range: "bytes=-5" } })),
+      params(id),
+    );
+    expect(suffix.status).toBe(206);
+    expect(suffix.headers.get("content-range")).toBe("bytes 9-13/14");
+    expect(Buffer.from(await suffix.arrayBuffer()).toString()).toBe("bytes");
+
+    const outOfRange = await videoRoute.GET(
+      new Request(at(id, "/video"), authed(token, { headers: { range: "bytes=100-200" } })),
+      params(id),
+    );
+    expect(outOfRange.status).toBe(416);
+    expect(outOfRange.headers.get("content-range")).toBe("bytes */14");
 
     const wrong = await readingRoute.DELETE(
       new Request(at(id), authed("y".repeat(43), { method: "DELETE" })),

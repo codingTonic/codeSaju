@@ -26,7 +26,7 @@ export const config = {
   matcher: [
     {
       // API(따로 엄격한 CSP)·정적 파일은 빼고 문서 요청에만
-      source: "/((?!api|_next/static|_next/image|favicon.ico|music/).*)",
+      source: "/((?!api|_next/static|_next/image|favicon.ico|music/|bg/).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

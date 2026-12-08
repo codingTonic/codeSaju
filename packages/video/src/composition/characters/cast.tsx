@@ -20,14 +20,29 @@ function useSvgId(prefix: string): string {
   return `${prefix}${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
 }
 
-function GroundShadow({ rx = 72, opacity = 0.45 }: { rx?: number; opacity?: number }) {
-  return <ellipse cx={0} cy={100} rx={rx} ry={10} fill={COLORS.bg} opacity={opacity} />;
+function GroundShadow({ rx = 72, opacity = 0.56 }: { rx?: number; opacity?: number }) {
+  const id = useSvgId("gshadow");
+  return (
+    <g>
+      <defs>
+        <radialGradient id={id} cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0" stopColor={COLORS.bg} stopOpacity={opacity} />
+          <stop offset="0.62" stopColor={COLORS.bg} stopOpacity={opacity * 0.45} />
+          <stop offset="1" stopColor={COLORS.bg} stopOpacity={0} />
+        </radialGradient>
+      </defs>
+      <ellipse cx={0} cy={101} rx={rx * 1.18} ry={14} fill={`url(#${id})`} />
+    </g>
+  );
 }
 
 /** 갑 · 큰 나무: 굵은 줄기 위 둥근 잎 덩어리, 바람에 천천히 흔들린다. */
 export function BigTree({ frame, expression, intensity, seed, look }: FigureProps) {
   const t = tones("목");
   const trunk = mix(ELEMENT_COLORS.토, COLORS.bg, 0.48);
+  const trunkLit = mix(ELEMENT_COLORS.토, COLORS.bg, 0.34);
+  const leafId = useSvgId("treeLeaf");
+  const trunkId = useSvgId("treeTrunk");
   const sway = wave(frame, 150) * 2.2;
   const blobs: [number, number, number][] = [
     [0, -34, 62],
@@ -39,18 +54,29 @@ export function BigTree({ frame, expression, intensity, seed, look }: FigureProp
   return (
     <g>
       <GroundShadow rx={64} />
-      <path d="M -15 100 L -12 18 Q 0 8 12 18 L 15 100 Z" fill={trunk} />
+      <defs>
+        <radialGradient id={leafId} cx="0.34" cy="0.28" r="0.78">
+          <stop offset="0" stopColor={mix(t.light, t.base, 0.4)} />
+          <stop offset="0.58" stopColor={t.base} />
+          <stop offset="1" stopColor={t.shade} />
+        </radialGradient>
+        <linearGradient id={trunkId} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor={trunkLit} />
+          <stop offset="1" stopColor={trunk} />
+        </linearGradient>
+      </defs>
+      <path d="M -15 100 L -12 18 Q 0 8 12 18 L 15 100 Z" fill={`url(#${trunkId})`} />
       <path d="M -4 60 Q -22 44 -30 30" stroke={trunk} strokeWidth={7} strokeLinecap="round" fill="none" />
       <g transform={`rotate(${sway} 0 30)`}>
         {blobs.map(([x, y, r]) => (
           <circle key={`s${x}${y}`} cx={x} cy={y + 7} r={r} fill={t.shade} />
         ))}
         {blobs.map(([x, y, r]) => (
-          <circle key={`b${x}${y}`} cx={x} cy={y} r={r} fill={t.base} />
+          <circle key={`b${x}${y}`} cx={x} cy={y} r={r} fill={`url(#${leafId})`} />
         ))}
-        <circle cx={-30} cy={-78} r={14} fill={t.light} opacity={0.55} />
-        <circle cx={-52} cy={-20} r={10} fill={t.light} opacity={0.45} />
-        <circle cx={22} cy={-82} r={9} fill={t.light} opacity={0.4} />
+        <circle cx={-30} cy={-78} r={16} fill={t.pale} opacity={0.34} />
+        <circle cx={-52} cy={-20} r={11} fill={t.light} opacity={0.42} />
+        <circle cx={22} cy={-82} r={10} fill={t.light} opacity={0.38} />
         <Face
           y={-22}
           scale={1.1}
@@ -71,9 +97,23 @@ export function Wildflower({ frame, expression, intensity, seed, look }: FigureP
   const sway = wave(frame, 110) * 3.5;
   const petal = mix(ELEMENT_COLORS.목, COLORS.text, 0.7);
   const disc = mix(ELEMENT_COLORS.토, COLORS.text, 0.35);
+  const petalId = useSvgId("wfPetal");
+  const discId = useSvgId("wfDisc");
   return (
     <g>
       <GroundShadow rx={46} />
+      <defs>
+        <radialGradient id={petalId} cx="0.4" cy="0.35" r="0.72">
+          <stop offset="0" stopColor={mix(petal, COLORS.text, 0.45)} />
+          <stop offset="0.72" stopColor={petal} />
+          <stop offset="1" stopColor={mix(petal, t.base, 0.24)} />
+        </radialGradient>
+        <radialGradient id={discId} cx="0.38" cy="0.35" r="0.72">
+          <stop offset="0" stopColor={mix(disc, COLORS.text, 0.32)} />
+          <stop offset="0.65" stopColor={disc} />
+          <stop offset="1" stopColor={mix(disc, ELEMENT_COLORS.토, 0.35)} />
+        </radialGradient>
+      </defs>
       <g transform={`rotate(${sway} 0 100)`}>
         <path
           d="M 0 100 C -8 64 8 30 0 -4"
@@ -92,12 +132,12 @@ export function Wildflower({ frame, expression, intensity, seed, look }: FigureP
               cy={-78}
               rx={23}
               ry={34}
-              fill={petal}
+              fill={`url(#${petalId})`}
               transform={`rotate(${angle} 0 -42)`}
             />
           ))}
         </g>
-        <circle cx={0} cy={-42} r={33} fill={disc} />
+        <circle cx={0} cy={-42} r={33} fill={`url(#${discId})`} />
         <Face
           y={-44}
           scale={0.82}
@@ -145,7 +185,7 @@ export function Sun({ frame, expression, intensity, seed, look }: FigureProps) {
             />
           ))}
         </g>
-        <circle r={62} fill={`url(#${id})`} />
+        <circle r={62} fill={`url(#${id})`} stroke={t.pale} strokeWidth={2.5} strokeOpacity={0.42} />
         <Face
           y={4}
           scale={1.1}
@@ -176,10 +216,20 @@ export function Lantern({ frame, expression, intensity, seed, look }: FigureProp
           <stop offset="1" stopColor={t.base} />
         </radialGradient>
       </defs>
-      <Glow cx={0} cy={-4} r={140} color={t.light} opacity={0.28 + 0.14 * breathe} />
+      <Glow cx={0} cy={-4} r={162} color={t.light} opacity={0.32 + 0.14 * breathe} />
       <path d="M -24 -80 Q 0 -114 24 -80" stroke={t.deep} strokeWidth={6} strokeLinecap="round" fill="none" />
       <rect x={-36} y={-84} width={72} height={16} rx={7} fill={t.deep} />
-      <rect x={-60} y={-70} width={120} height={138} rx={48} fill={`url(#${id})`} />
+      <rect
+        x={-60}
+        y={-70}
+        width={120}
+        height={138}
+        rx={48}
+        fill={`url(#${id})`}
+        stroke={t.pale}
+        strokeWidth={2}
+        strokeOpacity={0.38}
+      />
       {[-38, -18, 18, 38].map((x) => (
         <path
           key={x}
@@ -209,18 +259,31 @@ export function Lantern({ frame, expression, intensity, seed, look }: FigureProp
 /** 무 · 산: 둥근 봉우리와 밝은 머리, 작은 구름이 곁을 지난다. */
 export function Mountain({ frame, expression, intensity, seed, look }: FigureProps) {
   const t = tones("토");
+  const peakId = useSvgId("mtnPeak");
+  const snowId = useSvgId("mtnSnow");
   const cloudX = wave(frame, 240) * 34;
   return (
     <g>
       <GroundShadow rx={96} />
+      <defs>
+        <linearGradient id={peakId} x1="0.15" y1="0" x2="0.85" y2="1">
+          <stop offset="0" stopColor={mix(t.light, t.base, 0.45)} />
+          <stop offset="0.55" stopColor={t.base} />
+          <stop offset="1" stopColor={t.shade} />
+        </linearGradient>
+        <linearGradient id={snowId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={COLORS.text} />
+          <stop offset="1" stopColor={t.pale} />
+        </linearGradient>
+      </defs>
       <path d="M -104 100 L -60 14 Q -50 0 -40 14 L 4 100 Z" fill={t.shade} />
-      <path d="M -96 100 L -14 -70 Q 0 -92 14 -70 L 96 100 Z" fill={t.base} />
+      <path d="M -96 100 L -14 -70 Q 0 -92 14 -70 L 96 100 Z" fill={`url(#${peakId})`} />
       <path
         d="M -31 -34 L -14 -70 Q 0 -92 14 -70 L 31 -34 Q 21 -25 11 -34 Q 0 -23 -10 -34 Q -21 -25 -31 -34 Z"
-        fill={t.pale}
+        fill={`url(#${snowId})`}
       />
-      <path d="M 40 100 L 18 54 Q 30 70 56 100 Z" fill={t.shade} opacity={0.5} />
-      <g transform={`translate(${44 + cloudX} -48)`} opacity={0.6}>
+      <path d="M 40 100 L 18 54 Q 30 70 56 100 Z" fill={t.shade} opacity={0.45} />
+      <g transform={`translate(${44 + cloudX} -48)`} opacity={0.62}>
         <circle cx={-14} cy={4} r={11} fill={COLORS.text} />
         <circle cx={2} cy={-2} r={15} fill={COLORS.text} />
         <circle cx={18} cy={5} r={10} fill={COLORS.text} />
@@ -242,11 +305,19 @@ export function Mountain({ frame, expression, intensity, seed, look }: FigurePro
 export function Field({ frame, expression, intensity, seed, look }: FigureProps) {
   const t = tones("토");
   const sprout = tones("목");
+  const moundId = useSvgId("fieldMound");
   return (
     <g>
       <GroundShadow rx={100} />
-      <path d="M -102 100 C -102 18 -52 -14 0 -14 C 52 -14 102 18 102 100 Z" fill={t.base} />
-      <path d="M -96 100 C -96 40 -60 14 -20 6" stroke={t.light} strokeWidth={6} fill="none" opacity={0.5} />
+      <defs>
+        <radialGradient id={moundId} cx="0.38" cy="0.22" r="0.82">
+          <stop offset="0" stopColor={mix(t.light, t.base, 0.45)} />
+          <stop offset="0.58" stopColor={t.base} />
+          <stop offset="1" stopColor={t.shade} />
+        </radialGradient>
+      </defs>
+      <path d="M -102 100 C -102 18 -52 -14 0 -14 C 52 -14 102 18 102 100 Z" fill={`url(#${moundId})`} />
+      <path d="M -96 100 C -96 40 -60 14 -20 6" stroke={t.pale} strokeWidth={5} fill="none" opacity={0.42} />
       {[64, 84].map((y) => (
         <path
           key={y}
@@ -377,6 +448,7 @@ function wavePath(y: number, phase: number, amplitude = 5): string {
 export function River({ frame, expression, intensity, seed, look }: FigureProps) {
   const t = tones("수");
   const clip = useSvgId("river");
+  const fillId = useSvgId("riverFill");
   const body = "M -100 100 L -100 12 C -100 -44 -56 -70 0 -70 C 56 -70 100 -44 100 12 L 100 100 Z";
   const phase = frame / 9;
   return (
@@ -386,8 +458,13 @@ export function River({ frame, expression, intensity, seed, look }: FigureProps)
         <clipPath id={clip}>
           <path d={body} />
         </clipPath>
+        <linearGradient id={fillId} x1="0.2" y1="0" x2="0.8" y2="1">
+          <stop offset="0" stopColor={mix(t.light, t.base, 0.45)} />
+          <stop offset="0.55" stopColor={t.base} />
+          <stop offset="1" stopColor={t.shade} />
+        </linearGradient>
       </defs>
-      <path d={body} fill={t.base} />
+      <path d={body} fill={`url(#${fillId})`} />
       <g clipPath={`url(#${clip})`}>
         <path d={`${wavePath(50, phase)} L 110 120 L -110 120 Z`} fill={t.shade} opacity={0.5} />
         {[62, 80].map((y, i) => (
@@ -426,18 +503,26 @@ export function Dew({ frame, expression, intensity, seed, look }: FigureProps) {
   const t = tones("수");
   const leaf = tones("목");
   const id = useSvgId("dew");
+  const leafId = useSvgId("dewLeaf");
   const squash = wave(frame, 64) * 0.03;
   return (
     <g>
-      <path d="M -96 100 C -50 78 50 78 96 100 C 50 112 -50 112 -96 100 Z" fill={leaf.shade} />
-      <path d="M -80 100 L 80 100" stroke={leaf.base} strokeWidth={3} opacity={0.7} />
+      <GroundShadow rx={84} opacity={0.42} />
       <defs>
+        <linearGradient id={leafId} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor={leaf.base} />
+          <stop offset="0.5" stopColor={leaf.shade} />
+          <stop offset="1" stopColor={leaf.deep} />
+        </linearGradient>
         <radialGradient id={id} cx="0.38" cy="0.4" r="0.75">
           <stop offset="0" stopColor={t.pale} />
           <stop offset="0.55" stopColor={t.light} />
           <stop offset="1" stopColor={t.base} />
         </radialGradient>
       </defs>
+      <path d="M -96 100 C -50 78 50 78 96 100 C 50 112 -50 112 -96 100 Z" fill={`url(#${leafId})`} />
+      <path d="M -80 100 L 80 100" stroke={leaf.light} strokeWidth={2.5} opacity={0.55} />
+      <Glow cx={0} cy={22} r={96} color={t.light} opacity={0.2} />
       <g transform={`translate(0 96) scale(${1 + squash} ${1 - squash}) translate(0 -96)`}>
         <path
           d="M 0 -88 C 18 -60 66 -12 66 30 C 66 68 36 94 0 94 C -36 94 -66 68 -66 30 C -66 -12 -18 -60 0 -88 Z"

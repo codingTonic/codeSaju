@@ -36,7 +36,14 @@ const sweeper = startRetentionSweeper({
   database,
   purgeJobs: (readingId) => purgeReadingJobs(boss, readingId),
 });
-await registerVideoRender(boss, { renderDir, database });
+const startStory = (readingId: string) =>
+  autoStartStory({ database }, readingId, (id) => enqueueReadingStory(boss, id));
+
+await registerVideoRender(boss, {
+  renderDir,
+  database,
+  onStoryNeedsUpgrade: startStory,
+});
 await registerReadingVideo(
   boss,
   {
@@ -52,7 +59,7 @@ await registerReadingBook(
     database,
     providerFor,
     // 책 한 편이 끝나면 영상 B(내 인생 이야기)를 자동으로 시작한다(P23)
-    onBookDone: (readingId) => autoStartStory({ database }, readingId, (id) => enqueueReadingStory(boss, id)),
+    onBookDone: startStory,
   },
   { concurrency: writerConcurrency },
 );

@@ -336,6 +336,9 @@ export function ConcernScene({ video, scene, frame, sceneFrames, intro, fps }: S
   const { character } = video;
   return (
     <SceneLayout
+      season={video.season}
+      mood={scene.mood}
+      frame={t}
       art={
         <>
           <Backdrop season={video.season} frame={t} mood={scene.mood} particles={8} />
@@ -346,7 +349,14 @@ export function ConcernScene({ video, scene, frame, sceneFrames, intro, fps }: S
     >
       <SceneHeader title={scene.name} frame={t} />
       {video.concernBadge ? <ConcernBadgePanel badge={video.concernBadge} frame={t} /> : null}
-      <Caption lines={scene.lines} frame={frame} sceneFrames={sceneFrames} fps={fps} />
+      <Caption
+        lines={scene.lines}
+        frame={frame}
+        sceneFrames={sceneFrames}
+        fps={fps}
+        element={video.meeting}
+        keywords={[video.concernLabel?.replace(/ 고민$/u, "") ?? "", video.character.name]}
+      />
     </SceneLayout>
   );
 }

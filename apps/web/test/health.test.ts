@@ -17,4 +17,20 @@ describe("GET /api/health", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ status: "ok", database: "ok" });
   });
+
+  it("includes renderDir and queue summary when ?detail=1 is requested", async () => {
+    const { GET } = await import("@/app/api/health/route");
+    const response = await GET(new Request("http://localhost/api/health?detail=1"));
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      status: string;
+      database: string;
+      renderDir: string;
+      queue: { status: string };
+    };
+    expect(body.status).toBe("ok");
+    expect(body.database).toBe("ok");
+    expect(["ok", "missing"]).toContain(body.renderDir);
+    expect(["ok", "uninitialized"]).toContain(body.queue.status);
+  });
 });

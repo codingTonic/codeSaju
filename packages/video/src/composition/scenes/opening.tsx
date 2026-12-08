@@ -31,19 +31,40 @@ export function HookScene({ video, scene, frame, sceneFrames, intro, fps }: Scen
   const t = frame + intro;
   const enter = ease(t, 0, HOOK_SETTLE_FRAMES);
   const { character } = video;
+  const mine = tones(character.element);
   const glow = 0.6 + 0.4 * ease(t, 0, 30);
+  // 첫 1.5초 오행 오라 링이 캐릭터 뒤에서 은은하게 퍼지며 개봉감을 준다(0프레임 썸네일 가시성 유지)
+  const pulse = ease(t, 0, 48);
+  const ringR = 190 + pulse * 230;
+  const ringOpacity = (1 - pulse * 0.72) * 0.42;
   const chipY = hookTitleBottom(video.plateName) + 52;
   return (
     <SceneLayout
+      season={video.season}
+      mood={scene.mood}
+      frame={t}
       art={
         <>
-          <Backdrop season={video.season} frame={t} mood={scene.mood} particles={10} orb={false} />
-          <Glow
+          <Backdrop season={video.season} frame={t} mood={scene.mood} particles={12} orb={false} />
+          <Glow cx={540} cy={GROUND_Y - 250} r={420} color={mine.base} opacity={0.35 * glow} />
+          <circle
             cx={540}
-            cy={GROUND_Y - 250}
-            r={400}
-            color={tones(character.element).base}
-            opacity={0.32 * glow}
+            cy={GROUND_Y - 230}
+            r={ringR}
+            fill="none"
+            stroke={mine.light}
+            strokeWidth={3}
+            opacity={ringOpacity}
+          />
+          <circle
+            cx={540}
+            cy={GROUND_Y - 230}
+            r={ringR * 0.76}
+            fill="none"
+            stroke={mine.base}
+            strokeWidth={2}
+            strokeDasharray="6 14"
+            opacity={ringOpacity * 0.7}
           />
           <Character
             stemKo={character.stemKo}
@@ -62,7 +83,18 @@ export function HookScene({ video, scene, frame, sceneFrames, intro, fps }: Scen
       {video.concernLabel ? (
         <Tag text={video.concernLabel} x={540} y={chipY} size={34} weight={700} color={COLORS.muted} />
       ) : null}
-      <Caption lines={scene.lines} frame={frame} sceneFrames={sceneFrames} fps={fps} />
+      <Caption
+        lines={scene.lines}
+        frame={frame}
+        sceneFrames={sceneFrames}
+        fps={fps}
+        element={character.element}
+        keywords={[
+          character.name,
+          video.concernLabel?.replace(/ 고민$/u, "") ?? "",
+          ELEMENT_WORDS[character.element],
+        ]}
+      />
     </SceneLayout>
   );
 }
@@ -179,6 +211,9 @@ export function NatureScene({ video, scene, frame, sceneFrames, intro, fps }: Sc
   const useSize = fitFontSize(nature.useLine, TEXT_COLUMN.width - 60, 32, 26);
   return (
     <SceneLayout
+      season={video.season}
+      mood={scene.mood}
+      frame={t}
       art={
         <>
           <Backdrop season={video.season} frame={t} mood={scene.mood} particles={12} orb={false} />
@@ -247,7 +282,17 @@ export function NatureScene({ video, scene, frame, sceneFrames, intro, fps }: Sc
           </div>
         );
       })}
-      <Caption lines={scene.lines} frame={frame} sceneFrames={sceneFrames} fps={fps} />
+      <Caption
+        lines={scene.lines}
+        frame={frame}
+        sceneFrames={sceneFrames}
+        fps={fps}
+        element={character.element}
+        keywords={[
+          ELEMENT_WORDS[character.element],
+          ...nature.rows.filter((r) => r.meaning).map((r) => ELEMENT_WORDS[r.element]),
+        ]}
+      />
     </SceneLayout>
   );
 }
@@ -320,14 +365,28 @@ export function BurdenScene({ video, scene, frame, sceneFrames, intro, fps }: Sc
   const plateSize = fitFontSize(plate, TEXT_COLUMN.width - 60, 38, 30);
   return (
     <SceneLayout
+      season={season}
+      mood={scene.mood}
+      frame={t}
       art={
         <>
           <Backdrop season={season} frame={t} mood={scene.mood} ground="none" particles={8} />
+          <defs>
+            <linearGradient id="burden-slope-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor={palette.hills[1]} stopOpacity={0.76} />
+              <stop offset="0.35" stopColor={palette.hills[2]} stopOpacity={0.9} />
+              <stop offset="1" stopColor={COLORS.bg} stopOpacity={0.96} />
+            </linearGradient>
+          </defs>
+          <path d={`${ground.join(" ")} L 1100 1940 L -20 1940 Z`} fill="url(#burden-slope-fill)" />
           <path
-            d={`M -20 1060 C 300 1000 700 980 1100 1000 L 1100 1940 L -20 1940 Z`}
-            fill={palette.hills[0]}
+            d={ground.join(" ")}
+            stroke={mix(palette.orb, palette.hills[1], 0.55)}
+            strokeWidth={4}
+            strokeLinecap="round"
+            fill="none"
+            opacity={0.42}
           />
-          <path d={`${ground.join(" ")} L 1100 1940 L -20 1940 Z`} fill={palette.hills[2]} />
           <path
             d={`M ${sx + 90} ${sy - 90} Q ${(sx + cx) / 2} ${(sy + cy) / 2 - 50} ${cx - 140} ${cy - 130}`}
             stroke={mix(COLORS.muted, COLORS.bg, 0.2)}
@@ -382,7 +441,14 @@ export function BurdenScene({ video, scene, frame, sceneFrames, intro, fps }: Sc
         weight={700}
         opacity={ease(t, 18, 12)}
       />
-      <Caption lines={scene.lines} frame={frame} sceneFrames={sceneFrames} fps={fps} />
+      <Caption
+        lines={scene.lines}
+        frame={frame}
+        sceneFrames={sceneFrames}
+        fps={fps}
+        element={burden}
+        keywords={[ELEMENT_WORDS[burden], ...meanings.burden.split("·")]}
+      />
     </SceneLayout>
   );
 }

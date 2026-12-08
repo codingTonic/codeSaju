@@ -14,8 +14,9 @@ import { VIDEO_FPS, VIDEO_HEIGHT, VIDEO_WIDTH } from "../../props.ts";
 import type { StoryVideoProps } from "../../story-props.ts";
 import { ease } from "../motion.ts";
 import { musicSegments, segmentVolume } from "../music.ts";
-import { Stage } from "../stage.tsx";
-import { COLORS, tones } from "../theme.ts";
+import { StoryProgressBar } from "../progress.tsx";
+import { Stage, WatercolorBackdrop } from "../stage.tsx";
+import { CAPTION_EMPHASIS_COLORS, COLORS, tones } from "../theme.ts";
 import { StoryArt } from "./art.tsx";
 import {
   loadStoryFonts,
@@ -24,6 +25,7 @@ import {
   StoryClosingCard,
   StoryPlate,
   StoryTitle,
+  storyClosingSummary,
 } from "./text.tsx";
 import { activeStoryWindows, type StoryWindow, storyDuration, storyTimeline } from "./timeline.ts";
 
@@ -44,24 +46,47 @@ export interface StoryFrameProps {
   windows?: readonly StoryWindow[];
 }
 
+/** 영상 B 맺음 장면 끝 정지 길이(초) — 캡처용 정지 화면 */
+export const STORY_CLOSING_FREEZE_SECONDS = 2.5;
+
+export function storyClosingFreezeFrame(sceneFrames: number, fps: number): number {
+  return Math.max(0, sceneFrames - Math.round(STORY_CLOSING_FREEZE_SECONDS * fps));
+}
+
 /** 한 프레임(순수 컴포넌트 — 테스트·정지 화면용). 전환 중에는 두 장면을 겹친다. */
 export function StoryFrame({ video, frame, fps = VIDEO_FPS, windows }: StoryFrameProps) {
   const timeline = windows ?? storyTimeline(video, fps);
   const accent = tones(video.character.element).light;
+  const captionAccent = CAPTION_EMPHASIS_COLORS[video.character.element];
+  const closingSummary = storyClosingSummary(video);
+  const last = timeline.at(-1);
+  const freezeAt =
+    last?.scene.role === "closing"
+      ? last.from + storyClosingFreezeFrame(last.to - last.from, fps)
+      : undefined;
   return (
     <AbsoluteFill style={{ backgroundColor: COLORS.bg }}>
       {activeStoryWindows(timeline, frame).map((w) => {
-        const local = frame - w.from;
-        const t = local + w.intro;
-        const total = w.to - w.from + w.intro + w.outro;
-        const shown = w.intro > 0 ? ease(local, -w.intro, w.intro) : 1;
+        const rawLocal = frame - w.from;
         const sceneFrames = w.to - w.from;
         const { scene } = w;
+        // 맺음 장면 마지막 2.5초는 정지해 캡처·여운을 남긴다
+        const local =
+          scene.role === "closing" ? Math.min(rawLocal, storyClosingFreezeFrame(sceneFrames, fps)) : rawLocal;
+        const t = local + w.intro;
+        const total = sceneFrames + w.intro + w.outro;
+        const shown = w.intro > 0 ? ease(rawLocal, -w.intro, w.intro) : 1;
+        const rest = 1 - shown;
+        const transform =
+          scene.mood === "고비"
+            ? `scale(${(1 + 0.04 * rest).toFixed(4)})`
+            : `translateY(${(rest * 34).toFixed(2)}px)`;
         return (
           <AbsoluteFill
             key={`${w.index}-${scene.id}`}
-            style={{ opacity: shown, transform: `translateY(${(1 - shown) * 40}px)`, overflow: "hidden" }}
+            style={{ opacity: shown, transform, overflow: "hidden" }}
           >
+            <WatercolorBackdrop season={video.season} frame={t} mood={scene.mood} />
             <Stage>
               <StoryArt video={video} scene={scene} t={t} total={total} />
             </Stage>
@@ -69,13 +94,18 @@ export function StoryFrame({ video, frame, fps = VIDEO_FPS, windows }: StoryFram
               <StoryTitle title={video.title} subtitle={STORY_SUBTITLE} frame={t} accent={accent} />
             ) : null}
             {scene.role === "closing" ? (
-              <StoryClosingCard title={video.title} frame={local} accent={accent} />
+              <StoryClosingCard
+                title={video.title}
+                frame={local}
+                accent={captionAccent}
+                summary={closingSummary}
+              />
             ) : null}
-            {scene.plate ? <StoryPlate text={scene.plate} frame={local} color={accent} /> : null}
+            {scene.plate ? <StoryPlate text={scene.plate} frame={local} color={captionAccent} /> : null}
             <StoryCaption
               lines={scene.lines}
               emphasis={scene.emphasis}
-              accent={accent}
+              accent={captionAccent}
               frame={local}
               sceneFrames={sceneFrames + w.outro}
               fps={fps}
@@ -83,6 +113,12 @@ export function StoryFrame({ video, frame, fps = VIDEO_FPS, windows }: StoryFram
           </AbsoluteFill>
         );
       })}
+      <StoryProgressBar
+        windows={timeline}
+        frame={frame}
+        element={video.character.element}
+        {...(freezeAt !== undefined ? { freezeAt } : {})}
+      />
     </AbsoluteFill>
   );
 }

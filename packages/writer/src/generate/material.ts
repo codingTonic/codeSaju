@@ -483,7 +483,7 @@ function windowsSection(reading: FullReading, luck: LuckWriter): string[] {
   const today = referenceFacts(reading).date;
   const lines = ["지금부터 세 달(날짜마다 한 달씩)"];
   windowFacts(reading).forEach((w, index) => {
-    const row = reading.luck.monthly[index];
+    const row = reading.luck.monthly[w.monthlyIndex];
     lines.push(
       `- ${windowSpan(w)}: ${monthDay(w.startDate)}~${monthDay(w.endDate)} · ${windowStatus(w, index, today)}`,
     );
@@ -837,8 +837,8 @@ export function chapterGrounds(reading: FullReading, plan: BookPlan, id: Chapter
       break;
     case "months":
       good();
-      windowFacts(reading).forEach((_, i) => {
-        pillar(luck.monthly[i]?.ganZhi);
+      windowFacts(reading).forEach((w) => {
+        pillar(luck.monthly[w.monthlyIndex]?.ganZhi);
       });
       break;
     case "years":

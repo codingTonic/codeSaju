@@ -17,6 +17,17 @@ export const STATIC_SECURITY_HEADERS: { key: string; value: string }[] = [
   },
 ];
 
+/** 운영 HTTPS 전용 HSTS 헤더(브라우저는 평문 http://localhost 등에서는 규격상 무시한다) */
+export const HSTS_HEADER = {
+  key: "Strict-Transport-Security",
+  value: "max-age=31536000; includeSubDomains",
+} as const;
+
+/** 환경에 맞는 고정 보안 헤더 목록 */
+export function securityHeaders(production: boolean): { key: string; value: string }[] {
+  return production ? [...STATIC_SECURITY_HEADERS, HSTS_HEADER] : [...STATIC_SECURITY_HEADERS];
+}
+
 /** API 응답용 CSP(문서를 그리지 않는 응답) */
 export const API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
 
